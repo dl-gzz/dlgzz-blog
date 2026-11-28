@@ -27,7 +27,14 @@ test('only the retired courseware and its dedicated generation endpoint are remo
   for (const path of ['public/courseware/zhi-shu/index.html', 'src/app/api/whiteboard/tree-lesson-draft/route.ts']) {
     assert.equal(existsSync(new URL('../' + path, import.meta.url)), false);
   }
-  const guide = readFileSync(new URL('../content/blog/zhi-shu-wen-ti.zh.mdx', import.meta.url), 'utf8');
+});
+
+test('the old article is archived outside the blog and whiteboard feeds; the successor stays published', () => {
+  assert.equal(existsSync(new URL('../content/blog/zhi-shu-wen-ti.zh.mdx', import.meta.url)), false);
+  const successor = readFileSync(new URL('../content/blog/zhi-shu-shi-yan.zh.mdx', import.meta.url), 'utf8');
+  assert.match(successor, /^published: true$/m);
+  const guide = readFileSync(new URL('../archive/blog/zhi-shu-wen-ti.zh.mdx', import.meta.url), 'utf8');
+  assert.match(guide, /^published: false$/m);
   assert.match(guide, /《直线植树》互动课件已下线/);
   assert.doesNotMatch(guide, /^subcategory:\s*"courseware"/m);
   assert.doesNotMatch(guide, /<CoursewareLaunch id="zhi-shu"\s*\/>/);

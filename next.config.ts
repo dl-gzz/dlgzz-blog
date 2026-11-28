@@ -17,6 +17,11 @@ const nextConfig: NextConfig = {
   // instead of silently installing an incompatible legacy Skill.
   async redirects() {
     return [
+      ...['/blog/zhi-shu-wen-ti', '/zh/blog/zhi-shu-wen-ti'].map((source) => ({
+        source,
+        destination: '/blog/zhi-shu-shi-yan',
+        permanent: true,
+      })),
       {
         source: '/downloads/one-worker-os-install.mjs',
         destination: '/onework',
