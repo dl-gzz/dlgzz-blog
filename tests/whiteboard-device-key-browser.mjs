@@ -80,6 +80,9 @@ try {
   assert.deepEqual(record, { encrypted: true, extractable: false });
   const draft = page.getByLabel('给工作台助手的指令');
   await draft.fill('A 的未发送草稿');
+  await page.waitForFunction(() => Object.entries(localStorage).some(([k,v]) =>
+    k.startsWith('oneworker:whiteboard:assistant:v2:user:test-account-a:') &&
+    JSON.parse(v).draft === 'A 的未发送草稿'));
   // Seed an unattributable pre-release archive on this exact board/page. Never adopt it.
   const oldKey = await page.evaluate(() => {
     const prefix = 'oneworker:whiteboard:assistant:v2:user:test-account-a:';
@@ -101,12 +104,13 @@ try {
   account = 'test-account-b'; await reopen(); await draft.waitFor();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="给工作台助手的指令"]')?.value === 'B 的未发送草稿');
   account = 'test-account-a'; await reopen(); await configured();
-  assert.equal(await draft.inputValue(), 'A 的未发送草稿');
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="给工作台助手的指令"]:not(:disabled)')?.value === 'A 的未发送草稿');
   assert.ok(await btn('确认应用到白板').count() > 0);
   assert.match(await page.evaluate(key => localStorage.getItem(key), oldKey), /旧未归属草稿/);
   console.log('PASS: A/B/guest draft and result histories stay separate; unowned archive untouched.');
   await btn('已用个人 Key').click(); assert.equal(await remember().isChecked(), true);
   await remember().uncheck(); await btn('使用').click(); await configured();
+  await page.getByRole('form',{name:'DeepSeek API Key 设置'}).waitFor({state:'hidden'});
   await reopen(); await applyKey(true);
   await btn('已用个人 Key').click(); await btn('清除').click();
   await btn('API Key').waitFor(); await reopen(); await btn('API Key').click();
