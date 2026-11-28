@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WorkBuddy 新建任务栏 · 1:1 交互派工台</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="config.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="lesson.js"></script>
+</head>
+<body>
+  <div class="accent-stripe" aria-hidden="true"></div>
+  <main id="lesson">
+    <div class="workspace">
+      <header class="masthead">
+        <div class="masthead-left">
+          <div class="brand">
+            <span class="badge" id="course-subtitle">配套文章《WorkBuddy 的新建任务栏介绍》 · 亲手练通模式、空间、权限与真实对话</span>
+            <div class="title-row">
+              <h1 id="course-title">WorkBuddy 新建任务栏 · 1:1 交互派工台</h1>
+              <span class="preview-pill" id="preview-pill" hidden>预览版</span>
+            </div>
+          </div>
+          <div class="progress-pill" aria-live="polite">
+            <span id="progress-text">进度 1 / 5</span>
+          </div>
+        </div>
+        <div class="masthead-right">
+          <button type="button" id="reset" class="action-pill secondary">↺ 重新演练</button>
+          <button type="button" id="toggle-sound" class="icon-btn" aria-pressed="true" title="开关音效">🔊</button>
+          <button type="button" id="open-export" class="action-pill secondary">📦 下载/带走</button>
+        </div>
+      </header>
+
+      <div class="experiment">
+        <!-- Left: 1:1 WorkBuddy 5.12.1 Interactive Task Bar Simulator -->
+        <section class="sim-shell" id="sim-shell" aria-label="WorkBuddy 5.12.1 模拟操作台">
+          <div class="sim-body" id="sim-body">
+            <!-- Pane 1: Authentic WorkBuddy 5.12.1 Left Sidebar -->
+            <aside class="wb-sidebar" aria-label="WorkBuddy 左侧栏">
+              <div class="wb-sidebar-tools" aria-hidden="true">
+                <span class="wb-tool-ico" title="收起侧边栏">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="6" y1="2.5" x2="6" y2="13.5"/></svg>
+                </span>
+                <span class="wb-tool-ico" title="搜索">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="7.2" cy="7.2" r="4.5"/><path d="M10.7 10.7L13.8 13.8" stroke-linecap="round"/></svg>
+                </span>
+                <span class="wb-tool-ico" title="筛选">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M2.5 3.5h11L9.5 8.2v3.6l-3 1.2V8.2L2.5 3.5Z" stroke-linejoin="round"/></svg>
+                </span>
+              </div>
+
+              <div class="wb-brand-row">
+                <div class="wb-brand-title">
+                  <strong>WorkBuddy</strong>
+                  <span class="wb-version">5.12.1</span>
+                </div>
+                <span class="wb-discover-pill">发现应用 <i>⌄</i></span>
+              </div>
+
+              <nav class="wb-nav" aria-label="WorkBuddy 主导航">
+                <button type="button" id="btn-new-task" class="wb-nav-item is-active">
+                  <span class="wb-nav-ico" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.8"/><path d="M8 5.2v5.6M5.2 8h5.6" stroke-linecap="round"/></svg>
+                  </span>
+                  <span class="wb-nav-label">新建任务</span>
+                </button>
+
+                <div class="wb-nav-item is-static" aria-disabled="true">
+                  <span class="wb-nav-ico" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="3" y="4" width="10" height="8" rx="2.5"/><circle cx="6.2" cy="8" r="0.9" fill="currentColor"/><circle cx="9.8" cy="8" r="0.9" fill="currentColor"/><path d="M8 2v2" stroke-linecap="round"/></svg>
+                  </span>
+                  <span class="wb-nav-label">助理</span>
+                  <span class="wb-beta-tag">BETA</span>
+                </div>
+
+                <div class="wb-nav-item is-static" aria-disabled="true">
+                  <span class="wb-nav-ico" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M8 2.2l4.8 2v3.6c0 2.8-2 4.8-4.8 5.8-2.8-1-4.8-3-4.8-5.8V4.2L8 2.2Z"/></svg>
+                  </span>
+                  <span class="wb-nav-label">专家·技能·连接器</span>
+                </div>
+
+                <div class="wb-nav-item is-static" aria-disabled="true">
+                  <span class="wb-nav-ico" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><circle cx="8" cy="8.5" r="5"/><path d="M8 5.8v2.9l2 1.2M6 2.2h4" stroke-linecap="round"/></svg>
+                  </span>
+                  <span class="wb-nav-label">定时任务</span>
+                </div>
+
+                <div class="wb-nav-item is-static" aria-disabled="true">
+                  <span class="wb-nav-ico" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M2.5 3.5h4.2c.8 0 1.3.5 1.3 1.3v8.2c0-.6-.6-1-1.3-1H2.5V3.5Zm11 0H9.3c-.8 0-1.3.5-1.3 1.3v8.2c0-.6.6-1 1.3-1h4.2V3.5Z"/></svg>
+                  </span>
+                  <span class="wb-nav-label">资料库</span>
+                </div>
+
+                <div class="wb-nav-item is-static" aria-disabled="true">
+                  <span class="wb-nav-ico" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2.5" y="2.5" width="4.4" height="4.4" rx="1"/><rect x="9.1" y="2.5" width="4.4" height="4.4" rx="1"/><rect x="2.5" y="9.1" width="4.4" height="4.4" rx="1"/><rect x="9.1" y="9.1" width="4.4" height="4.4" rx="1"/></svg>
+                  </span>
+                  <span class="wb-nav-label">发现</span>
+                </div>
+              </nav>
+
+              <div class="wb-recent">
+                <div class="wb-recent-head">最近</div>
+                <div class="wb-recent-list" id="wb-recent-list">
+                  <span class="wb-recent-empty">每个对话都是独立任务，互不串台</span>
+                </div>
+              </div>
+
+              <div class="wb-sidebar-footer">
+                <div class="wb-user-btn is-static">
+                  <span class="wb-avatar is-online" aria-hidden="true">独</span>
+                  <span class="wb-user-meta">
+                    <strong>独立工作者</strong>
+                    <span class="wb-account-tag is-online" id="account-status">个人版 · 在线</span>
+                  </span>
+                </div>
+                <div class="wb-footer-icons" aria-hidden="true">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M8 2.4a3.6 3.6 0 0 1 3.6 3.6v2.6l1.1 1.6H3.3l1.1-1.6V6A3.6 3.6 0 0 1 8 2.4Zm-1.4 9.6a1.4 1.4 0 0 0 2.8 0"/></svg>
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><path d="M3 3.5h10v7.5H6.5L3.5 13v-2H3V3.5Z" stroke-linejoin="round"/></svg>
+                </div>
+              </div>
+            </aside>
+
+            <!-- Pane 2: Pure White WorkBuddy Main Stage -->
+            <section class="wb-main" aria-label="WorkBuddy 新建任务栏">
+              <div class="wb-main-topbar">
+                <div class="wb-thread-title" id="wb-thread-title"></div>
+                <button type="button" id="btn-toggle-drawer" class="wb-drawer-toggle" title="展开/收起右侧文件面板" aria-label="展开或收起右侧文件面板">
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35"><rect x="2" y="2.5" width="12" height="11" rx="2"/><line x1="10" y1="2.5" x2="10" y2="13.5"/></svg>
+                </button>
+              </div>
+
+              <!-- Hero Empty State -->
+              <div class="wb-hero" id="wb-hero">
+                <h2 class="wb-hero-title">WorkBuddy, 我帮你</h2>
+
+                <div class="wb-category-row" id="wb-category-row" aria-label="常用能力分类">
+                  <button type="button" class="wb-cat-pill" data-cat="创作文档">创作文档</button>
+                  <button type="button" class="wb-cat-pill" data-cat="分析数据">分析数据</button>
+                  <button type="button" class="wb-cat-pill" data-cat="代码开发">代码开发</button>
+                  <button type="button" class="wb-cat-pill" data-cat="设计创意">设计创意</button>
+                  <button type="button" class="wb-cat-pill" data-cat="生图生视频">生图生视频</button>
+                  <button type="button" class="wb-cat-pill" data-cat="金融服务">金融服务</button>
+                  <button type="button" class="wb-cat-pill" data-cat="制作PPT">制作PPT</button>
+                  <button type="button" class="wb-cat-pill" data-cat="深度研究">深度研究</button>
+                </div>
+
+                <!-- Composer Slot -->
+                <div class="wb-composer-wrap" id="wb-composer-wrap">
+                  <!-- Peeking WorkBuddy Robot Mascot -->
+                  <div class="wb-mascot" id="wb-mascot" aria-hidden="true">
+                    <svg viewBox="0 0 72 48" fill="none">
+                      <path d="M12 16c-1.5-2-4-1.5-4.3 0.6-.3 2.1 2.5 3.8 4.3 4.9 1.8-1.1 4.6-2.8 4.3-4.9-.3-2.1-2.8-2.6-4.3-.6Z" fill="#ef4444"/>
+                      <path d="M22 21c2-9 10-14 19-14s17 5 19 14l2 13H20l2-13Z" fill="#d1d5db" stroke="#6b7280" stroke-width="1.5"/>
+                      <path d="M28 11c3-4 9-5 13-5 6 0 11 2 14 7l-4 3H30l-2-5Z" fill="#6b7280"/>
+                      <rect x="26" y="18" width="30" height="19" rx="9" fill="#18181b"/>
+                      <rect x="33" y="24" width="3.6" height="7" rx="1.8" fill="#22d3ee"/>
+                      <rect x="45" y="24" width="3.6" height="7" rx="1.8" fill="#22d3ee"/>
+                      <path d="M19 30l4-6 3 2-3 8-4-4Z" fill="#34d399" stroke="#059669" stroke-width="1.2"/>
+                    </svg>
+                  </div>
+
+                  <div class="wb-composer-tray">
+                    <div class="wb-composer-card">
+                      <textarea id="task-input" rows="2" maxlength="1200" placeholder="今天帮你做些什么? @ 添加上下文，/调用技能与指令"></textarea>
+                      <div class="wb-composer-bar">
+                        <div class="wb-composer-left">
+                          <div class="wb-popover-anchor">
+                            <button type="button" id="btn-plus-menu" class="wb-plus-btn" title="模式、添加文件、技能与连接器" aria-expanded="false">＋</button>
+                            <div id="plus-popover" class="wb-popover" hidden>
+                              <div class="wb-pop-head">切换执行模式（放手程度）</div>
+                              <button type="button" class="wb-pop-item" data-mode="ask">
+                                <strong>💬 仅问答 Ask</strong>
+                                <small>先问清楚，只回答不改文件</small>
+                              </button>
+                              <button type="button" class="wb-pop-item" data-mode="plan">
+                                <strong>🗺 计划 Plan</strong>
+                                <small>先出分步计划，确认后再推进</small>
+                              </button>
+                              <button type="button" class="wb-pop-item" data-mode="default">
+                                <strong>⚡ 默认模式</strong>
+                                <small>目标明确时高效执行并完成</small>
+                              </button>
+                              <div class="wb-pop-divider"></div>
+                              <div class="wb-pop-note">📎 添加文件 · 🧩 技能（/调用） · 🔌 连接器（工牌）</div>
+                            </div>
+                          </div>
+                          <span id="active-mode-badge" class="wb-mode-badge" hidden></span>
+                        </div>
+
+                        <div class="wb-composer-right">
+                          <button type="button" id="btn-api-config" class="wb-model-pill" title="选择使用 DeepSeek 或离线练习">
+                            <span class="wb-model-dot" id="wb-model-dot"></span>
+                            <span id="wb-model-label">离线练习</span>
+                            <i>⌄</i>
+                          </button>
+                          <span class="wb-mic-ico" aria-hidden="true">
+                            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="6" y="2.5" width="4" height="6.8" rx="2"/><path d="M4 7.8a4 4 0 0 0 8 0M8 11.8v2" stroke-linecap="round"/></svg>
+                          </span>
+                          <button type="button" id="btn-send" class="wb-send-btn" title="发送（Enter）" aria-label="发送任务">
+                            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M2.6 13.4l11.2-5.4L2.6 2.6l1.7 4.4 5.2 1-5.2 1-1.7 4.4Z"/></svg>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="wb-composer-foot">
+                      <div class="wb-foot-left">
+                        <div class="wb-popover-anchor">
+                          <button type="button" id="btn-workspace-menu" class="wb-foot-btn" aria-expanded="false">
+                            📁 <span id="workspace-label">默认工作空间</span> <i>⌄</i>
+                          </button>
+                          <div id="workspace-popover" class="wb-popover wb-popover-up" hidden></div>
+                        </div>
+                        <div class="wb-popover-anchor">
+                          <button type="button" id="btn-perm-menu" class="wb-foot-btn" aria-expanded="false">
+                            🛡 <span id="perm-label">默认权限</span> <i>⌄</i>
+                          </button>
+                          <div id="perm-popover" class="wb-popover wb-popover-up" hidden>
+                            <div class="wb-pop-head">权限是刹车，不是摆设</div>
+                            <button type="button" class="wb-pop-item" data-perm="sandbox">
+                              <strong>🛡 默认权限（推荐）</strong>
+                              <small>安全沙箱内执行，超出范围先征求允许</small>
+                            </button>
+                            <button type="button" class="wb-pop-item" data-perm="full">
+                              <strong>🔓 允许完全访问</strong>
+                              <small>仅适合信任的低风险临时文件夹</small>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Authentic WorkBuddy quick inspiration chips -->
+                <div class="wb-suggestions" id="wb-suggestions"></div>
+              </div>
+
+              <!-- Conversation Feed -->
+              <div class="chat-feed" id="chat-feed" aria-live="polite" hidden></div>
+
+              <!-- Docked Bottom Slot -->
+              <div class="wb-dock-slot" id="wb-dock-slot" hidden></div>
+
+              <div class="wb-disclaimer">内容由 AI 生成，请核实重要信息</div>
+            </section>
+
+            <!-- Pane 3: Optional Right Result Drawer -->
+            <aside class="sim-result" id="sim-result" aria-label="右侧文件面板">
+              <div class="result-tabs" role="tablist">
+                <button type="button" id="tab-artifact" role="tab" aria-selected="true" class="rtab is-active">
+                  产物
+                </button>
+                <button type="button" id="tab-workspace" role="tab" aria-selected="false" class="rtab">
+                  概览 · 工作空间
+                </button>
+              </div>
+              <div class="result-body" id="result-body">
+                <p class="result-empty">发送对话后，整理记录会显示在这里。</p>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- Right: 5-Step Guided Lesson Panel (matching workbuddy-task-bar.zh.mdx) -->
+        <aside class="data" aria-labelledby="guide-title">
+          <div class="panel-heading">
+            <h2 id="guide-title">新建任务栏 · 派工单实操</h2>
+            <span id="badge-pass" class="pass-badge" hidden>🎉 已掌握</span>
+          </div>
+
+          <ol class="step-list" id="step-list"></ol>
+
+          <div class="guide-focus" id="guide-focus" aria-live="polite">
+            <strong id="focus-title">第 1 步 · 点开「+」选好模式</strong>
+            <p id="focus-desc"></p>
+          </div>
+
+          <div id="concept-box" class="concept-box" hidden></div>
+        </aside>
+      </div>
+
+      <!-- Bottom Controls: strictly aligned to Sim Shell (left) | Guide Panel (right) -->
+      <div class="tools">
+        <section aria-labelledby="jump-title">
+          <h2 id="jump-title">1. 讲师步骤跳转</h2>
+          <div class="choices" id="step-jump-choices">
+            <button type="button" data-jump="1">1. +模式</button>
+            <button type="button" data-jump="2">2. 空间与权限</button>
+            <button type="button" data-jump="3">3. 选模型</button>
+            <button type="button" data-jump="4">4. 发派工单</button>
+            <button type="button" data-jump="5">5. 新建任务</button>
+          </div>
+        </section>
+        <section aria-labelledby="concept-title">
+          <h2 id="concept-title">2. 文章核心口诀</h2>
+          <div class="choices">
+            <button type="button" data-concept="modes">🧭 模式三档</button>
+            <button type="button" data-concept="safety">🛡 空间与权限</button>
+            <button type="button" data-concept="checklist">📋 派工单检查</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="api-modal" class="modal-backdrop" hidden>
+      <div class="modal-card api-modal-card" role="dialog" aria-modal="true" aria-labelledby="api-modal-title">
+        <div class="modal-head">
+          <h2 id="api-modal-title">选择对话方式</h2>
+          <button type="button" class="close-btn" data-close="api-modal" aria-label="关闭">✕</button>
+        </div>
+        <div class="model-preset-group">
+          <div class="model-group-title">DeepSeek · 在线对话</div>
+          <p>启用后，发送的提问和本轮在线对话记录将提交给 DeepSeek。此练习不会访问或修改你的电脑文件。</p>
+          <p id="api-inherited-tip" class="api-inherited-tip" role="status"></p>
+          <div class="api-actions">
+            <button type="button" id="btn-api-save" class="primary-btn">启用 DeepSeek</button>
+            <a id="btn-open-board" href="https://www.dlgzz.com/whiteboard?courseware=workbuddy-first-task" target="_blank" rel="noopener noreferrer" hidden>在白板里打开课件</a>
+          </div>
+        </div>
+        <hr class="modal-divider">
+        <div class="model-preset-group">
+          <div class="model-group-title">离线练习 · 不调用 AI</div>
+          <p>用示例回复练习操作。不用登录，不消耗额度。</p>
+          <button type="button" id="btn-api-demo" class="action-pill secondary">使用离线练习</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="export-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+        <div class="modal-head">
+          <h2 id="export-title">📦 下载课件 / 带走到其他智能体</h2>
+          <button type="button" class="close-btn" data-close="export-modal" aria-label="关闭">✕</button>
+        </div>
+        <p class="modal-desc">本微模拟课件配套博客《WorkBuddy 的新建任务栏介绍》，支持离线双击上课，或导出规格包给自己的智能体制作新课程。</p>
+        <div class="export-options">
+          <div class="export-box">
+            <strong>1. 离线单文件（.html）</strong>
+            <p>内嵌 WorkBuddy 5.12.1 新建任务栏与 5 步派工单演练，断网也能顺滑演示。</p>
+            <button type="button" id="download-html-btn" class="primary-btn">⬇ 下载离线 HTML 课件</button>
+          </div>
+          <div class="export-box">
+            <strong>2. 跨智能体提示规格包（.md）</strong>
+            <p>包含新建任务栏 5 步心智与当前配置 JSON，方便快速衍生下一篇课件。</p>
+            <div class="choices">
+              <button type="button" id="copy-agent-md-btn" class="warm-btn">📋 复制给其他智能体</button>
+              <button type="button" id="download-agent-md-btn">⬇ 下载 .md 规格包</button>
+            </div>
+          </div>
+        </div>
+        <p id="export-status" class="modal-status" hidden></p>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

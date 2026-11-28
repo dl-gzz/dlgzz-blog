@@ -307,13 +307,39 @@ test('plans and dimensions are bounded and page storage is isolated', () => {
     1
   );
   assert.notEqual(
-    assistantStorageKey('board1:page1'),
-    assistantStorageKey('board1:page2')
+    assistantStorageKey('board1:page1', 'alice'),
+    assistantStorageKey('board1:page2', 'alice')
   );
   assert.notEqual(
-    assistantStorageKey('board1:page1'),
-    assistantStorageKey('board2:page1')
+    assistantStorageKey('board1:page1', 'alice'),
+    assistantStorageKey('board2:page1', 'alice')
   );
+});
+
+test('chat archive has no identity while auth is pending and never adopts an unowned legacy archive', () => {
+  const page = 'same:board/page';
+  const legacyKey = 'oneworker:whiteboard:assistant:v1:' + encodeURIComponent(page);
+  const boardKey = 'oneworker-board-v2:courseware:workbuddy-first-task';
+  const storage = new Map([[legacyKey, 'unowned old chat'], [boardKey, 'confirmed board cards']]);
+  const reads: string[] = [];
+  const load = (owner: string | null | undefined) => {
+    const key = assistantStorageKey(page, owner);
+    if (!key) return undefined;
+    reads.push(key);
+    return storage.get(key);
+  };
+  assert.equal(load(undefined), undefined);
+  assert.equal(reads.length, 0);
+  for (const owner of [null, 'alice', 'bob', 'guest', 'user:alice']) {
+    assert.equal(load(owner), undefined);
+    storage.set(assistantStorageKey(page, owner)!, 'draft for ' + String(owner));
+  }
+  assert.equal(load('alice'), 'draft for alice');
+  assert.equal(load('bob'), 'draft for bob');
+  assert.equal(load(null), 'draft for null');
+  assert.ok(!reads.includes(legacyKey));
+  assert.equal(storage.get(legacyKey), 'unowned old chat');
+  assert.equal(storage.get(boardKey), 'confirmed board cards');
 });
 
 test('compact fingerprints include the complete object and are independent of property insertion order', () => {

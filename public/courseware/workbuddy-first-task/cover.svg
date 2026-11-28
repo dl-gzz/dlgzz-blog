@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title">
+  <title id="title">WorkBuddy 第一课 · 新建任务栏</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f5f1e8"/>
+      <stop offset="100%" stop-color="#e8e1d2"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect x="0" y="0" width="1200" height="8" fill="#1d4ed8"/>
+  <!-- Mini WorkBuddy Mockup -->
+  <rect x="580" y="96" width="540" height="482" rx="22" fill="#faf7f0" stroke="#c9c0ae" stroke-width="3"/>
+  <rect x="580" y="96" width="132" height="482" rx="22" fill="#e9e3d5"/>
+  <rect x="600" y="138" width="92" height="36" rx="10" fill="#1d4ed8"/>
+  <text x="646" y="161" text-anchor="middle" fill="#fff" font-family="PingFang SC, sans-serif" font-size="14" font-weight="700">+ 新建任务</text>
+  <rect x="600" y="188" width="92" height="32" rx="8" fill="#faf7f0" stroke="#c9c0ae"/>
+  <text x="646" y="209" text-anchor="middle" fill="#334155" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">💬 助理</text>
+  <rect x="730" y="138" width="180" height="84" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="2"/>
+  <text x="746" y="172" fill="#1e3a8a" font-family="PingFang SC, sans-serif" font-size="15" font-weight="700">帮我整理周报 PPT</text>
+  <text x="746" y="198" fill="#3b82f6" font-family="PingFang SC, sans-serif" font-size="13">已自动提炼 4 项重点</text>
+  <rect x="928" y="138" width="172" height="410" rx="14" fill="#fff8e6" stroke="#d97706" stroke-width="2.5"/>
+  <text x="1014" y="172" text-anchor="middle" fill="#92400e" font-family="PingFang SC, sans-serif" font-size="16" font-weight="800">📦 产物</text>
+  <rect x="944" y="192" width="140" height="64" rx="10" fill="#fff" stroke="#d97706"/>
+  <text x="1014" y="220" text-anchor="middle" fill="#122b22" font-family="PingFang SC, sans-serif" font-size="13" font-weight="700">周报汇报.pptx</text>
+  <text x="1014" y="242" text-anchor="middle" fill="#156d45" font-family="PingFang SC, sans-serif" font-size="12" font-weight="700">点击即可查收</text>
+  <!-- Title -->
+  <g fill="#122b22" font-family="PingFang SC, Microsoft YaHei, sans-serif">
+    <rect x="82" y="130" width="320" height="44" rx="22" fill="#1d4ed8"/>
+    <text x="242" y="159" text-anchor="middle" fill="#fff" font-size="21" font-weight="700">软件实操微模拟 · 第 01 课</text>
+    <text x="82" y="268" font-size="74" font-weight="800">WorkBuddy</text>
+    <text x="82" y="346" font-size="48" font-weight="800" fill="#156d45">新建任务栏</text>
+    <text x="84" y="416" font-size="25" fill="#465a52">选模式 · 配工作空间和权限 · 发送派工单</text>
+    <rect x="84" y="468" width="410" height="66" rx="14" fill="#fff8e6" stroke="#d97706" stroke-width="2.5"/>
+    <text x="289" y="510" text-anchor="middle" font-size="26" font-weight="800" fill="#92400e">不用装软件，五步练习新建任务</text>
+  </g>
+</svg>

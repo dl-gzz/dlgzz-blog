@@ -1,6 +1,6 @@
 'use client';
 
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import PlantingLessonFrame from './PlantingLessonFrame';
 
 type OrientationControls = ScreenOrientation & {
@@ -13,7 +13,11 @@ export default function PlantingLessonDisplay({
   articleHref,
   config,
   onActivate,
-}: { title: string; articleHref: string; config: unknown; onActivate?: () => void }) {
+  children,
+  actions,
+  isCopy = false,
+}: { title: string; articleHref?: string; config?: unknown; onActivate?: () => void;
+  children?: ReactNode; actions?: ReactNode; isCopy?: boolean }) {
   const panel = useRef<HTMLDialogElement>(null);
   const activate = useRef(onActivate);
   const open = useRef(false);
@@ -138,16 +142,17 @@ export default function PlantingLessonDisplay({
       }}
     >
       <div className="owb-courseware-header" data-card-handle>
-        <strong title={title}>互动课件 · {title}</strong>
+        <strong title={title}>{isCopy ? '课件副本' : '互动课件'} · {title}</strong>
         <div className="owb-courseware-actions" data-board-interactive="true">
           {!expanded && <button type="button" className="owb-courseware-activate" onClick={onActivate}>操作课件</button>}
           <button type="button" aria-pressed={expanded} onClick={toggleExpanded}>
             {expanded ? '退出全屏' : '全屏'}
           </button>
-          <a href={articleHref}>返回文章</a>
+          {actions}
+          {articleHref && <a href={articleHref}>返回文章</a>}
         </div>
       </div>
-      <PlantingLessonFrame title={title} config={config} />
+      {children ?? <PlantingLessonFrame title={title} config={config} />}
     </dialog>
   );
 }

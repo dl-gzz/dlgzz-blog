@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useLocale } from 'next-intl';
 import ShapeView from './ShapeView';
+import { WorkbenchCredentialProvider } from './assistant/WorkbenchCredential';
 import DrawingToolsPanel from './DrawingToolsPanel';
 import StylePalette from './StylePalette';
 import ArticlePicker from './ArticlePicker';
@@ -602,8 +603,9 @@ export default function CanvasWorkspace({
         '目标内容已变化、被锁定或操作无效，未修改画布。请重新生成。'
       );
     // Validate the full document before a single undoable history transaction.
-    const arranged = arrangeGeneratedResults(
-      result.shapes.map(expandTextShape),
+    const touched = new Set([...result.createdIds, ...result.updatedIds]);
+    const arranged = request.plan.remixSourceId ? result.shapes : arrangeGeneratedResults(
+      result.shapes.map(shape => touched.has(shape.id) ? expandTextShape(shape) : shape),
       result.createdIds
     );
     let next = withShapes(d, arranged);
@@ -1792,6 +1794,7 @@ export default function CanvasWorkspace({
   ] as const;
 
   return (
+    <WorkbenchCredentialProvider>
     <div
       className={`owb${assistantOpen ? ' owb-assistant-open' : ''}`}
       data-testid="own-whiteboard-v2"
@@ -2782,5 +2785,6 @@ export default function CanvasWorkspace({
         </div>
       )}
     </div>
+    </WorkbenchCredentialProvider>
   );
 }

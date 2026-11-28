@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { forgetDeviceKey, loadDeviceKey, rememberDeviceKey } from './device-key';
 
 export function usePersonalKey(owner: string | null) {
@@ -47,7 +47,7 @@ export function usePersonalKey(owner: string | null) {
     };
   }, [owner]);
 
-  async function save(key: string, remember: boolean) {
+  const save = useCallback(async (key: string, remember: boolean) => {
     if (writing.current || loading) throw new Error('请稍候再试。');
     if (remember && !owner) throw new Error('请先登录，再在这台设备上记住 Key。');
     writing.current = true;
@@ -69,6 +69,6 @@ export function usePersonalKey(owner: string | null) {
       writing.current = false;
       setLoading(false);
     }
-  }
+  }, [loading, owner, remembered]);
   return { value, owner, remembered, loading, deviceError, save };
 }

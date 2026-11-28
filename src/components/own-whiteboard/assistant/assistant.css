@@ -352,6 +352,22 @@
   width: 100%;
   margin-top: 4px;
 }
+.ow-assistant__remix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 10px;
+  color: #525252;
+}
+.ow-assistant__remix > button {
+  flex-shrink: 0;
+}
+.ow-assistant__remix > button[aria-pressed="true"] {
+  color: #174498;
+  border-color: #83a8e7;
+  background: #f0f5ff;
+}
 .ow-assistant__hint {
   display: block;
   color: #aaa;

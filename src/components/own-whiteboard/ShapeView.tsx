@@ -2,8 +2,11 @@
 
 import type { CSSProperties } from 'react';
 import PlantingLessonDisplay from './PlantingLessonDisplay';
+import WorkBuddyLessonFrame from './WorkBuddyLessonFrame';
+import { downloadBlob } from './core/export';
 import BoardCard, { ARTICLE_LINK_FOOTER_HEIGHT } from './cards/BoardCard';
 import { safeWebUrl } from './cards/helpers';
+import { isolatedRemixHtml } from './assistant/logic';
 import { coursewareForShape, isRetiredCoursewareId } from './core/courseware';
 import { resolveArrowPoints } from './core/model';
 import {
@@ -129,6 +132,12 @@ export default function ShapeView(
   const isCard = CARD_TYPES.includes(type);
   const courseware = coursewareForShape(shape);
   const plantingLesson = courseware?.id === 'zhi-shu-shi-yan';
+  const workbuddyLesson = courseware?.id === 'workbuddy-first-task';
+  const copySource = type === 'preview_html' && typeof shape.props.remixedFrom === 'string'
+    ? shape.props.remixedFrom : undefined;
+  const copyHtml = copySource && typeof shape.props.html === 'string' ? shape.props.html : null;
+  const copyTitle = shape.props.title || '定制课件';
+  const sourceShape = copySource ? shapes.find(item => item.id === copySource) : undefined;
   const retiredLesson = isRetiredCoursewareId(shape.props.coursewareId);
   const lessonTitle = plantingLesson ? (shape.props.title || courseware.title) : courseware?.title;
   const articleUrl = type === 'blog_post' ? safeWebUrl(shape.props.url) : '';
@@ -156,6 +165,7 @@ export default function ShapeView(
     <div
       data-shape-id={shape.id}
       data-shape-type={type}
+      data-copy-of={copySource}
       className={`owb-shape ${type === 'frame' ? 'owb-frame' : ''} ${selected ? 'is-selected' : ''}`}
       style={{
         left: shape.x,
@@ -171,7 +181,22 @@ export default function ShapeView(
         ...(type === 'frame' ? { borderColor: s.stroke } : {}),
       }}
     >
-      {isCard ? (
+      {copyHtml !== null ? (
+        <PlantingLessonDisplay
+          title={copyTitle} isCopy onActivate={props.onActivateCourseware}
+          articleHref={sourceShape && coursewareForShape(sourceShape)?.articleHref}
+          actions={<button type="button" onClick={() => {
+            // Keep generated code sandboxed even when opened outside the whiteboard.
+            const inner = isolatedRemixHtml(copyHtml).replace(/&/g, '&amp;').replace(/"/g, '&quot;')
+              .replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const file = '<!doctype html><meta charset="utf-8"><title>课件副本</title><style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style><iframe title="课件副本" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="' + inner + '"></iframe>';
+            downloadBlob(new Blob([file], { type: 'text/html;charset=utf-8' }),
+              (copyTitle.replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').slice(0, 72) || '课件副本') + '.html');
+          }}>下载副本</button>}
+        >
+          <iframe title={copyTitle} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={isolatedRemixHtml(copyHtml)} />
+        </PlantingLessonDisplay>
+      ) : isCard ? (
         <div
           className={`owb-card${articleUrl ? ' owb-card--with-link' : ''}`}
           style={{
@@ -305,6 +330,10 @@ export default function ShapeView(
           config={shape.props.coursewareConfig}
           onActivate={props.onActivateCourseware}
         />
+      ) : type === 'embed' && workbuddyLesson ? (
+        <PlantingLessonDisplay title={courseware.title} articleHref={courseware.articleHref} onActivate={props.onActivateCourseware}>
+          <WorkBuddyLessonFrame title={courseware.title} config={shape.props.coursewareConfig} />
+        </PlantingLessonDisplay>
       ) : type === 'embed' ? (
         <div className={`owb-embed${courseware ? ' owb-courseware' : ''}`}>
           {courseware && (

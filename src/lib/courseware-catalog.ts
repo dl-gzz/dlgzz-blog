@@ -26,6 +26,19 @@ const PUBLIC_COURSEWARE = [
       '在校园直路、公路两侧与封闭路线中验证数量关系。',
     ],
   },
+  {
+    id: 'workbuddy-first-task',
+    title: 'WorkBuddy 新建任务栏 · 交互派工台',
+    articleHref: '/blog/workbuddy-task-bar',
+    entryHref: '/courseware/workbuddy-first-task/index.html',
+    description: '在模拟任务栏里选模式、工作空间和权限，派出第一份任务。在线白板可接入 DeepSeek。',
+    searchTerms: ['workbuddy', '新建任务栏', '交互派工台', '工作空间'],
+    teachingPoints: [
+      '比较默认、计划和仅问答模式。',
+      '选择工作空间与权限，写下任务，并开启独立对话。',
+      '选中原课件，用白板 AI 助手预览和创建定制副本。',
+    ],
+  },
 ] as const;
 
 export type CoursewareProduct = (typeof PUBLIC_COURSEWARE)[number];

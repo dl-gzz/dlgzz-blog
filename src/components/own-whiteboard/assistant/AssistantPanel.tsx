@@ -13,8 +13,7 @@ import {
   stringValue,
 } from '../cards/helpers';
 import { createId, getSelectionBounds } from '../core/model';
-import { authClient } from '@/lib/auth-client';
-import { usePersonalKey } from './use-personal-key';
+import { useWorkbenchCredential } from './WorkbenchCredential';
 import { type BoardShape, type Point, SHAPE_LABELS } from '../core/types';
 import {
   ASSISTANT_TYPES,
@@ -27,8 +26,11 @@ import {
   buildAssistantRequest,
   compactStoredShapeFingerprint,
   hasAppliedAssistantRequest,
+  isolatedRemixHtml,
+  isRemixSource,
   parseAssistantArchive,
   parseAssistantPlan,
+  selectRemixSource,
   serializeAssistantArchive,
 } from './logic';
 
@@ -166,6 +168,7 @@ function restoreSession(raw: string | null): Session {
       });
       message.plan = {
         id: plan.id,
+        ...(typeof plan.remixSourceId === 'string' ? { remixSourceId: plan.remixSourceId } : {}),
         summary: stringValue(plan.summary),
         operations,
         snapshots: Object.fromEntries(
@@ -196,29 +199,32 @@ function restoreSession(raw: string | null): Session {
 }
 
 type HostProps = AssistantPanelProps & { open: boolean; panelIdentity: string };
-export function AssistantPanel(props: HostProps) {
-  const session = authClient.useSession();
-  const owner = session.data?.user?.id || null;
-  return <KeyHost key={owner ? 'user:' + owner : 'guest'} owner={owner} {...props}
-    pending={!owner && session.isPending} />;
+export function AssistantPanel({ open, panelIdentity, ...props }: HostProps) {
+  const credential = useWorkbenchCredential();
+  if (!open) return null;
+  const storageKey = assistantStorageKey(props.pageKey, credential.authPending ? undefined : credential.owner);
+  if (!storageKey) return (
+    <aside className="ow-assistant" aria-label="白板 AI 助手" aria-busy="true"
+      onPointerDown={event => event.stopPropagation()}>
+      <p>正在确认登录状态，暂不读取本地对话。</p>
+      <button type="button" onClick={props.onClose}>关闭</button>
+    </aside>
+  );
+  return <AssistantSession key={JSON.stringify([panelIdentity, storageKey])} {...props}
+    storageKey={storageKey} credential={credential} />;
 }
 
-function KeyHost({ owner, pending, open, panelIdentity, ...props }: HostProps & {
-  owner: string | null; pending: boolean;
-}) {
-  const credential = usePersonalKey(owner);
-  return open ? <AssistantSession key={panelIdentity} {...props}
-    credential={{ ...credential, loading: credential.loading || pending }} /> : null;
-}
-
-function ToolPreview({ html }: { html: string }) {
+function ToolPreview({ html, remix, onPreview }: { html: string; remix?: boolean; onPreview?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <details
       className="ow-assistant__tool-preview"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
+      onToggle={(event) => {
+        setOpen(event.currentTarget.open);
+        if (event.currentTarget.open) onPreview?.();
+      }}
     >
-      <summary>预览工具</summary>
+      <summary>{remix ? '预览课件副本' : '预览工具'}</summary>
       <p className="ow-assistant__hint">
         展开后仅在隔离沙箱中运行预览，不会修改白板。
       </p>
@@ -227,7 +233,7 @@ function ToolPreview({ html }: { html: string }) {
           title="AI 工具隔离预览"
           sandbox="allow-scripts"
           referrerPolicy="no-referrer"
-          srcDoc={isolatedHtml(html.slice(0, 200_000))}
+          srcDoc={(remix ? isolatedRemixHtml : isolatedHtml)(html.slice(0, 200_000))}
         />
       )}
     </details>
@@ -244,7 +250,8 @@ function AssistantSession({
   onApply,
   notify,
   credential,
-}: AssistantPanelProps & { credential: ReturnType<typeof usePersonalKey> }) {
+  storageKey,
+}: AssistantPanelProps & { storageKey: string; credential: ReturnType<typeof useWorkbenchCredential> }) {
   const [session, setSession] = useState<Session>({ messages: [], draft: '' });
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -258,6 +265,8 @@ function AssistantSession({
   const [keyError, setKeyError] = useState('');
   const [keyPanelOpen, setKeyPanelOpen] = useState(false);
   const [clearConfirm, setClearConfirm] = useState(false);
+  const [copySelection, setCopySelection] = useState<string>();
+  const [previewedPlans, setPreviewedPlans] = useState<Set<string>>(() => new Set());
   const [panelPosition, setPanelPosition] = useState<Point | null>(null);
   const [panelViewport, setPanelViewport] = useState<PanelViewport | null>(
     null
@@ -277,8 +286,9 @@ function AssistantSession({
   const threadEnd = useRef<HTMLDivElement>(null);
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
-  const storageKey = assistantStorageKey(pageKey);
   const selected = shapes.filter((shape) => selectedIds.includes(shape.id));
+  const source = selected.length === 1 && isRemixSource(selected[0]) ? selected[0] : undefined;
+  const explicitCopy = Boolean(source && source.id === copySelection);
   const isApplied = (message: Message) =>
     hasAppliedAssistantRequest(message.requestId, appliedRequestIds);
 
@@ -426,6 +436,13 @@ function AssistantSession({
     }
     // Freeze before the first await: later selections and edits cannot retarget this request.
     const frozenShapes = JSON.parse(JSON.stringify(selected)) as BoardShape[];
+    let remixSourceId: string | undefined;
+    try {
+      remixSourceId = selectRemixSource(frozenShapes, session.draft.trim(), explicitCopy ? source?.id : undefined);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '请选择一张原课件。');
+      return;
+    }
     const frozenIds = frozenShapes.map((shape) => shape.id);
     const bounds = getSelectionBounds(frozenShapes, shapes);
     const anchorPoint = bounds
@@ -557,7 +574,8 @@ function AssistantSession({
       const request = buildAssistantRequest(
         nextMessages.filter((message) => !message.error),
         frozenShapes,
-        articles
+        articles,
+        remixSourceId
       );
       const data = await readApiResponse(
         await fetch('/api/whiteboard/chat', {
@@ -577,7 +595,7 @@ function AssistantSession({
       if (!isCurrent()) return;
       const content = stringValue(data.message);
       if (!content) throw new Error('AI 未返回内容，画布未改变。');
-      const plan = parseAssistantPlan(content, frozenShapes, frozenIds);
+      const plan = parseAssistantPlan(content, frozenShapes, frozenIds, remixSourceId);
       const message: Message = {
         id: createId('message'),
         role: 'assistant',
@@ -626,6 +644,7 @@ function AssistantSession({
       !message.plan?.operations.length ||
       !message.requestId ||
       !message.anchorPoint ||
+      (message.plan.remixSourceId && !previewedPlans.has(message.plan.id)) ||
       isApplied(message) ||
       applyGuard.current.has(message.requestId)
     )
@@ -850,6 +869,15 @@ function AssistantSession({
         ) : (
           <p>未选择材料 · 可直接描述你要的小工具</p>
         )}
+        {source && (
+          <div className="ow-assistant__remix">
+            <button type="button" className="ow-assistant__secondary" aria-pressed={explicitCopy}
+              disabled={busy} onClick={() => setCopySelection(explicitCopy ? undefined : source.id)}>
+              AI 改副本
+            </button>
+            <span>{explicitCopy ? '已开启：只生成新卡，原课件不变。' : '先预览，再把定制版放到原课件旁。'}</span>
+          </div>
+        )}
         {selected.some((shape) =>
           ['image', 'video', 'video_player'].includes(shape.type)
         ) && (
@@ -937,7 +965,11 @@ function AssistantSession({
                       </small>
                       {operation.type === 'preview_html' &&
                         typeof operation.props.html === 'string' && (
-                          <ToolPreview html={operation.props.html} />
+                          <ToolPreview html={operation.props.html} remix={Boolean(message.plan?.remixSourceId)}
+                            onPreview={() => {
+                              const id = message.plan?.id;
+                              if (id && message.plan?.remixSourceId) setPreviewedPlans(old => new Set(old).add(id));
+                            }} />
                         )}
                     </li>
                   ))}
@@ -965,15 +997,23 @@ function AssistantSession({
                   disabled={
                     isApplied(message) ||
                     !message.plan.operations.length ||
+                    (Boolean(message.plan.remixSourceId) && !previewedPlans.has(message.plan.id)) ||
                     busy
                   }
                   onClick={() => apply(message)}
                 >
-                  {isApplied(message) ? '已确认应用' : '确认应用到白板'}
+                  {isApplied(message) ? '已确认应用' : message.plan.remixSourceId ? '确认创建副本' : '确认应用到白板'}
                 </button>
+                {message.plan.remixSourceId && !isApplied(message) && message.plan.operations.length > 0 && (
+                  <button type="button" className="ow-assistant__secondary" onClick={() => {
+                    setSession(current => ({ ...current, messages: current.messages.map(m =>
+                      m.id !== message.id ? m : { ...m, plan: undefined, content: '已放弃副本，原课件和白板未改变。' }
+                    ) }));
+                  }}>放弃副本</button>
+                )}
                 {!isApplied(message) && (
                   <small className="ow-assistant__hint">
-                    只修改本轮选中的对象；已变化、删除或锁定的目标不会被覆盖。
+                    {message.plan.remixSourceId ? '先展开预览。确认后只新建独立副本，原课件不变。' : '只修改本轮选中的对象；已变化、删除或锁定的目标不会被覆盖。'}
                   </small>
                 )}
               </div>
@@ -1002,7 +1042,7 @@ function AssistantSession({
         >
           <textarea
             aria-label="给工作台助手的指令"
-            placeholder="描述一个应用、工具或修改…"
+            placeholder={explicitCopy ? '说说你的修改要求，例如：把练习换成六年一班的班会任务…' : '描述一个应用、工具或修改…'}
             value={session.draft}
             disabled={!ready}
             rows={1}

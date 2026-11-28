@@ -64,9 +64,10 @@ export function escapeJsonForScript(value: unknown) {
 export function buildStandaloneCoursewareHtml(
   templateHtml: string,
   assets: { css: string; configJs: string; modelJs: string; lessonJs: string },
-  config: unknown
+  config: unknown,
+  normalize: (value: unknown) => Record<string, unknown> | null = plantingLessonConfig
 ) {
-  const clean = plantingLessonConfig(config);
+  const clean = normalize(config);
   if (!clean) throw new Error('课件配置无效');
   const css = assets.css.replace(/<\/style/gi, '<\\/style');
   const script = (

@@ -14,6 +14,7 @@ try {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin !== base) return route.abort();
+    if (url.pathname === '/api/auth/get-session' && account === null) return route.fulfill({ contentType: 'application/json', body: 'null' });
     if (url.pathname === '/api/auth/get-session') return route.fulfill({ json: {
       user: { id: account, email: 'test@example.invalid', name: 'Test', emailVerified: true },
       session: { id: 'test-session', userId: account, expiresAt: '2099-01-01T00:00:00Z' },
@@ -77,9 +78,33 @@ try {
     } finally { db.close(); }
   }, account);
   assert.deepEqual(record, { encrypted: true, extractable: false });
+  const draft = page.getByLabel('给工作台助手的指令');
+  await draft.fill('A 的未发送草稿');
+  // Seed an unattributable pre-release archive on this exact board/page. Never adopt it.
+  const oldKey = await page.evaluate(() => {
+    const prefix = 'oneworker:whiteboard:assistant:v2:user:test-account-a:';
+    const key = Object.keys(localStorage).find(k => k.startsWith(prefix));
+    if (!key) throw new Error('Missing A archive');
+    const old = key.replace(prefix, 'oneworker:whiteboard:assistant:v1:');
+    localStorage.setItem(old, JSON.stringify({ version: 1, messages: [], draft: '旧未归属草稿' }));
+    return old;
+  });
   account = 'test-account-b'; await reopen(); await btn('API Key').click();
+  assert.equal(await draft.inputValue(), '');
+  assert.equal(await btn('确认应用到白板').count(), 0);
+  await draft.fill('B 的未发送草稿');
   assert.equal(await remember().isChecked(), false);
+  account = null; await reopen(); await draft.waitFor();
+  assert.equal(await draft.inputValue(), '');
+  assert.equal(await btn('确认应用到白板').count(), 0);
+  await draft.fill('访客独立草稿');
+  account = 'test-account-b'; await reopen(); await draft.waitFor();
+  await page.waitForFunction(() => document.querySelector('textarea[aria-label="给工作台助手的指令"]')?.value === 'B 的未发送草稿');
   account = 'test-account-a'; await reopen(); await configured();
+  assert.equal(await draft.inputValue(), 'A 的未发送草稿');
+  assert.ok(await btn('确认应用到白板').count() > 0);
+  assert.match(await page.evaluate(key => localStorage.getItem(key), oldKey), /旧未归属草稿/);
+  console.log('PASS: A/B/guest draft and result histories stay separate; unowned archive untouched.');
   await btn('已用个人 Key').click(); assert.equal(await remember().isChecked(), true);
   await remember().uncheck(); await btn('使用').click(); await configured();
   await reopen(); await applyKey(true);
