@@ -41,6 +41,8 @@ services:
       HOSTNAME: "0.0.0.0"
     ports:
       - "127.0.0.1:3000:3000"
+    volumes:
+      - workbuddy_practice:/app/.data
     restart: unless-stopped
     healthcheck:
       test:
@@ -60,3 +62,6 @@ services:
       options:
         max-size: "20m"
         max-file: "5"
+
+volumes:
+  workbuddy_practice:

@@ -11,7 +11,7 @@ import {
 test('the retired lesson cannot be launched or discovered from the public catalog', () => {
   assert.equal(getCourseware('zhi-shu'), undefined);
   assert.deepEqual(findPublishedCourseware('直线植树'), []);
-  assert.deepEqual(findPublishedCourseware().map(({ id }) => id), ['cao-chong', 'zhi-shu-shi-yan', 'workbuddy-first-task']);
+  assert.deepEqual(findPublishedCourseware().map(({ id }) => id), ['cao-chong', 'zhi-shu-shi-yan', 'workbuddy-first-task', 'workbuddy-automation']);
   assert.deepEqual(findPublishedCourseware('植树').map(({ id }) => id), ['zhi-shu-shi-yan']);
 });
 

@@ -601,7 +601,7 @@ async function main() {
   ).results as unknown[];
   assert.deepEqual(
     publicLessons.map((lesson) => asRecord(lesson).id),
-    ['cao-chong', 'zhi-shu-shi-yan', 'workbuddy-first-task']
+    ['cao-chong', 'zhi-shu-shi-yan', 'workbuddy-first-task', 'workbuddy-automation']
   );
 
   for (const query of [

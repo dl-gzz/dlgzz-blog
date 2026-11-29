@@ -2272,6 +2272,16 @@ export default function CanvasWorkspace({
             <BookOpen size={15} />
             打开《曹冲称象》
           </button>
+          {(['workbuddy-first-task', 'workbuddy-automation'] as const).map((id) => {
+            const lesson = getCourseware(id);
+            if (!lesson) return null;
+            return <button type="button" key={id} onClick={() => leaveCanvas(() =>
+              window.location.assign(getLocalePathname({ locale, href: coursewareWhiteboardHref(lesson) }))
+            )}>
+              <BookOpen size={15} />
+              {id === 'workbuddy-first-task' ? '打开《WorkBuddy 新建任务栏》' : '打开《WorkBuddy 自动化排班台》'}
+            </button>;
+          })}
           <button type="button" onClick={() => leaveCanvas(onOpenLesson)}>
             <QrCode size={15} />
             原有课堂与家长绑定

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <rect width="640" height="360" rx="20" fill="#F3EFE6"/>
+  <rect x="0" y="0" width="640" height="6" fill="#1D4ED8"/>
+  <rect x="34" y="34" width="572" height="292" rx="16" fill="#FFFFFF" stroke="#D7CFBE" stroke-width="2"/>
+  <rect x="34" y="34" width="144" height="292" rx="16" fill="#F7F7F8"/>
+  <text x="52" y="72" font-family="system-ui,sans-serif" font-size="16" font-weight="800" fill="#111827">WorkBuddy</text>
+  <rect x="46" y="136" width="120" height="32" rx="8" fill="#E9E9EE"/>
+  <text x="60" y="157" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#111827">🕒 定时任务</text>
+  <text x="206" y="78" font-family="system-ui,sans-serif" font-size="22" font-weight="800" fill="#132520">数字员工排班台</text>
+  <rect x="206" y="102" width="372" height="64" rx="12" fill="#FAF7F0" stroke="#D7CFBE" stroke-width="1.5"/>
+  <text x="224" y="130" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#132520">每日 AI 办公简报 · 每天 08:00</text>
+  <text x="224" y="152" font-family="system-ui,sans-serif" font-size="12" fill="#455B53">▶ 先低频试跑 · 🛡 仅写副本 · 📱 推送小程序</text>
+  <rect x="206" y="184" width="176" height="114" rx="12" fill="#ECFDF5" stroke="#86EFAC" stroke-width="1.5"/>
+  <text x="222" y="214" font-family="system-ui,sans-serif" font-size="13" font-weight="800" fill="#065F46">💻 电脑在线</text>
+  <text x="222" y="238" font-family="system-ui,sans-serif" font-size="12" fill="#065F46">到点自动上班</text>
+  <text x="222" y="258" font-family="system-ui,sans-serif" font-size="12" fill="#065F46">结果推送到手机</text>
+  <rect x="402" y="184" width="176" height="114" rx="12" fill="#FEF2F2" stroke="#FECACA" stroke-width="1.5"/>
+  <text x="418" y="214" font-family="system-ui,sans-serif" font-size="13" font-weight="800" fill="#991B1B">💤 电脑休眠</text>
+  <text x="418" y="238" font-family="system-ui,sans-serif" font-size="12" fill="#991B1B">客户端离线</text>
+  <text x="418" y="258" font-family="system-ui,sans-serif" font-size="12" fill="#991B1B">任务不会触发</text>
+</svg>

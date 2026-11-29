@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import useWorkBuddyCompletion from './useWorkBuddyCompletion';
 import { useWorkbenchCredential } from './assistant/WorkbenchCredential';
 import { buildStandaloneCoursewareHtml } from './core/courseware';
 import { downloadBlob } from './core/export';
@@ -15,6 +16,7 @@ import {
  */
 export default function WorkBuddyLessonFrame({ title, config }: { title: string; config?: unknown }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  useWorkBuddyCompletion(frame, WORKBUDDY_ID);
   const { value, owner, loading } = useWorkbenchCredential();
   const current = useMemo(() => workBuddyConfig(config), [config]);
   const credential = useMemo(() => ({ value, owner, loading }), [value, owner, loading]);

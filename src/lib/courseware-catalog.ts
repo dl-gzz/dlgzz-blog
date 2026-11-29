@@ -39,6 +39,18 @@ const PUBLIC_COURSEWARE = [
       '选中原课件，用白板 AI 助手预览和创建定制副本。',
     ],
   },
+  {
+    id: 'workbuddy-automation',
+    title: 'WorkBuddy 自动化 · 数字员工排班台',
+    articleHref: '/blog/workbuddy-automation',
+    entryHref: '/courseware/workbuddy-automation/index.html',
+    description: '在模拟排班台安排重复任务，手动试跑，观察定时触发和电脑离线时的变化。',
+    searchTerms: ['workbuddy', '自动化', '排班', '定时任务', '数字员工'],
+    teachingPoints: [
+      '写清任务说明、调度规则和安全护栏，先手动试跑再排班。',
+      '观察电脑在线与离线时的触发差异，完成最后的安全判断。',
+    ],
+  },
 ] as const;
 
 export type CoursewareProduct = (typeof PUBLIC_COURSEWARE)[number];

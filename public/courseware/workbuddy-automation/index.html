@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WorkBuddy 自动化 · 数字员工排班台</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="config.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="lesson.js"></script>
+</head>
+<body>
+  <div class="accent-stripe" aria-hidden="true"></div>
+  <main id="lesson">
+    <div class="workspace">
+      <header class="masthead">
+        <div class="masthead-left">
+          <div class="brand">
+            <span class="badge" id="course-subtitle">配套文章《WorkBuddy 的自动化介绍》 · 亲手演练定时排班、低频试跑、小程序推送与休眠边界</span>
+            <div class="title-row">
+              <h1 id="course-title">WorkBuddy 自动化 · 数字员工排班台</h1>
+              <span class="preview-pill" id="preview-pill" hidden>预览版</span>
+            </div>
+          </div>
+          <div class="progress-pill" aria-live="polite">
+            <span id="progress-text">进度 1 / 5</span>
+          </div>
+        </div>
+        <div class="masthead-right">
+          <button type="button" id="reset" class="action-pill secondary">↺ 重新演练</button>
+          <button type="button" id="toggle-sound" class="icon-btn" aria-pressed="true" title="开关音效">🔊</button>
+          <button type="button" id="open-export" class="action-pill secondary">📦 下载/带走</button>
+        </div>
+      </header>
+
+      <div class="experiment">
+        <!-- Left: 1:1 WorkBuddy 5.12.1 Automation Scheduler Simulator -->
+        <section class="sim-shell" aria-label="WorkBuddy 定时任务模拟台">
+          <div class="sim-body">
+            <!-- Authentic WorkBuddy 5.12.1 Left Sidebar -->
+            <aside class="wb-sidebar" aria-label="WorkBuddy 左侧栏">
+              <div class="wb-brand-row">
+                <div class="wb-brand-title">
+                  <strong>WorkBuddy</strong>
+                  <span class="wb-version">5.12.1</span>
+                </div>
+                <span class="wb-discover-pill">本地客户端</span>
+              </div>
+
+              <nav class="wb-nav" aria-label="WorkBuddy 导航">
+                <div class="wb-nav-item is-static"><span>⊕</span><span>新建任务</span></div>
+                <div class="wb-nav-item is-static"><span>🤖</span><span>助理</span><span class="wb-beta-tag">BETA</span></div>
+                <div class="wb-nav-item is-static"><span>🛡</span><span>专家·技能·连接器</span></div>
+                <div class="wb-nav-item is-active"><span>🕒</span><span>定时任务</span></div>
+                <div class="wb-nav-item is-static"><span>📖</span><span>资料库</span></div>
+                <div class="wb-nav-item is-static"><span>⊞</span><span>发现</span></div>
+              </nav>
+
+              <!-- Local PC Power State Toggle (Section 09: Automation requires local client online!) -->
+              <div class="pc-power-card">
+                <div class="pc-power-title">本地电脑与客户端状态</div>
+                <button type="button" id="btn-pc-power" class="pc-power-btn is-online">
+                  <span class="power-dot"></span>
+                  <span id="pc-power-label">💻 电脑在线 · 运行中</span>
+                </button>
+                <small id="pc-power-hint">点击可模拟电脑休眠，测试离线边界</small>
+              </div>
+
+              <div class="wb-sidebar-footer">
+                <span class="wb-avatar">独</span>
+                <span class="wb-user-meta">
+                  <strong>独立工作者</strong>
+                  <span id="ai-mode-badge" class="wb-account-tag">演示引擎</span>
+                </span>
+              </div>
+            </aside>
+
+            <!-- Main Automation Workspace -->
+            <section class="auto-main" aria-label="定时任务排班区">
+              <div class="auto-topbar">
+                <div class="auto-tabs" role="tablist">
+                  <button type="button" id="tab-schedule" class="atab is-active" role="tab" aria-selected="true">
+                    📋 排班表 (<span id="task-count">0</span>)
+                  </button>
+                  <button type="button" id="tab-logs" class="atab" role="tab" aria-selected="false">
+                    📜 执行记录 & 小程序推送 (<span id="log-count">0</span>)
+                  </button>
+                </div>
+                <div class="auto-clock-bar">
+                  <span class="clock-pill" id="clock-display">🕒 周四 07:55</span>
+                  <button type="button" id="btn-fast-forward" class="clock-btn" disabled>⏩ 快进到触发点</button>
+                  <button type="button" id="btn-add-auto" class="wb-primary-btn">＋ 添加定时任务</button>
+                </div>
+              </div>
+
+              <!-- View 1: Scheduled Tasks List -->
+              <div id="view-schedule" class="auto-panel">
+                <div id="task-list" class="task-list"></div>
+              </div>
+
+              <!-- View 2: Execution Logs + Mini-Program Push Preview -->
+              <div id="view-logs" class="auto-panel" hidden>
+                <div id="log-list" class="log-list"></div>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- Right: 5-Step Guided Panel + Safety Quiz -->
+        <aside class="data" aria-labelledby="guide-title">
+          <div class="panel-heading">
+            <h2 id="guide-title">数字员工排班 · 5 步通关</h2>
+            <span id="badge-pass" class="pass-badge" hidden>🎉 已通关</span>
+          </div>
+
+          <ol class="step-list" id="step-list"></ol>
+
+          <div class="guide-focus" id="guide-focus" aria-live="polite">
+            <strong id="focus-title">第 1 步 · 填写工作说明书并排班</strong>
+            <p id="focus-desc"></p>
+          </div>
+
+          <div id="safety-quiz" class="final-quiz" hidden>
+            <strong>🛡 通关小确认（无人值守安全）</strong>
+            <p>你想让 WorkBuddy 每天自动整理客户文件夹并生成汇报，最稳的做法是？</p>
+            <div class="quiz-choices">
+              <button type="button" data-quiz="copy_and_trial">✅ 先低频试跑 + 只生成副本并留日志</button>
+              <button type="button" data-quiz="hourly_overwrite">⚡ 直接设每小时直接改写原文件</button>
+            </div>
+            <p id="quiz-feedback" class="quiz-feedback" hidden></p>
+          </div>
+
+          <div id="concept-box" class="concept-box" hidden></div>
+        </aside>
+      </div>
+
+      <!-- Bottom Controls: strictly aligned to Sim Shell (left) | Guide Panel (right) -->
+      <div class="tools">
+        <section aria-labelledby="jump-title">
+          <h2 id="jump-title">1. 讲师快捷演练</h2>
+          <div class="choices">
+            <button type="button" id="quick-add-template">✨ 一键排班「每日 AI 简报」</button>
+            <button type="button" id="quick-toggle-sleep">💤 切换电脑休眠/在线</button>
+            <button type="button" id="quick-open-logs">📱 查看执行记录与小程序推送</button>
+          </div>
+        </section>
+        <section aria-labelledby="concept-title">
+          <h2 id="concept-title">2. 自动化核心口诀</h2>
+          <div class="choices">
+            <button type="button" data-concept="conditions">📋 3个适合条件</button>
+            <button type="button" data-concept="guardrails">🛡 无人值守护栏</button>
+            <button type="button" data-concept="local_client">💻 本地客户端前提</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Add Automation Task Modal (Work Instruction Sheet) -->
+    <div id="add-modal" class="modal-backdrop" hidden>
+      <div class="modal-card auto-modal-card" role="dialog" aria-modal="true" aria-labelledby="add-modal-title">
+        <div class="modal-head">
+          <h2 id="add-modal-title">🕒 添加定时任务（填写工作说明书）</h2>
+          <button type="button" class="close-btn" data-close="add-modal" aria-label="关闭">✕</button>
+        </div>
+
+        <div class="tpl-bar">
+          <span>套用官方模板起步：</span>
+          <div id="tpl-buttons" class="tpl-buttons"></div>
+        </div>
+
+        <div class="form-grid">
+          <label class="form-field">
+            <span>任务名称</span>
+            <input id="f-name" type="text" placeholder="例如：每日 AI 办公简报">
+          </label>
+          <label class="form-field">
+            <span>工作空间（读取与保存目录）</span>
+            <select id="f-workspace">
+              <option value="AI简报">📁 AI简报</option>
+              <option value="项目周报">📁 项目周报</option>
+              <option value="数据巡检">📁 数据巡检</option>
+              <option value="学习复盘">📁 学习复盘</option>
+            </select>
+          </label>
+          <label class="form-field">
+            <span>定时调度规则</span>
+            <select id="f-schedule">
+              <option value="once_trial">低频试跑（先跑 1 次 · 推荐）</option>
+              <option value="daily_0800" selected>每天 08:00</option>
+              <option value="weekly_fri_1700">每周五 17:00</option>
+              <option value="hourly_risk">每小时（高频慎用）</option>
+            </select>
+          </label>
+          <div class="form-toggles">
+            <label class="check-row"><input id="f-push" type="checkbox" checked> <span>📱 执行完成后推送到 WorkBuddy 小程序</span></label>
+            <label class="check-row"><input id="f-safe" type="checkbox" checked> <span>🛡 仅生成副本并输出变更日志（不覆盖原文件）</span></label>
+          </div>
+          <label class="form-field form-full">
+            <span>工作说明书（提示词：写清目标、格式、边界）</span>
+            <textarea id="f-prompt" rows="3" placeholder="写清楚到点后具体干什么、交付什么格式、哪些文件不要动…"></textarea>
+          </label>
+        </div>
+
+        <div id="guard-meter" class="guard-meter"></div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-save-task" class="primary-btn">✅ 加入排班表</button>
+          <button type="button" class="action-pill secondary" data-close="add-modal">取消</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="export-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+        <div class="modal-head">
+          <h2 id="export-title">📦 下载课件 / 带走到其他智能体</h2>
+          <button type="button" class="close-btn" data-close="export-modal" aria-label="关闭">✕</button>
+        </div>
+        <p class="modal-desc">本微模拟课件配套博客《WorkBuddy 的自动化介绍》，支持离线双击上课，或导出规格包给其他智能体继续改编。</p>
+        <div class="export-options">
+          <div class="export-box">
+            <strong>1. 离线单文件（.html）</strong>
+            <p>内嵌排班台、模拟时钟、休眠边界演练与安全诊断，断网也能顺滑演示。</p>
+            <button type="button" id="download-html-btn" class="primary-btn">⬇ 下载离线 HTML 课件</button>
+          </div>
+          <div class="export-box">
+            <strong>2. 跨智能体提示规格包（.md）</strong>
+            <p>包含自动化 5 步心智与当前配置 JSON。</p>
+            <div class="choices">
+              <button type="button" id="copy-agent-md-btn" class="warm-btn">📋 复制给其他智能体</button>
+              <button type="button" id="download-agent-md-btn">⬇ 下载 .md 规格包</button>
+            </div>
+          </div>
+          <div class="export-box">
+            <strong>3. 🧠 我的学习短板记忆（共享给 WorkBuddy）</strong>
+            <p>记录本课你的已掌握项与踩坑薄弱点，一键放进 WorkBuddy 资料库，让它以后针对性提醒你。</p>
+            <div class="choices">
+              <button type="button" id="copy-memory-btn" class="primary-btn">🧠 复制学习记忆</button>
+              <button type="button" id="download-memory-btn">⬇ 下载学习记忆 .md</button>
+            </div>
+          </div>
+        </div>
+        <p id="export-status" class="modal-status" hidden></p>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

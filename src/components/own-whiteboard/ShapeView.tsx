@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import PlantingLessonDisplay from './PlantingLessonDisplay';
+import WorkBuddyAutomationFrame from './WorkBuddyAutomationFrame';
 import WorkBuddyLessonFrame from './WorkBuddyLessonFrame';
 import { downloadBlob } from './core/export';
 import BoardCard, { ARTICLE_LINK_FOOTER_HEIGHT } from './cards/BoardCard';
@@ -330,6 +331,10 @@ export default function ShapeView(
           config={shape.props.coursewareConfig}
           onActivate={props.onActivateCourseware}
         />
+      ) : type === 'embed' && courseware?.id === 'workbuddy-automation' ? (
+        <PlantingLessonDisplay title={courseware.title} articleHref={courseware.articleHref} onActivate={props.onActivateCourseware}>
+          <WorkBuddyAutomationFrame title={courseware.title} />
+        </PlantingLessonDisplay>
       ) : type === 'embed' && workbuddyLesson ? (
         <PlantingLessonDisplay title={courseware.title} articleHref={courseware.articleHref} onActivate={props.onActivateCourseware}>
           <WorkBuddyLessonFrame title={courseware.title} config={shape.props.coursewareConfig} />

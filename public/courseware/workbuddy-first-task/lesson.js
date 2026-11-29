@@ -14,6 +14,7 @@
   );
   let isPreview = false;
   let state = model.initialState('task-bar');
+  let completionReported = false;
   let drawerOpen = false;
   let rightTab = 'artifact';
   let openPopover = null; // 'plus' | 'workspace' | 'perm' | null
@@ -367,9 +368,23 @@
     renderGuide();
   }
 
+  function commitState(next) {
+    const justCompleted = !state.completed && next.completed;
+    state = next;
+    // Jumping between guide steps or restoring the configuration is not a new practice.
+    if (justCompleted && !completionReported && isEmbedded && hostOrigin) {
+      completionReported = true;
+      window.parent.postMessage({
+        type: 'courseware:sensor', coursewareId,
+        event: 'courseware_complete', detail: 'demo_completed',
+      }, hostOrigin);
+    }
+    return justCompleted;
+  }
+
   function update(next, sound) {
     if (next === state) return;
-    state = next;
+    commitState(next);
     if (sound) playTone(sound);
     render();
   }
@@ -423,7 +438,6 @@
       return;
     }
     const isFollowUp = chatTurns.length > 0;
-    const prevCompleted = state.completed;
 
     input.value = '';
     if (!isFollowUp) {
@@ -436,8 +450,7 @@
     chatTurns = [...chatTurns, { role: 'user', content: val, online: liveMode }];
 
     if (!liveMode) {
-      state = model.setDraftPrompt(state, val);
-      state = model.sendMessage(state, val);
+      const justCompleted = commitState(model.sendMessage(model.setDraftPrompt(state, val), val));
       const reply = buildOfflineDemoReply(val);
       chatTurns = [
         ...chatTurns,
@@ -453,7 +466,7 @@
         preview: reply,
       };
       liveWorkspaceFiles = [{ name: 'task-prompt.txt', desc: '原始派工单内容' }];
-      playTone(!prevCompleted && state.completed ? 'win' : 'step');
+      playTone(justCompleted ? 'win' : 'step');
       render();
       input.focus();
       return;
@@ -468,8 +481,7 @@
     try {
       const reply = await callRealCoursewareAi(val, history);
       if (turnGeneration !== generation) return;
-      state = model.setDraftPrompt(state, val);
-      state = model.sendMessage(state, val);
+      const justCompleted = commitState(model.sendMessage(model.setDraftPrompt(state, val), val));
       chatTurns = [
         ...chatTurns,
         {
@@ -482,7 +494,7 @@
       liveArtifact = { name: 'WorkBuddy-对话整理.md', size: Math.max(1, Math.ceil(new Blob([reply]).size / 1024)) + ' KB', preview: reply };
       liveWorkspaceFiles = [{name:'reply-output.md', desc:'本次在线回复的练习记录'}];
       aiLoading = false;
-      playTone(!prevCompleted && state.completed ? 'win' : 'step');
+      playTone(justCompleted ? 'win' : 'step');
       render();
       input.focus();
     } catch (err) {
@@ -621,6 +633,7 @@
   });
 
   node('reset').addEventListener('click', () => {
+    completionReported = false;
     closePopovers();
     clearConversation();
     recentTitles = [];
