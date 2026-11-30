@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>故宫修复台 · 青玉圆环</title>
+  <link rel="stylesheet" href="lesson.css">
+  <script defer src="config.js"></script>
+  <script defer src="model.js"></script>
+  <script defer src="lesson.js"></script>
+</head>
+<body>
+  <div class="palace-stripe" aria-hidden="true"></div>
+  <main id="lesson">
+    <div class="workspace">
+      <header class="masthead">
+        <div class="masthead-left">
+          <div class="brand">
+            <span class="badge" id="course-subtitle">人教版六年级数学 · 圆环的面积</span>
+            <div class="title-row">
+              <h1 id="course-title">故宫修复台 · 青玉圆环</h1>
+              <span class="preview-pill" id="preview-pill" hidden>预览版</span>
+            </div>
+          </div>
+          <div class="mode-tabs" role="tablist" aria-label="学习模式">
+            <button type="button" id="tab-explore" role="tab" aria-selected="true" class="tab-btn is-active">🧭 修复台探索</button>
+            <button type="button" id="tab-mission" role="tab" aria-selected="false" class="tab-btn">🏮 策展闯关 <span id="star-counter" class="star-pill">⭐ 0/4</span></button>
+          </div>
+        </div>
+        <div class="masthead-right">
+          <button type="button" id="reset" class="action-pill secondary">↺ 重置</button>
+          <button type="button" id="toggle-sound" class="icon-btn" aria-pressed="true" title="开关音效">🔊</button>
+          <button type="button" id="open-export" class="action-pill secondary">📦 下载/带走</button>
+        </div>
+      </header>
+
+      <section id="mission-bar" class="mission-bar" hidden aria-live="polite">
+        <div class="mission-nav" id="mission-pills"></div>
+        <div class="mission-body">
+          <div class="mission-copy">
+            <strong id="mission-title">第 1 关</strong>
+            <p id="mission-story"></p>
+            <p id="mission-feedback" class="mission-feedback" hidden></p>
+          </div>
+          <div class="mission-input-row">
+            <label class="answer-field">
+              <span>面积</span>
+              <input id="mission-answer" type="number" step="0.01" inputmode="decimal" placeholder="输入数值">
+              <small>cm²</small>
+            </label>
+            <button type="button" id="mission-hint-btn">💡 提示</button>
+            <button type="button" id="mission-check-btn" class="primary-btn">🏮 鉴定盖章</button>
+            <button type="button" id="mission-next-btn" class="warm-btn" hidden>下一关 →</button>
+          </div>
+        </div>
+      </section>
+
+      <div class="experiment">
+        <section class="canvas" aria-label="故宫文物修复台画布">
+          <p id="hint">可拖动内孔验证面积守恒，或点下方「管钻取芯」「错法打假」</p>
+          <div id="seal-stamp" class="seal-stamp" hidden aria-hidden="true">故宫小小<br>修复师</div>
+          <svg id="workbench" viewBox="0 0 680 380" aria-label="故宫青玉玉璧圆环交互实验台">
+            <defs>
+              <radialGradient id="velvet-bg" cx="44%" cy="48%" r="65%">
+                <stop offset="0%" stop-color="#273c46"/>
+                <stop offset="100%" stop-color="#17242c"/>
+              </radialGradient>
+              <radialGradient id="skin-qingyu" cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#cde7d8"/>
+                <stop offset="52%" stop-color="#8bb8a2"/>
+                <stop offset="100%" stop-color="#588773"/>
+              </radialGradient>
+              <radialGradient id="skin-hetian" cx="38%" cy="32%" r="68%">
+                <stop offset="0%" stop-color="#faf6ec"/>
+                <stop offset="55%" stop-color="#e5dbc5"/>
+                <stop offset="100%" stop-color="#c3b497"/>
+              </radialGradient>
+              <radialGradient id="skin-disc" cx="36%" cy="30%" r="70%">
+                <stop offset="0%" stop-color="#e0f2fe"/>
+                <stop offset="48%" stop-color="#93c5fd"/>
+                <stop offset="100%" stop-color="#475569"/>
+              </radialGradient>
+              <radialGradient id="skin-garden" cx="40%" cy="36%" r="68%">
+                <stop offset="0%" stop-color="#a7f3d0"/>
+                <stop offset="58%" stop-color="#4ade80"/>
+                <stop offset="100%" stop-color="#15803d"/>
+              </radialGradient>
+              <mask id="ring-hole-mask">
+                <rect x="0" y="0" width="680" height="380" fill="white"/>
+                <circle id="mask-hole" cx="270" cy="192" r="32" fill="black"/>
+              </mask>
+            </defs>
+
+            <!-- Velvet Museum Mat & Subtle Gold Corner Ornaments -->
+            <rect width="680" height="380" fill="url(#velvet-bg)"/>
+            <rect x="12" y="12" width="656" height="356" rx="14" fill="none" stroke="#c99a3a" stroke-opacity=".35" stroke-width="1.5"/>
+            <path d="M24 38V24h14M642 24h14v14M24 342v14h14M642 356h14v-14" fill="none" stroke="#e2b857" stroke-opacity=".65" stroke-width="2" stroke-linecap="round"/>
+
+            <!-- Jade Core Tray on the right (shown clearly when core is extracted) -->
+            <g id="core-tray" opacity=".42">
+              <rect x="498" y="114" width="144" height="156" rx="14" fill="#131e24" stroke="#c99a3a" stroke-dasharray="6 5" stroke-width="1.4"/>
+              <text x="570" y="138" text-anchor="middle" fill="#e6cfa0" font-size="13" font-weight="700">玉芯托盘</text>
+              <text id="tray-caption" x="570" y="256" text-anchor="middle" fill="#9fb7c0" font-size="11.5">点「管钻取芯」取出</text>
+            </g>
+
+            <!-- Main Artifact Group -->
+            <g id="artifact-layer"></g>
+
+            <!-- Extracted Inner Core Group -->
+            <g id="core-layer"></g>
+
+            <!-- Wrong Formula Comparison Overlay -->
+            <g id="wrong-layer"></g>
+
+            <!-- Golden Caliper & Dimension Annotations -->
+            <g id="measure-layer" pointer-events="none"></g>
+
+            <!-- Celebration Particles -->
+            <g id="fx" pointer-events="none"></g>
+          </svg>
+        </section>
+
+        <aside class="data" aria-labelledby="data-title">
+          <div class="panel-heading">
+            <h2 id="data-title">测绘数据</h2>
+            <button type="button" id="toggle-data" class="eye-button" aria-pressed="false">隐藏数据</button>
+          </div>
+          <div class="readout" aria-live="polite">
+            <div id="counts" class="counts">
+              <div class="stat-card"><span>外半径 R</span><strong id="val-outer">13.15</strong><small id="val-outer-d">外径 26.3 cm</small></div>
+              <div class="stat-card"><span>内半径 r</span><strong id="val-inner">2.70</strong><small id="val-inner-d">内径 5.4 cm</small></div>
+              <div class="stat-card wide accent">
+                <div class="stat-wide-row">
+                  <span>圆环面积 S（π ≈ 3.14）</span>
+                  <small id="eccentric-tag" class="eccentric-tag" hidden>偏心 · 面积不变</small>
+                </div>
+                <strong id="val-area">520.1</strong>
+                <small id="val-area-unit">单位：cm²（环宽 10.45 cm）</small>
+              </div>
+            </div>
+            <p id="data-hidden" hidden>数据已隐藏（先估算再揭晓）</p>
+
+            <div class="relation">
+              <div class="panel-heading">
+                <div class="formula-switch">
+                  <button type="button" id="formula-split" aria-pressed="false">分步法</button>
+                  <button type="button" id="formula-factored" aria-pressed="true">简便法</button>
+                </div>
+                <button type="button" id="toggle-formula" class="eye-button" aria-label="隐藏公式" aria-pressed="false"></button>
+              </div>
+              <p id="formula" class="formula-main">S = π(R² − r²)</p>
+              <p id="formula-sub" class="formula-sub"></p>
+              <p id="wrong-compare-box" class="wrong-compare-box" hidden></p>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="tools">
+        <div class="tools-left">
+          <section aria-labelledby="action-title">
+            <h2 id="action-title">1. 修复台工具</h2>
+            <div class="choices">
+              <button type="button" data-measure="diameter" aria-pressed="true">📏 鎏金卡尺(直径)</button>
+              <button type="button" data-measure="radius" aria-pressed="false">📐 找圆心(半径)</button>
+              <button type="button" id="btn-extract" class="primary-btn" aria-pressed="false">🔨 管钻取芯</button>
+              <button type="button" id="btn-wrong" aria-pressed="false">⚡ 错法打假</button>
+            </div>
+          </section>
+          <section aria-labelledby="slider-title">
+            <h2 id="slider-title">2. 调节玉璧尺寸</h2>
+            <div class="slider-group">
+              <label class="slider-row">
+                <span>外半径 R</span>
+                <input id="slider-outer" type="range" min="4" max="20" step="0.05" value="13.15">
+                <strong id="slider-outer-val">13.15</strong>
+              </label>
+              <label class="slider-row">
+                <span>内半径 r</span>
+                <input id="slider-inner" type="range" min="1" max="18" step="0.05" value="2.7">
+                <strong id="slider-inner-val">2.70</strong>
+              </label>
+            </div>
+          </section>
+        </div>
+        <section aria-labelledby="skin-title">
+          <h2 id="skin-title">3. 藏品与场景</h2>
+          <div class="choices">
+            <button type="button" data-skin="qingyu" aria-pressed="true">🏺 青玉蚕纹璧</button>
+            <button type="button" data-skin="hetian" aria-pressed="false">🤍 汉代羊脂璧</button>
+            <button type="button" data-skin="disc" aria-pressed="false">💿 经典光盘</button>
+            <button type="button" data-skin="garden" aria-pressed="false">🌿 环形花坛</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- Export Modal -->
+    <div id="export-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="export-title">
+        <div class="modal-head">
+          <h2 id="export-title">📦 下载课件 / 带走到其他智能体</h2>
+          <button type="button" class="close-btn" data-close="export-modal" aria-label="关闭">✕</button>
+        </div>
+        <p class="modal-desc">所有玉璧、卡尺与动效均为纯矢量零外网依赖，可直接带进教室大屏或发给 DeepSeek / 豆包 / Kimi 继续改编。</p>
+        <div class="export-options">
+          <div class="export-box">
+            <strong>1. 教室离线单文件（.html）</strong>
+            <p>内嵌当前配置、故宫修复台交互与 4 关闯关，双击即可在希沃白板离线运行。</p>
+            <button type="button" id="download-html-btn" class="primary-btn">⬇ 下载离线 HTML 课件</button>
+          </div>
+          <div class="export-box">
+            <strong>2. 跨智能体提示规格包（.md）</strong>
+            <p>包含人教版圆环面积核心规律、易错点、JSON 配置与教室护眼工整规范。</p>
+            <div class="choices">
+              <button type="button" id="copy-agent-md-btn" class="warm-btn">📋 复制给其他智能体</button>
+              <button type="button" id="download-agent-md-btn">⬇ 下载 .md 规格包</button>
+            </div>
+          </div>
+        </div>
+        <p id="export-status" class="modal-status" hidden></p>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

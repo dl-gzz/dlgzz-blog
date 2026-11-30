@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="title">
+  <title id="title">故宫修复台 · 青玉圆环</title>
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6f1e6"/>
+      <stop offset="100%" stop-color="#ebe2d0"/>
+    </linearGradient>
+    <radialGradient id="velvet" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#273c46"/>
+      <stop offset="100%" stop-color="#17252d"/>
+    </radialGradient>
+    <radialGradient id="jade" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#cbe5d6"/>
+      <stop offset="55%" stop-color="#8bb8a2"/>
+      <stop offset="100%" stop-color="#5d8c77"/>
+    </radialGradient>
+    <mask id="bi-mask">
+      <rect width="1200" height="675" fill="white"/>
+      <circle cx="855" cy="340" r="62" fill="black"/>
+    </mask>
+  </defs>
+  <rect width="1200" height="675" fill="url(#paper)"/>
+  <rect x="0" y="0" width="1200" height="10" fill="#9e2a2b"/>
+  <rect x="0" y="10" width="1200" height="3" fill="#c99a3a"/>
+  <!-- Museum Velvet Mat -->
+  <rect x="590" y="88" width="530" height="504" rx="26" fill="url(#velvet)" stroke="#c99a3a" stroke-width="3"/>
+  <!-- Jade Bi Disc -->
+  <g mask="url(#bi-mask)">
+    <circle cx="855" cy="340" r="196" fill="url(#jade)" stroke="#3e6856" stroke-width="4"/>
+    <circle cx="855" cy="340" r="168" fill="none" stroke="#d8efe2" stroke-opacity=".4" stroke-width="2" stroke-dasharray="6 7"/>
+    <circle cx="855" cy="340" r="134" fill="none" stroke="#3e6856" stroke-opacity=".35" stroke-width="1.8" stroke-dasharray="4 6"/>
+    <circle cx="855" cy="340" r="100" fill="none" stroke="#d8efe2" stroke-opacity=".35" stroke-width="1.6" stroke-dasharray="5 7"/>
+  </g>
+  <circle cx="855" cy="340" r="62" fill="none" stroke="#c99a3a" stroke-width="3"/>
+  <!-- Golden Caliper Line -->
+  <line x1="659" y1="340" x2="1051" y2="340" stroke="#f0c75e" stroke-width="3" stroke-dasharray="10 7"/>
+  <circle cx="855" cy="340" r="6" fill="#d94a3d" stroke="#fff" stroke-width="2"/>
+  <text x="855" y="566" text-anchor="middle" fill="#f3ebd8" font-family="PingFang SC, sans-serif" font-size="22" font-weight="700">外径 26.3 cm · 内径 5.4 cm</text>
+  <!-- Title -->
+  <g fill="#1b2c25" font-family="PingFang SC, Microsoft YaHei, sans-serif">
+    <rect x="86" y="122" width="330" height="44" rx="22" fill="#9e2a2b"/>
+    <text x="251" y="151" text-anchor="middle" fill="#fff8eb" font-size="21" font-weight="700">人教版六年级 · 故宫文物实验</text>
+    <text x="86" y="264" font-size="82" font-weight="800" letter-spacing="4">青玉圆环</text>
+    <text x="86" y="330" font-size="36" font-weight="700" fill="#8f5d14">故宫修复台 · 圆环的面积</text>
+    <text x="88" y="396" font-size="26" fill="#3a5248">鎏金卡尺量径 · 管钻取芯 · 错法打假</text>
+    <rect x="88" y="454" width="420" height="72" rx="14" fill="#fff8e6" stroke="#d97706" stroke-width="2.5"/>
+    <text x="298" y="502" text-anchor="middle" font-size="34" font-weight="900" fill="#122b22">S = π(R² − r²)</text>
+  </g>
+</svg>

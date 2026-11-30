@@ -51,6 +51,19 @@ const PUBLIC_COURSEWARE = [
       '观察电脑在线与离线时的触发差异，完成最后的安全判断。',
     ],
   },
+  {
+    id: 'gu-gong-yuan-huan',
+    title: '故宫修复台 · 青玉圆环',
+    articleHref: '/blog/gu-gong-yuan-huan',
+    entryHref: '/courseware/gu-gong-yuan-huan/index.html',
+    description: '以故宫青玉御题蚕纹璧为情境，用鎏金卡尺量直径、找圆心算半径、管钻取芯与错法打假，直观掌握圆环面积公式 S = π(R² − r²)。',
+    searchTerms: ['gu gong yuan huan', '圆环', '圆环的面积', '故宫', '青玉璧', '六年级', '数学', '圆盘'],
+    teachingPoints: [
+      '先用鎏金卡尺量出外径与内径，再找圆心折半得到外半径 R 和内半径 r，避免直接拿直径平方。',
+      '通过管钻取芯演示 S圆环 = S外圆 − S内圆 = π(R² − r²)。',
+      '用错法打假叠加对比 π(R − r)²，拖动玉孔偏心验证面积守恒。',
+    ],
+  },
 ] as const;
 
 export type CoursewareProduct = (typeof PUBLIC_COURSEWARE)[number];
