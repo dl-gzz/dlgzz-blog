@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import automationTopic from '../content/service-topics/workbuddy-automation.json';
 import {
   type KnowledgeCatalog,
   type KnowledgePackCatalogItem,
@@ -554,9 +555,10 @@ async function main() {
   const toolNames = (
     successResult(listed.response).tools as Array<{ name: string }>
   ).map((tool) => tool.name);
-  assert.deepEqual(toolNames, [
+  assert.deepEqual([...toolNames].sort(), [
     'onework_resolve_capability',
     'onework_find_courseware',
+    'onework_find_topic',
     'onework_list_knowledge_catalog',
     'onework_search_knowledge',
     'onework_get_knowledge_source',
@@ -564,14 +566,17 @@ async function main() {
     'onework_get_entitlements',
     'onework_get_usage',
     'onework_begin_expert_use',
-  ]);
+  ].sort());
   const coursewareTool = (
     successResult(listed.response).tools as Record<string, unknown>[]
   ).find((tool) => tool.name === 'onework_find_courseware');
   assert.equal(asRecord(coursewareTool?.annotations).readOnlyHint, true);
+  const topicTool = (successResult(listed.response).tools as Record<string, unknown>[])
+    .find((tool) => tool.name === 'onework_find_topic');
+  assert.equal(asRecord(topicTool?.annotations).readOnlyHint, true);
 
   const noDependencyCalls = async () => {
-    assert.fail('Public courseware search must not access backend dependencies');
+    assert.fail('Public catalog search must not access knowledge, account or metering dependencies');
   };
   const coursewareDependencies: OneWorkMcpDependencies = {
     resolveCapability: noDependencyCalls,
@@ -662,6 +667,60 @@ async function main() {
     noCoursewareScope.response.error.data?.requiredScope,
     'onework:resolve'
   );
+
+  // Same OAuth grant as courseware discovery: even metering and embeddings
+  // are deliberately unavailable in these fixtures.
+  const searchTopic = (args: Record<string, unknown>, scopes = new Set(['onework:resolve'])) =>
+    request(21, 'tools/call', {name:'onework_find_topic', arguments:args},
+      {...principal, scopes}, coursewareDependencies);
+  const expectedTopicResources: Record<string, string> = {
+    article: new URL('/blog/workbuddy-automation', getBaseUrl()).href,
+    whiteboard: new URL('/whiteboard?courseware=workbuddy-automation', getBaseUrl()).href,
+  };
+  const optionalLinks: { video?: {href:string}; skill?: {href:string} } & {id:string} = automationTopic;
+  for (const kind of ['video', 'skill'] as const) {
+    const link = optionalLinks[kind];
+    if (link) expectedTopicResources[kind] = new URL(link.href, getBaseUrl()).href;
+  }
+  for (const query of ['今天如何自动化', 'WorkBuddy 自动化']) {
+    const topicResult = await searchTopic({query});
+    assert.equal(topicResult.status, 200);
+    const result = successResult(topicResult.response);
+    const payload = asRecord(result.structuredContent);
+    assert.equal(payload.success, true);
+    const topics = (payload.results as unknown[]).map(asRecord);
+    assert.equal(topics.length, 1, query);
+    assert.equal(topics[0].id, 'workbuddy-automation');
+    assert.match(String(topics[0].title), /WorkBuddy/i);
+    const resources = (topics[0].resources as unknown[]).map(asRecord);
+    assert.equal(resources.length, Object.keys(expectedTopicResources).length);
+    assert.deepEqual(Object.fromEntries(resources.map(r => [r.type, r.url])), expectedTopicResources);
+    assert(resources.every(r => typeof r.title === 'string' && r.title.trim()), 'Each resource has a usable label');
+    const [block] = result.content as {type: string; text: string}[];
+    assert.equal(block.type, 'text');
+    assert.deepEqual(JSON.parse(block.text), payload, 'Text-only clients receive the same topic');
+    // Older clients can keep their cached tool name and still receive the bundle.
+    const legacy = await searchCourseware({query});
+    assert.equal(legacy.status, 200);
+    const matchingCourse = (asRecord(successResult(legacy.response).structuredContent).results as unknown[])
+      .map(asRecord).find(item => item.id === 'workbuddy-automation');
+    assert(matchingCourse, query);
+    assert.deepEqual(matchingCourse.resources, resources);
+    assert.equal(matchingCourse.articleUrl, expectedTopicResources.article);
+    assert.equal(matchingCourse.whiteboardUrl, expectedTopicResources.whiteboard);
+  }
+  const emptyTopic = await searchTopic({query:'六年级数学圆环面积'});
+  assert.deepEqual(successResult(emptyTopic.response).structuredContent, {success:true, results:[]});
+  const noTopicScope = await searchTopic({query:'WorkBuddy 自动化'}, new Set(['onework:knowledge']));
+  assert.equal(noTopicScope.status, 403);
+  assert(noTopicScope.response && 'error' in noTopicScope.response);
+  assert.equal(noTopicScope.response.error.data?.requiredScope, 'onework:resolve');
+  for (const args of [{query:'  '},{query:null},{privateUrl:'https://private.test'}]) {
+    const invalidTopic = await searchTopic(args);
+    assert.equal(invalidTopic.status, 400);
+    assert(invalidTopic.response && 'error' in invalidTopic.response);
+    assert.equal(invalidTopic.response.error.code, -32602);
+  }
 
   const resolved = await request(3, 'tools/call', {
     name: 'onework_resolve_capability',

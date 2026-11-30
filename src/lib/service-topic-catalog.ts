@@ -1,0 +1,63 @@
+import { coursewareWhiteboardHref, getCourseware } from './courseware-catalog';
+import workbuddyAutomation from '../../content/service-topics/workbuddy-automation.json';
+
+type ResourceType = 'article' | 'video' | 'whiteboard' | 'skill';
+type Link = { title: string; href: string };
+type TopicResource = { type: ResourceType; title: string; url: string };
+type Topic = {
+  id: string; title: string;
+  aliases: readonly string[]; keywords: readonly string[]; context: readonly string[];
+  article?: Link; video?: Link; coursewareId?: string; skill?: Link;
+};
+
+// A topic is a public, authored episode, NOT a search across private files or a
+// list of everything branded WorkBuddy. Add video/skill links only after release.
+const topics: readonly Topic[] = [workbuddyAutomation];
+
+const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
+
+function matches(topic: Topic, raw: string) {
+  const query = normalize(raw);
+  if (!query) return false;
+  if (topic.aliases.some(alias => query.includes(normalize(alias)))) return true;
+  const words = topic.keywords.map(normalize);
+  if (!words.some(word => query.includes(word))) return false;
+  if (topic.context.some(context => query.includes(normalize(context)))) return true;
+  // Also accept a short conversational lookup without granting a broad match
+  // to unrelated named domains such as “家庭自动化”.
+  return raw.split(/[？?！!，,。;；\n]/u).some(clause => {
+    const core = normalize(clause)
+      .replace(/^(?:请问|请|今天|这期|本期|我想了解|想了解|我想知道|想知道|如何|怎么|怎样|做|使用)+/u, '')
+      .replace(/(?:怎么做|怎么办|如何做|怎么用|如何使用|的那期|那期|呢|呀|啊)$/u, '');
+    return words.includes(core);
+  });
+}
+
+function publicLink(link: Link, origin: string) {
+  const url = new URL(link.href, origin);
+  const siteRelative = /^\/(?!\/)/.test(link.href) && url.origin === new URL(origin).origin;
+  if (!link.title.trim() || (!siteRelative && !/^https:\/\//i.test(link.href)) || url.username || url.password) {
+    throw new Error('Topic resource must have a title and a published site path or HTTPS URL');
+  }
+  return url.href;
+}
+
+export function topicResources(topic: Topic, origin: string) {
+  const resources: TopicResource[] = [];
+  for (const type of ['article', 'video', 'whiteboard', 'skill'] as const) {
+    if (type === 'whiteboard') {
+      const lesson = getCourseware(topic.coursewareId);
+      if (lesson) resources.push({ type, title: lesson.title, url: new URL(coursewareWhiteboardHref(lesson), origin).href });
+    } else {
+      const link = topic[type];
+      if (link) resources.push({ type, title: link.title, url: publicLink(link, origin) });
+    }
+  }
+  return resources;
+}
+
+export function findServiceTopics(query: string | undefined, origin: string) {
+  return topics.filter(topic => query === undefined || matches(topic, query)).map(topic => ({
+    id: topic.id, title: topic.title, resources: topicResources(topic, origin),
+  }));
+}

@@ -24,6 +24,7 @@ import {
   type SemanticQueryMode,
   executeSemanticQuery,
 } from '@/lib/semantic-layer';
+import { findServiceTopics } from '@/lib/service-topic-catalog';
 import { getBaseUrl } from '@/lib/urls/urls';
 
 export const ONEWORK_MCP_PROTOCOL_VERSION = '2025-06-18';
@@ -42,6 +43,7 @@ export function isSupportedOneWorkMcpProtocolVersion(value: string) {
 const TOOL_SCOPES = {
   onework_resolve_capability: 'onework:resolve',
   onework_find_courseware: 'onework:resolve',
+  onework_find_topic: 'onework:resolve',
   onework_list_knowledge_catalog: 'onework:knowledge',
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
@@ -202,6 +204,23 @@ const TOOLS = [
           maxLength: 160,
           description:
             'Lesson title, ID, or short topic. Omit to browse the published catalog.',
+        },
+      },
+    },
+  },
+  {
+    name: 'onework_find_topic',
+    title: '按主题找文章和配套服务',
+    description:
+      '按用户的问题或节目主题查找独立工作者已发布的配套服务，例如“今天如何自动化？”、“WorkBuddy 自动化这期有什么？”。返回已核实的文章、视频、白板或 Skill 链接；仅展示 results[].resources 中实际存在的项目，不要补造链接。没有结果时请说明未找到相关主题。本工具不进行全网搜索，也不代为安装或打开链接。',
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        query: {
+          type: 'string', minLength: 1, maxLength: 160,
+          description: '主题、关键词或简短问题。不传则列出已发布的服务主题。',
         },
       },
     },
@@ -1043,20 +1062,35 @@ async function callTool(
 ): Promise<ToolResult> {
   requireToolScope(principal, name);
 
-  if (name === 'onework_find_courseware') {
+  if (name === 'onework_find_courseware' || name === 'onework_find_topic') {
     if (Object.keys(args).some((key) => key !== 'query')) {
       throw new McpRpcError(-32602, 'Only query is supported');
     }
     const query = stringArg(args, 'query', 160, args.query !== undefined);
     const origin = getBaseUrl();
-    const results = findPublishedCourseware(query).map((product) => ({
-      id: product.id,
-      title: product.title,
-      description: product.description,
-      whiteboardUrl: new URL(coursewareWhiteboardHref(product), origin).href,
-      articleUrl: new URL(product.articleHref, origin).href,
-      teachingPoints: product.teachingPoints,
-    }));
+    const topics = findServiceTopics(query, origin);
+    if (name === 'onework_find_topic') {
+      return asToolResult({ success: true, results: topics });
+    }
+    // Previously connected clients may still call the lesson tool. Preserve
+    // its catalog order and fields, including lessons with no service topic.
+    const matchingIds = new Set<string>([
+      ...findPublishedCourseware(query).map((product) => product.id),
+      ...topics.map((topic) => topic.id),
+    ]);
+    const topicCatalog = query === undefined ? topics : findServiceTopics(undefined, origin);
+    const resourcesById = new Map(topicCatalog.map((topic) => [topic.id, topic.resources]));
+    const results = findPublishedCourseware()
+      .filter((product) => matchingIds.has(product.id))
+      .map((product) => ({
+        id: product.id,
+        title: product.title,
+        description: product.description,
+        whiteboardUrl: new URL(coursewareWhiteboardHref(product), origin).href,
+        articleUrl: new URL(product.articleHref, origin).href,
+        teachingPoints: product.teachingPoints,
+        ...(resourcesById.has(product.id) ? { resources: resourcesById.get(product.id) } : {}),
+      }));
     return asToolResult({ success: true, results });
   }
 
@@ -1460,7 +1494,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            'Use one-worker-os tools only within the OAuth scopes granted to this connection.',
+            'Use one-worker-os tools only within the OAuth scopes granted to this connection. For a published episode or a request for its article, video, whiteboard or Skill, use onework_find_topic and present only the resources it returns.',
         }),
         status: 200,
       };
