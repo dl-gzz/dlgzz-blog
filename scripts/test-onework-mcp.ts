@@ -542,6 +542,14 @@ async function main() {
     successResult(initialized.response).protocolVersion,
     '2025-06-18'
   );
+  const server = successResult(initialized.response);
+  assert.equal(asRecord(server.serverInfo).name, 'one-worker-os');
+  const guidance = String(server.instructions);
+  for (const alias of ['独立工作者', '小白', 'one-worker-os']) {
+    assert.ok(guidance.includes(alias), `Clients can identify this service by ${alias}`);
+  }
+  assert.match(guidance, /onework_find_topic/);
+  assert.match(guidance, /本地文件/, 'Discovery should not start with a filesystem search');
 
   const notification = await handleOneWorkMcpMessage(
     { jsonrpc: '2.0', method: 'notifications/initialized', params: {} },
@@ -574,6 +582,10 @@ async function main() {
   const topicTool = (successResult(listed.response).tools as Record<string, unknown>[])
     .find((tool) => tool.name === 'onework_find_topic');
   assert.equal(asRecord(topicTool?.annotations).readOnlyHint, true);
+  const topicDiscovery = `${topicTool?.title} ${topicTool?.description}`;
+  for (const term of ['小白', '独立工作者', '本地文件']) {
+    assert.ok(topicDiscovery.includes(term), `tools/list supplies routing context: ${term}`);
+  }
 
   const noDependencyCalls = async () => {
     assert.fail('Public catalog search must not access knowledge, account or metering dependencies');
@@ -682,7 +694,7 @@ async function main() {
     const link = optionalLinks[kind];
     if (link) expectedTopicResources[kind] = new URL(link.href, getBaseUrl()).href;
   }
-  for (const query of ['今天如何自动化', 'WorkBuddy 自动化']) {
+  for (const query of ['今天如何自动化', 'WorkBuddy 自动化', '小白这期 WorkBuddy 自动化，有哪些资料可以直接用？']) {
     const topicResult = await searchTopic({query});
     assert.equal(topicResult.status, 200);
     const result = successResult(topicResult.response);
@@ -709,8 +721,10 @@ async function main() {
     assert.equal(matchingCourse.articleUrl, expectedTopicResources.article);
     assert.equal(matchingCourse.whiteboardUrl, expectedTopicResources.whiteboard);
   }
-  const emptyTopic = await searchTopic({query:'六年级数学圆环面积'});
-  assert.deepEqual(successResult(emptyTopic.response).structuredContent, {success:true, results:[]});
+  for (const query of ['六年级数学圆环面积', '帮我把电脑上的文件自动归类', '我想自动化整理本地文件，有什么分类方法？']) {
+    const emptyTopic = await searchTopic({query});
+    assert.deepEqual(successResult(emptyTopic.response).structuredContent, {success:true, results:[]}, query);
+  }
   const noTopicScope = await searchTopic({query:'WorkBuddy 自动化'}, new Set(['onework:knowledge']));
   assert.equal(noTopicScope.status, 403);
   assert(noTopicScope.response && 'error' in noTopicScope.response);

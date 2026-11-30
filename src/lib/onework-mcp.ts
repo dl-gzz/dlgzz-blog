@@ -210,9 +210,9 @@ const TOOLS = [
   },
   {
     name: 'onework_find_topic',
-    title: '按主题找文章和配套服务',
+    title: '独立工作者 · 找小白这期的文章和配套服务',
     description:
-      '按用户的问题或节目主题查找独立工作者已发布的配套服务，例如“今天如何自动化？”、“WorkBuddy 自动化这期有什么？”。返回已核实的文章、视频、白板或 Skill 链接；仅展示 results[].resources 中实际存在的项目，不要补造链接。没有结果时请说明未找到相关主题。本工具不进行全网搜索，也不代为安装或打开链接。',
+      '直接查询小白的「独立工作者」（One Worker OS）在线主题目录。用户在找小白某期内容或配套资料时优先调用，例如“小白这期 WorkBuddy 自动化，有哪些资料可以直接用？”。可直接用原问题查询，无需搜索本地文件或全网。仅展示 results[].resources 返回的文章、视频、白板或 Skill 链接；为空时说明未找到。通用自动化咨询或本地文件整理不属于此工具的用途。',
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -1494,7 +1494,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            'Use one-worker-os tools only within the OAuth scopes granted to this connection. For a published episode or a request for its article, video, whiteboard or Skill, use onework_find_topic and present only the resources it returns.',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；只展示返回的资源。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
