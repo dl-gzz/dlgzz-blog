@@ -97,6 +97,7 @@ export const blog = defineCollections({
       .enum(['ai-practice', 'solo-company', 'independent-thinking'])
       .optional(),
     premium: z.boolean().default(false), // Premium/paid content flag
+    preview: z.string().trim().max(800).optional(), // Public plain-text preview; never derived from the paid body.
     subcategory: z.string().optional(),
     whiteboard_prompt: z.string().optional(), // 安装到本地白板的生成指令
     whiteboard_category: z.string().optional(), // 白板课件分类，如 education

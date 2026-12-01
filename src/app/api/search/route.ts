@@ -33,10 +33,14 @@ const searchAPI = createI18nSearchAPI('advanced', {
     ),
     // Blog posts
     ...blogSource.getLanguages().flatMap(({ language, pages }) =>
-      pages.map((page) => ({
+      pages.filter((page) => page.data.published).map((page) => ({
         title: page.data.title,
         description: page.data.description,
-        structuredData: page.data.structuredData,
+        // This index is shared by all visitors; only title and description
+        // are searchable for a paid article, never full text or headings.
+        structuredData: page.data.premium
+          ? { headings: [], contents: [] }
+          : page.data.structuredData,
         id: page.url,
         url: page.url,
         locale: language,

@@ -52,7 +52,7 @@ async function loadServer(entry) {
                   : path === 'fs'
                     ? 'export const promises = new Proxy({}, {get(){throw new Error("Catalog must not read article files");}});'
                     : path === '@/lib/premium-access'
-                      ? 'export function userHasPremiumAccess(){throw new Error("Public catalog must not query membership");}'
+                      ? 'export function userHasPaidBlogAccess(){throw new Error("Public catalog must not query membership");}'
                       : 'export const authorSource={getPage:()=>null};export const blogSource={getPages:()=>globalThis.__perfPosts};',
             })
           );

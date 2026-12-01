@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { blogSource } from '@/lib/source';
 import { listCoursewareMdxPosts } from '@/lib/courseware-mdx';
 import { listDatabaseCoursewarePosts } from '@/lib/edu-content';
+import { hasPaidBlogAccess } from '@/lib/premium-access';
 
 function logLoadFailure(source: string, error: unknown) {
   const failure = error as {
@@ -50,8 +51,13 @@ export async function GET(request: NextRequest) {
     const fsPostBySlug = new Map(
       fileCourseware.posts.map((post) => [post.slug, post])
     );
+    const hasPaidPosts = publishedPosts.some((post) => post.data.premium)
+      || fileCourseware.posts.some((post) => post.premium)
+      || databaseCourseware.posts.some((post) => post.premium);
+    const member = hasPaidPosts && await hasPaidBlogAccess();
 
     const posts = publishedPosts.map((post) => {
+      const unlocked = !post.data.premium || member;
       const whiteboardPrompt =
         typeof (post.data as any).whiteboard_prompt === 'string'
           ? (post.data as any).whiteboard_prompt.trim()
@@ -73,10 +79,10 @@ export async function GET(request: NextRequest) {
         url: post.url,
         slugs: post.slugs,
         slug,
-        whiteboardPrompt: whiteboardPrompt || undefined,
-        hasWhiteboardPrompt: Boolean(whiteboardPrompt),
+        whiteboardPrompt: unlocked ? whiteboardPrompt || undefined : undefined,
+        hasWhiteboardPrompt: unlocked && Boolean(whiteboardPrompt),
         whiteboardCategory: whiteboardCategory || undefined,
-        hasSavedCourseware: Boolean(fsPost?.hasSavedCourseware),
+        hasSavedCourseware: unlocked && Boolean(fsPost?.hasSavedCourseware),
       };
     });
 
@@ -84,6 +90,7 @@ export async function GET(request: NextRequest) {
     for (const post of [...fileCourseware.posts, ...databaseCourseware.posts]) {
       if (knownSlugs.has(post.slug)) continue;
       knownSlugs.add(post.slug);
+      const unlocked = !post.premium || member;
       posts.push({
         title: post.title,
         description: post.description || '',
@@ -92,10 +99,10 @@ export async function GET(request: NextRequest) {
         url: `/blog/${post.slug}`,
         slugs: [post.slug],
         slug: post.slug,
-        whiteboardPrompt: post.whiteboardPrompt || undefined,
-        hasWhiteboardPrompt: Boolean(post.whiteboardPrompt),
+        whiteboardPrompt: unlocked ? post.whiteboardPrompt || undefined : undefined,
+        hasWhiteboardPrompt: unlocked && Boolean(post.whiteboardPrompt),
         whiteboardCategory: post.whiteboardCategory || undefined,
-        hasSavedCourseware: post.hasSavedCourseware,
+        hasSavedCourseware: unlocked && post.hasSavedCourseware,
       });
     }
 
@@ -104,7 +111,7 @@ export async function GET(request: NextRequest) {
       posts,
       coursewareUnavailable:
         fileCourseware.unavailable || databaseCourseware.unavailable,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     logLoadFailure('published articles', error);
     return NextResponse.json(

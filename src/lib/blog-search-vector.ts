@@ -4,6 +4,8 @@
  */
 
 import postgres from 'postgres';
+import { publicBlogEmbeddingIds } from './public-blog-index';
+import { blogSource } from './source';
 
 export interface BlogSearchResult {
   id: string;
@@ -38,13 +40,14 @@ function getDb() {
  */
 async function keywordSearch(
   query: string,
-  limit: number
+  limit: number,
+  publicIds: string[]
 ): Promise<BlogSearchResult[]> {
   const sql = getDb();
   try {
     // 把查询拆成词，用 ilike 做模糊匹配
     const keywords = query.trim().split(/\s+/).slice(0, 5);
-    const conditions = keywords.map((kw) => `(title ilike '%${kw.replace(/'/g, "''")}%' or content ilike '%${kw.replace(/'/g, "''")}%' or description ilike '%${kw.replace(/'/g, "''")}%')`).join(' or ');
+    const patterns = sql.array(keywords.map((kw) => `%${kw}%`));
 
     const results = await sql<
       Array<{
@@ -58,7 +61,9 @@ async function keywordSearch(
     >`
       select id, slug, title, description, content, url
       from blog_embeddings
-      where ${sql.unsafe(conditions)}
+      where id in ${sql(publicIds)}
+        and (title ilike any(${patterns}::text[]) or content ilike any(${patterns}::text[])
+          or description ilike any(${patterns}::text[]))
       limit ${limit}
     `;
     await sql.end();
@@ -88,6 +93,10 @@ export async function searchBlogContent(
   query: string,
   limit = 5
 ): Promise<BlogSearchResult[]> {
+  // An old vector row may predate a change from free to paid. Filter against
+  // this release's catalog before selecting any article text on either path.
+  const publicIds = publicBlogEmbeddingIds(blogSource.getPages('zh'));
+  if (!publicIds.length) return [];
   // 1. 尝试向量搜索
   try {
     const queryEmbedding = await getZhipuEmbedding(query);
@@ -110,6 +119,7 @@ export async function searchBlogContent(
           id, slug, title, description, content, url,
           1 - (embedding <=> ${vecStr}::vector) as similarity
         from blog_embeddings
+        where id in ${sql(publicIds)}
       ) ranked
       where similarity > 0.2
       order by similarity desc
@@ -135,9 +145,9 @@ export async function searchBlogContent(
     }
 
     console.log('向量搜索无结果，降级为关键词搜索');
-    return keywordSearch(query, limit);
+    return keywordSearch(query, limit, publicIds);
   } catch (error) {
     console.error('向量搜索失败，降级为关键词搜索:', error);
-    return keywordSearch(query, limit);
+    return keywordSearch(query, limit, publicIds);
   }
 }

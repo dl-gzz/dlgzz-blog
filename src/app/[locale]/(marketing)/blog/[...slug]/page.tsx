@@ -3,8 +3,7 @@ import { BlogImageCarousel } from '@/components/blog/blog-image-carousel';
 import ArticleCircleToSearch from '@/components/blog/ArticleCircleToSearch';
 import { ArticleChat } from '@/components/blog/article-chat';
 import BlogGrid from '@/components/blog/blog-grid';
-import { PremiumBadge } from '@/components/blog/premium-badge';
-import { PremiumContentGuard } from '@/components/blog/premium-content-guard';
+import { PremiumArticlePreview } from '@/components/blog/premium-content-guard';
 import { CopyArticleButton } from '@/components/blog/copy-article-button';
 import { buildArticleCopy } from '@/lib/article-copy';
 import { readBlogMarkdown } from '@/lib/blog-markdown';
@@ -18,7 +17,7 @@ import {
   getDatabaseCoursewarePost,
 } from '@/lib/edu-content';
 import { constructMetadata } from '@/lib/metadata';
-import { hasAccessToPremiumContent } from '@/lib/premium-access';
+import { hasPaidBlogAccess } from '@/lib/premium-access';
 import {
   type BlogType,
   authorSource,
@@ -118,6 +117,17 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
       notFound();
     }
 
+    if (dbPost.premium && !(await hasPaidBlogAccess())) {
+      return (
+        <PremiumArticlePreview
+          title={dbPost.title}
+          preview={dbPost.description}
+          date={dbPost.date}
+          slug={dbPost.slug}
+          locale={locale}
+        />
+      );
+    }
     return <DatabaseCoursewareBlogPage post={dbPost} locale={locale} />;
   }
 
@@ -130,6 +140,19 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
     author,
     premium = false,
   } = post.data;
+  // Branch on the server before building the MDX tree, copy text, gallery,
+  // TOC or chat: none of those belong in a visitor's HTML or RSC response.
+  if (premium && !(await hasPaidBlogAccess())) {
+    return (
+      <PremiumArticlePreview
+        title={title}
+        preview={post.data.preview || description}
+        date={date}
+        slug={slugSegments.join('/')}
+        locale={locale}
+      />
+    );
+  }
   const heroImages = images?.length ? images : image ? [image] : [];
   const publishDate = formatDate(new Date(date));
 
@@ -137,10 +160,9 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
 
   const MDX = post.data.body;
   const t = await getTranslations('BlogPage');
-  const hasAccess = await hasAccessToPremiumContent();
   const relatedPosts = await getRelatedPosts(post);
   let copyText: string | null = null;
-  if (post.data.published && (!premium || hasAccess)) {
+  if (post.data.published) {
     try {
       copyText = buildArticleCopy({
         title,
@@ -169,9 +191,6 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
                   {publishDate}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                {premium && !hasAccess && <PremiumBadge />}
-              </div>
             </div>
 
             <h1 className="text-4xl font-bold">{title}</h1>
@@ -181,19 +200,17 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
 
           {copyText ? <CopyArticleButton text={copyText} /> : null}
 
-          <PremiumContentGuard isPremium={premium} hasAccess={hasAccess}>
-            <div className="mt-8 relative">
-              <div className="absolute right-0 top-0 z-10 h-full pointer-events-none">
-                <div className="sticky top-24 pointer-events-auto">
-                  <ArticleCircleToSearch />
-                </div>
-              </div>
-
-              <div className="max-w-none prose prose-neutral dark:prose-invert prose-img:rounded-lg">
-                <MDX components={getMDXComponents()} />
+          <div className="mt-8 relative">
+            <div className="absolute right-0 top-0 z-10 h-full pointer-events-none">
+              <div className="sticky top-24 pointer-events-auto">
+                <ArticleCircleToSearch />
               </div>
             </div>
-          </PremiumContentGuard>
+
+            <div className="max-w-none prose prose-neutral dark:prose-invert prose-img:rounded-lg">
+              <MDX components={getMDXComponents()} />
+            </div>
+          </div>
 
           <div className="flex items-center justify-start my-16">
             <AllPostsButton />

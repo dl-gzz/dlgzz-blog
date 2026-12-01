@@ -10,6 +10,7 @@ import { join } from 'path';
 import matter from 'gray-matter';
 import postgres from 'postgres';
 import * as dotenv from 'dotenv';
+import { isPublicBlogBody } from '../src/lib/public-blog-index';
 
 dotenv.config({ path: join(process.cwd(), '.env') });
 
@@ -24,10 +25,11 @@ function loadBlogPosts() {
     (f) => f.endsWith('.mdx') && !f.endsWith('.en.mdx')
   );
 
-  return files.map((file) => {
+  return files.flatMap((file) => {
     const { data, content } = matter(
       readFileSync(join(blogDir, file), 'utf-8')
     );
+    if (!isPublicBlogBody(data)) return [];
 
     // 清理 Markdown 符号，保留纯文字
     const cleanContent = content

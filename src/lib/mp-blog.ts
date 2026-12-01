@@ -3,7 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'fs';
 import path from 'path';
-import { userHasPremiumAccess } from '@/lib/premium-access';
+import { userHasPaidBlogAccess } from '@/lib/premium-access';
 import { authorSource, blogSource } from '@/lib/source';
 import matter from 'gray-matter';
 import { buildArticleCopy } from '@/lib/article-copy';
@@ -316,7 +316,7 @@ export async function getMiniappBlogPosts(
       title: post.data.title,
       description: post.data.description || '',
       image: post.data.image || undefined,
-      images: post.data.images || undefined,
+      images: post.data.premium ? undefined : post.data.images || undefined,
       date: post.data.date,
       premium: Boolean(post.data.premium),
       authorName: author?.data.name,
@@ -351,15 +351,19 @@ export async function getMiniappBlogDetail(
     return null;
   }
 
-  const raw = await fs.readFile(articlePath, 'utf8');
+  const premium = Boolean(post.data.premium);
+  const hasAccess = !premium || Boolean(userId && (await userHasPaidBlogAccess(userId)));
+  const teaser = (post.data.preview?.trim() || post.data.description || '').slice(0, 800);
+  // Never parse a paid body into an anonymous API payload, even for very
+  // short single-paragraph articles which a block-based preview would expose.
+  const raw = hasAccess ? await fs.readFile(articlePath, 'utf8') : '';
   const parsed = matter(raw);
   const paragraphs = splitParagraphs(parsed.content);
   const blocks = parseMdxToArticleBlocks(parsed.content);
-  const premium = Boolean(post.data.premium);
-  const hasAccess =
-    !premium || Boolean(userId && (await userHasPremiumAccess(userId)));
-  const previewParagraphs = paragraphs.slice(0, Math.min(3, paragraphs.length));
-  const previewBlocks = getPreviewBlocks(blocks);
+  const previewParagraphs = premium ? (teaser ? [teaser] : []) : paragraphs.slice(0, 3);
+  const previewBlocks: MiniappArticleBlock[] = premium
+    ? previewParagraphs.map((text) => ({ type: 'paragraph', text }))
+    : getPreviewBlocks(blocks);
   const authorSlug =
     typeof post.data.author === 'string' ? post.data.author : '';
   const author = authorSlug
@@ -369,12 +373,12 @@ export async function getMiniappBlogDetail(
 
   return {
     slug: normalizedSlug,
-    contentHash: createHash('sha256').update(raw).digest('hex'),
+    contentHash: createHash('sha256').update(hasAccess ? raw : teaser).digest('hex'),
     locale: normalizedLocale,
     title: post.data.title,
     description: post.data.description || '',
     image: post.data.image || undefined,
-    images: post.data.images || undefined,
+    images: hasAccess ? post.data.images || undefined : undefined,
     date: post.data.date,
     premium,
     authorName: author?.data.name,

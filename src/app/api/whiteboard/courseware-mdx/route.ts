@@ -1,5 +1,6 @@
 import { extractSavedCoursewareHtml, getCoursewareMdxPost } from '@/lib/courseware-mdx';
 import { getDatabaseCoursewarePost } from '@/lib/edu-content';
+import { hasPaidBlogAccess } from '@/lib/premium-access';
 import { type NextRequest, NextResponse } from 'next/server';
 
 function injectStudentIdGuard(html: string, studentId: string) {
@@ -41,11 +42,15 @@ export async function GET(request: NextRequest) {
     }
 
     const post = getCoursewareMdxPost(slug, locale) || (await getDatabaseCoursewarePost(slug, locale));
-    if (!post) {
+    if (!post || !post.published) {
       return NextResponse.json(
         { success: false, error: '没有找到对应的 MDX 课件' },
         { status: 404 }
       );
+    }
+
+    if (post.premium && !(await hasPaidBlogAccess())) {
+      return NextResponse.json({ success: false, error: '需要有效会员才能打开此文章中的课件' }, { status: 403, headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     const html =
@@ -79,7 +84,7 @@ export async function GET(request: NextRequest) {
           },
         },
       ],
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return NextResponse.json(
       {

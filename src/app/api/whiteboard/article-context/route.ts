@@ -6,7 +6,9 @@ import {
   requireSameOrigin,
 } from '@/lib/api-security';
 import { readBlogMarkdown } from '@/lib/blog-markdown';
-import { userHasPremiumAccess } from '@/lib/premium-access';
+import { userHasPaidBlogAccess } from '@/lib/premium-access';
+import { isPublicBlogBody } from '@/lib/public-blog-index';
+import matter from 'gray-matter';
 import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { getSession } from '@/lib/server';
 import { blogSource } from '@/lib/source';
@@ -121,7 +123,7 @@ export async function POST(request: NextRequest) {
             continue;
           }
           if (post.data.premium) {
-            premiumAccess ??= userHasPremiumAccess(session.user.id);
+            premiumAccess ??= userHasPaidBlogAccess(session.user.id);
             if (!(await premiumAccess)) {
               warnings.push({
                 id: item.id,
@@ -144,6 +146,13 @@ export async function POST(request: NextRequest) {
               message: '文章不存在、尚未发布或没有访问权限',
             });
             continue;
+          }
+          if (!isPublicBlogBody({ premium: matter(dbPost.content).data.premium })) {
+            premiumAccess ??= userHasPaidBlogAccess(session.user.id);
+            if (!(await premiumAccess)) {
+              warnings.push({ id: item.id, message: '这篇文章需要有效会员权限，未读取正文' });
+              continue;
+            }
           }
           title = dbPost.title;
           body = dbPost.content;

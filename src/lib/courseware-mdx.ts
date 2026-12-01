@@ -3,6 +3,7 @@ import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
 import matter from 'gray-matter';
+import { isPublicBlogBody } from '@/lib/public-blog-index';
 
 const BLOG_DIR = path.join(process.cwd(), 'content', 'blog');
 const SAFE_SLUG_RE = /^[a-zA-Z0-9_-]+$/;
@@ -17,6 +18,7 @@ export type CoursewareMdxPost = {
   description: string;
   date: string;
   published: boolean;
+  premium: boolean;
   whiteboardCategory: string;
   whiteboardPrompt: string;
   hasSavedCourseware: boolean;
@@ -132,6 +134,7 @@ function parsePost(fileName: string): CoursewareMdxPost | null {
     description: readString(data.description),
     date: readDate(data.date),
     published: readBoolean(data.published, true),
+    premium: !isPublicBlogBody({ premium: data.premium }),
     whiteboardCategory: readString(data.whiteboard_category),
     whiteboardPrompt: readString(data.whiteboard_prompt),
     hasSavedCourseware: Boolean(extractSavedCoursewareHtml(body)),

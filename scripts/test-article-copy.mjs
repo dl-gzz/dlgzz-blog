@@ -33,7 +33,7 @@ async function load(entry, mock = false) {
                 path === 'server-only'
                   ? ''
                   : path === '@/lib/premium-access'
-                    ? 'export async function userHasPremiumAccess(){ return globalThis.__copyAccess; }'
+                    ? 'export async function userHasPaidBlogAccess(){ return globalThis.__copyAccess; }'
                     : 'export const authorSource = {getPage:()=>null}; export const blogSource = {getPage:(slugs)=>globalThis.__copyPost?.slugs.join("/") === slugs.join("/") ? globalThis.__copyPost : null};',
             })
           );
@@ -85,15 +85,17 @@ for (const file of files) {
 }
 const last = globalThis.__copyPost;
 last.data.premium = true;
+last.data.preview = '公开试读：仅这句话。';
+last.data.images = ['/secret-paid-gallery.jpg'];
 globalThis.__copyAccess = false;
-assert.equal(
-  (await getMiniappBlogDetail('zh', last.slugs[0])).copyContent,
-  null
-);
-assert.equal(
-  (await getMiniappBlogDetail('zh', last.slugs[0], 'member')).copyContent,
-  null
-);
+for (const userId of [undefined, 'non-member']) {
+  const locked = await getMiniappBlogDetail('zh', last.slugs[0], userId);
+  assert.equal(locked.copyContent, null);
+  assert.equal(locked.locked, true);
+  assert.equal(locked.images, undefined);
+  assert.deepEqual(locked.contentParagraphs, [last.data.preview]);
+  assert.deepEqual(locked.contentBlocks, [{ type: 'paragraph', text: last.data.preview }]);
+}
 globalThis.__copyAccess = true;
 assert.ok(
   (await getMiniappBlogDetail('zh', last.slugs[0], 'member')).copyContent

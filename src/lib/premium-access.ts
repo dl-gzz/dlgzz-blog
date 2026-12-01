@@ -3,7 +3,7 @@ import { oneworkEntitlement, payment } from '@/db/schema';
 import { hasActiveMembership } from '@/lib/membership';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
 import { getSession } from '@/lib/server';
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, eq, gt, isNull, lte, or } from 'drizzle-orm';
 
 /**
  * 检查指定用户是否拥有有效的付费订阅
@@ -37,6 +37,7 @@ export async function userHasPremiumAccess(
             membershipOnly
               ? eq(oneworkEntitlement.knowledgePackId, ALL_PACKS_GRANT)
               : undefined,
+            membershipOnly ? lte(oneworkEntitlement.startsAt, now) : undefined,
             or(
               isNull(oneworkEntitlement.expiresAt),
               gt(oneworkEntitlement.expiresAt, now)
@@ -62,11 +63,25 @@ export async function userHasPremiumAccess(
         return false;
       }
 
-      return p.periodEnd > now;
+      return (
+        p.periodEnd > now &&
+        (!membershipOnly || !p.periodStart || p.periodStart <= now)
+      );
     });
   } catch {
     return false;
   }
+}
+
+/** A verified session id is required; access to one MCP pack isn't site membership. */
+export function userHasPaidBlogAccess(userId: string): Promise<boolean> {
+  return userHasPremiumAccess(userId, { membershipOnly: true });
+}
+
+/** Server-only, per-request check for the website article. Fail closed. */
+export async function hasPaidBlogAccess(): Promise<boolean> {
+  const session = await getSession();
+  return session?.user?.id ? userHasPaidBlogAccess(session.user.id) : false;
 }
 
 /**

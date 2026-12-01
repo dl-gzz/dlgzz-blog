@@ -5,6 +5,7 @@ import { and, desc, eq, isNull, or } from 'drizzle-orm';
 import matter from 'gray-matter';
 import { getDb } from '@/db';
 import { eduBlogPost, eduCourseware, eduWorkspace } from '@/db/schema';
+import { isPublicBlogBody } from '@/lib/public-blog-index';
 import {
   type CoursewareMdxPost,
   extractSavedCoursewareHtml,
@@ -212,6 +213,7 @@ function rowToCoursewarePost({
     description: post.description,
     date: dateToIso(post.publishedAt || post.createdAt),
     published: post.status === 'published',
+    premium: !isPublicBlogBody({ premium: matter(mdx).data.premium }),
     whiteboardCategory: post.whiteboardCategory,
     whiteboardPrompt: post.whiteboardPrompt,
     hasSavedCourseware: Boolean(htmlContent),

@@ -1,5 +1,6 @@
 import { listCoursewareMdxPosts } from '@/lib/courseware-mdx';
 import { listDatabaseCoursewarePosts } from '@/lib/edu-content';
+import { hasPaidBlogAccess } from '@/lib/premium-access';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
@@ -8,6 +9,7 @@ export async function GET(request: NextRequest) {
     const fsPosts = listCoursewareMdxPosts(locale);
     const dbPosts = await listDatabaseCoursewarePosts(locale);
     const bySlug = new Map([...fsPosts, ...dbPosts].map((post) => [post.slug, post]));
+    const member = Array.from(bySlug.values()).some((post) => post.premium) && await hasPaidBlogAccess();
     const posts = Array.from(bySlug.values()).sort((a, b) => {
       const bTime = b.date ? new Date(b.date).getTime() : 0;
       const aTime = a.date ? new Date(a.date).getTime() : 0;
@@ -20,13 +22,13 @@ export async function GET(request: NextRequest) {
       description: post.description,
       date: post.date,
       whiteboardCategory: post.whiteboardCategory || undefined,
-      whiteboardPrompt: post.whiteboardPrompt || undefined,
-      hasWhiteboardPrompt: Boolean(post.whiteboardPrompt),
-      hasSavedCourseware: post.hasSavedCourseware,
-      bodyPreview: post.body.slice(0, 1200),
+      whiteboardPrompt: (!post.premium || member) ? post.whiteboardPrompt || undefined : undefined,
+      hasWhiteboardPrompt: (!post.premium || member) && Boolean(post.whiteboardPrompt),
+      hasSavedCourseware: (!post.premium || member) && post.hasSavedCourseware,
+      bodyPreview: post.premium && !member ? post.description : post.body.slice(0, 1200),
     }));
 
-    return NextResponse.json({ success: true, posts });
+    return NextResponse.json({ success: true, posts }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return NextResponse.json(
       {

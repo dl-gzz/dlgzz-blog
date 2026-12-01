@@ -271,6 +271,7 @@
   "Blog": {
     "premium": "Premium",
     "premiumContent": "Premium Content",
+    "publicPreview": "Free preview",
     "premiumContentTitle": "Unlock Full Content",
     "premiumContentDescription": "This is a premium article. Become a member to read the full content",
     "premiumBenefit1": "Unlimited access to all premium articles",

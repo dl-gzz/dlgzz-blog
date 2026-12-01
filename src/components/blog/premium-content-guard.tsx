@@ -1,110 +1,73 @@
-'use client';
-
+import AllPostsButton from '@/components/blog/all-posts-button';
+import { PremiumBadge } from '@/components/blog/premium-badge';
 import { Button } from '@/components/ui/button';
-import { LocaleLink } from '@/i18n/navigation';
-import { LockIcon, SparklesIcon } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import { LocaleLink, getLocalePathname } from '@/i18n/navigation';
+import { formatDate } from '@/lib/formatter';
+import { CalendarIcon, LockIcon } from 'lucide-react';
+import type { Locale } from 'next-intl';
+import { getTranslations } from 'next-intl/server';
 
-interface PremiumContentGuardProps {
-  children: ReactNode;
-  isPremium: boolean;
-  hasAccess: boolean;
-  previewLength?: number;
-}
+// Strict allowlist: this server component never takes children, MDX, raw
+// markdown, or a post object. Preview text is expressly published by the author.
+type PremiumArticlePreviewProps = {
+  title: string;
+  preview?: string;
+  date: string;
+  slug: string;
+  locale: Locale;
+};
 
-/**
- * Premium Content Guard Component
- *
- * Protects premium content by showing:
- * - Full content for users with access
- * - Blurred preview + unlock prompt for users without access
- * - Full content for non-premium articles
- */
-export function PremiumContentGuard({
-  children,
-  isPremium,
-  hasAccess,
-  previewLength = 300,
-}: PremiumContentGuardProps) {
-  const t = useTranslations('Blog');
-
-  // If not premium content, show everything
-  if (!isPremium) {
-    return <>{children}</>;
-  }
-
-  // If user has access to premium content, show everything
-  if (hasAccess) {
-    return <>{children}</>;
-  }
-
-  // User doesn't have access - show blurred preview with unlock prompt
+export async function PremiumArticlePreview({
+  title,
+  preview,
+  date,
+  slug,
+  locale,
+}: PremiumArticlePreviewProps) {
+  const t = await getTranslations({ locale, namespace: 'Blog' });
+  const callbackUrl = getLocalePathname({ href: `/blog/${slug}`, locale });
   return (
-    <div className="relative">
-      {/* Blurred content preview */}
-      <div className="blur-sm select-none pointer-events-none">
-        {children}
-      </div>
-
-      {/* Overlay with unlock prompt */}
-      <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/80 to-background flex items-center justify-center">
-        <div className="max-w-md mx-auto text-center p-8 space-y-6">
-          {/* Lock icon with gradient */}
-          <div className="flex justify-center">
-            <div className="relative">
-              <div className="absolute inset-0 bg-gradient-to-r from-amber-500 to-orange-600 blur-xl opacity-50" />
-              <div className="relative bg-gradient-to-r from-amber-500 to-orange-600 p-4 rounded-full">
-                <LockIcon className="size-8 text-white" />
-              </div>
-            </div>
-          </div>
-
-          {/* Title */}
-          <h3 className="text-2xl font-bold bg-gradient-to-r from-amber-500 to-orange-600 bg-clip-text text-transparent">
-            {t('premiumContentTitle')}
-          </h3>
-
-          {/* Description */}
-          <p className="text-muted-foreground">
-            {t('premiumContentDescription')}
-          </p>
-
-          {/* Benefits list */}
-          <div className="bg-muted/50 rounded-lg p-4 space-y-2 text-left">
-            <div className="flex items-start gap-2">
-              <SparklesIcon className="size-5 text-amber-500 shrink-0 mt-0.5" />
-              <span className="text-sm">{t('premiumBenefit1')}</span>
-            </div>
-            <div className="flex items-start gap-2">
-              <SparklesIcon className="size-5 text-amber-500 shrink-0 mt-0.5" />
-              <span className="text-sm">{t('premiumBenefit2')}</span>
-            </div>
-            <div className="flex items-start gap-2">
-              <SparklesIcon className="size-5 text-amber-500 shrink-0 mt-0.5" />
-              <span className="text-sm">{t('premiumBenefit3')}</span>
-            </div>
-          </div>
-
-          {/* CTA buttons */}
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <LocaleLink href="/pricing">
-              <Button
-                size="lg"
-                className="w-full sm:w-auto bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700"
-              >
-                <LockIcon className="size-4 mr-2" />
-                {t('upgradeToPremium')}
-              </Button>
-            </LocaleLink>
-            <LocaleLink href="/auth/login">
-              <Button size="lg" variant="outline" className="w-full sm:w-auto">
-                {t('signInToRead')}
-              </Button>
-            </LocaleLink>
-          </div>
+    <article className="mx-auto w-full max-w-3xl space-y-8">
+      <header className="space-y-4">
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <CalendarIcon className="size-4" aria-hidden />
+          <time dateTime={date}>{formatDate(new Date(date))}</time>
+          <PremiumBadge />
         </div>
-      </div>
-    </div>
+        <h1 className="text-4xl font-bold">{title}</h1>
+      </header>
+      {preview && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-muted-foreground">
+            {t('publicPreview')}
+          </h2>
+          <p className="whitespace-pre-line text-lg leading-relaxed">
+            {preview}
+          </p>
+        </section>
+      )}
+      <section className="space-y-4 rounded-xl border bg-card p-6">
+        <h2 className="flex items-center gap-2 text-xl font-semibold">
+          <LockIcon className="size-5" aria-hidden />
+          {t('premiumContentTitle')}
+        </h2>
+        <p className="text-muted-foreground">
+          {t('premiumContentDescription')}
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild>
+            <LocaleLink href="/pricing">{t('upgradeToPremium')}</LocaleLink>
+          </Button>
+          <Button asChild variant="outline">
+            <LocaleLink
+              href={{ pathname: '/auth/login', query: { callbackUrl } }}
+            >
+              {t('signInToRead')}
+            </LocaleLink>
+          </Button>
+        </div>
+      </section>
+      <AllPostsButton />
+    </article>
   );
 }

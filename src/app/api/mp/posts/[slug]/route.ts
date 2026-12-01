@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
     return NextResponse.json({
       success: true,
       data: detail,
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('mp post detail api error:', error);
     return NextResponse.json(

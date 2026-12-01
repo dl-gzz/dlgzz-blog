@@ -271,6 +271,7 @@
   "Blog": {
     "premium": "付费",
     "premiumContent": "付费内容",
+    "publicPreview": "免费试读",
     "premiumContentTitle": "解锁完整内容",
     "premiumContentDescription": "这是一篇付费文章，成为会员即可阅读完整内容",
     "premiumBenefit1": "无限制访问所有付费文章",

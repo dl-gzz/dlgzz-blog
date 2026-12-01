@@ -7,22 +7,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import OpenAI from 'openai';
 import { blogSource } from '@/lib/source';
 import { getSession } from '@/lib/server';
-import { hasAccessToPremiumContent } from '@/lib/premium-access';
-import fs from 'fs';
-import path from 'path';
+import { userHasPaidBlogAccess } from '@/lib/premium-access';
+import { readBlogMarkdown } from '@/lib/blog-markdown';
 
 // 估算 token 数量 (粗略估算: 1 token ≈ 4 字符)
 function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
-
-// 初始化 OpenAI 客户端 (DeepSeek 兼容)
-const openai = new OpenAI({
-  apiKey: process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY || '',
-  baseURL: process.env.DEEPSEEK_API_KEY
-    ? 'https://api.deepseek.com'
-    : 'https://api.openai.com/v1',
-});
 
 export async function POST(req: NextRequest) {
   try {
@@ -36,18 +27,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 验证 API Key
-    if (!process.env.DEEPSEEK_API_KEY && !process.env.OPENAI_API_KEY) {
-      return NextResponse.json(
-        { error: 'API 密钥未配置，请设置 DEEPSEEK_API_KEY 或 OPENAI_API_KEY' },
-        { status: 500 }
-      );
-    }
-
     // 获取文章元数据
     const post = blogSource.getPage([slug], locale);
 
-    if (!post) {
+    if (!post || !post.data.published) {
       return NextResponse.json(
         { error: '文章不存在' },
         { status: 404 }
@@ -71,7 +54,7 @@ export async function POST(req: NextRequest) {
       }
 
       // 检查是否有付费权限
-      const hasPremiumAccess = await hasAccessToPremiumContent();
+      const hasPremiumAccess = await userHasPaidBlogAccess(session.user.id);
       if (!hasPremiumAccess) {
         return NextResponse.json(
           { error: '此文章为付费内容，请升级订阅后使用 AI 问答功能' },
@@ -80,22 +63,19 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // 读取 MDX 原始文件内容
-    const contentDir = path.join(process.cwd(), 'content', 'blog');
-
-    // 尝试读取带 locale 后缀的文件，如果不存在则尝试不带后缀的文件
-    let filePath = path.join(contentDir, `${slug}.${locale}.mdx`);
-    if (!fs.existsSync(filePath)) {
-      filePath = path.join(contentDir, `${slug}.mdx`);
+    const apiKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json({ error: 'AI 密钥未配置' }, { status: 500 });
     }
+    const openai = new OpenAI({
+      apiKey,
+      baseURL: process.env.DEEPSEEK_API_KEY ? 'https://api.deepseek.com' : 'https://api.openai.com/v1',
+    });
 
     let articleContent = '';
     try {
-      const fileContent = fs.readFileSync(filePath, 'utf-8');
-      // 移除 frontmatter (--- 之间的内容)
-      const contentWithoutFrontmatter = fileContent.replace(/^---[\s\S]*?---\n/, '');
-      // 移除 import 语句
-      articleContent = contentWithoutFrontmatter.replace(/^import\s+.*$/gm, '').trim();
+      const markdown = await readBlogMarkdown(locale, post.slugs.join('/'));
+      articleContent = markdown.replace(/^import\s+.*$/gm, '').trim();
     } catch (error) {
       console.error('读取文件失败:', error);
       return NextResponse.json(
@@ -194,7 +174,7 @@ ${articleContent}
     return new Response(readableStream, {
       headers: {
         'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
+        'Cache-Control': 'private, no-store',
         'Connection': 'keep-alive',
       },
     });

@@ -2,6 +2,7 @@ import { create, insertMultiple, search } from '@orama/orama';
 import { readdirSync, readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import matter from 'gray-matter';
+import { isPublicBlogBody } from './public-blog-index';
 
 /**
  * 博客搜索结果类型
@@ -32,10 +33,11 @@ function loadBlogPosts() {
     f.endsWith('.mdx') && !f.endsWith('.en.mdx')
   );
 
-  const posts = files.map(file => {
+  const posts = files.flatMap(file => {
     const filePath = join(blogDir, file);
     const fileContent = readFileSync(filePath, 'utf-8');
     const { data, content } = matter(fileContent);
+    if (!isPublicBlogBody(data)) return [];
 
     // 移除 frontmatter，只保留正文
     const cleanContent = content

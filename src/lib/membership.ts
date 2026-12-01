@@ -9,7 +9,7 @@ import {
   oneworkEntitlement,
   user,
 } from '@/db/schema';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, lte, or } from 'drizzle-orm';
 import { extendMembershipExpiry } from './membership-expiry';
 import { ALL_PACKS_GRANT } from './onework-constants';
 
@@ -69,6 +69,7 @@ export async function hasActiveMembership(
           eq(membershipEntitlement.userId, userId),
           eq(membershipEntitlement.productId, productId),
           eq(membershipEntitlement.status, 'active'),
+          lte(membershipEntitlement.startsAt, now),
           or(
             isNull(membershipEntitlement.expiresAt),
             gt(membershipEntitlement.expiresAt, now)
