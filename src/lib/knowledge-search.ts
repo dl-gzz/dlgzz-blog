@@ -123,23 +123,30 @@ async function keywordSearch(
   const sql = getSql();
   try {
     const keywords = getKeywordTerms(query).slice(0, 12);
-    // Use bound parameters for the fallback search instead of interpolating
-    // user text into sql.unsafe() fragments.
-    const patterns = sql(keywords.map((keyword) => `%${keyword}%`));
-    const condition = keywords.length
-      ? sql`(
-          kc.content ilike any(${patterns}) or
-          kd.title ilike any(${patterns}) or
-          coalesce(kc.heading, '') ilike any(${patterns})
-        )`
-      : sql`true`;
-    const rankExpression = keywords.length
-      ? sql`case when (
-          kc.content ilike any(${patterns}) or
-          kd.title ilike any(${patterns}) or
-          coalesce(kc.heading, '') ilike any(${patterns})
-        ) then 1 else 0 end`
-      : sql`0`;
+    if (!keywords.length) return [];
+    // Bind each pattern as text; PostgreSQL constructs the array. This works
+    // even on a cold connection without a cached array type/serializer.
+    const escaped = keywords.map(
+      (word) => `%${word.replace(/[\\%_]/g, '\\$&')}%`
+    );
+    const [first, ...rest] = escaped;
+    const elements = rest.reduce(
+      (list, word) => sql`${list}, ${word}::text`,
+      sql`${first}::text`
+    );
+    const patterns = sql`ARRAY[${elements}]`;
+    const condition = sql`(
+      kd.title ilike any(${patterns}::text[]) or
+      kc.heading ilike any(${patterns}::text[]) or
+      kc.content ilike any(${patterns}::text[])
+    )`;
+    // Several matching concepts beat one generic mention. Matches in the
+    // document title or section heading are stronger than body-only mentions.
+    const rankExpression = sql`(select sum(case
+        when kd.title ilike term then 4 else 0 end
+        + case when kc.heading ilike term then 3 else 0 end
+        + case when kc.content ilike term then 1 else 0 end)
+      from unnest(${patterns}::text[]) as terms(term))`;
 
     const rows = await sql<
       Array<{
@@ -196,7 +203,7 @@ async function keywordSearch(
 				and ${condition}
 			order by keyword_score desc,
 				case when kd.source = 'xhs_official' then 1 else 0 end desc,
-				kd.title asc
+				kd.title asc, kc.chunk_index asc, kc.id asc
 			limit ${Math.max(limit * 3, 12)}
 		`;
 
@@ -231,7 +238,7 @@ function getRetrievalBoost(metadata: Record<string, unknown>) {
 }
 
 function getKeywordTerms(query: string) {
-  const normalized = query.replace(/[，。！？、；：,.!?;:]/g, ' ');
+  const normalized = query.normalize('NFKC').replace(/[，。！？、；：,.!?;:]/g, ' ');
   const terms = new Set(
     normalized
       .trim()
@@ -239,6 +246,14 @@ function getKeywordTerms(query: string) {
       .map((term) => term.trim())
       .filter((term) => term.length >= 2)
   );
+  // A Chinese question often has no spaces. Preserve the full phrase, but
+  // also search its content words; ICU can split domain compounds (开/店).
+  for (const word of normalized.match(/开店|入驻|营业执照|身份证|资质|店铺|自动化/g) ?? []) {
+    terms.add(word);
+  }
+  if (/开店|入驻/.test(normalized) && /材料|资料|条件|准备|要求/.test(normalized)) {
+    for (const word of ['入驻', '资质', '资料']) terms.add(word);
+  }
   if (/预包装|食品|许可证|备案|资质|酒|母婴|保健|医疗器械/.test(query)) {
     [
       '行业入驻系列相关指南',
@@ -259,8 +274,23 @@ function getKeywordTerms(query: string) {
       '备案编号',
     ].forEach((term) => terms.add(term));
   }
-  return [...terms].sort((a, b) => b.length - a.length);
+  if (/[\u3400-\u9fff]/.test(normalized)) {
+    for (const { segment, isWordLike } of keywordSegmenter.segment(normalized)) {
+      if (isWordLike && segment.length >= 2 && !keywordStopWords.has(segment)) {
+        terms.add(segment);
+      }
+    }
+  }
+  return [...terms]
+    .filter((term) => !keywordStopWords.has(term))
+    .sort((a, b) => b.length - a.length);
 }
+
+const keywordSegmenter = new Intl.Segmenter('zh', { granularity: 'word' });
+const keywordStopWords = new Set([
+  '一下', '什么', '怎么', '如何', '哪些', '需要',
+  '准备', '可以', '请问', '是否', '一个',
+]);
 
 function mergeSearchResults(
   vectorResults: KnowledgeSearchResult[],
