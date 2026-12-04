@@ -5,5 +5,6 @@
   "keywords": ["自动化", "automation", "自动排班", "定时任务", "定时执行", "自动执行", "重复任务", "重复工作", "排班"],
   "context": ["WorkBuddy"],
   "article": {"title": "WorkBuddy 的自动化介绍", "href": "/blog/workbuddy-automation"},
-  "coursewareId": "workbuddy-automation"
+  "coursewareId": "workbuddy-automation",
+  "skill": {"title": "WorkBuddy 自动化 · Skill 安装指引", "href": "/skill-guides/workbuddy-automation.md"}
 }

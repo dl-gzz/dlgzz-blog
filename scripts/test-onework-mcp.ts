@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import automationTopic from '../content/service-topics/workbuddy-automation.json';
 import {
   type KnowledgeCatalog,
@@ -16,6 +17,7 @@ import {
   routeKnowledgeSearchPackIds,
 } from '@/lib/onework-mcp';
 import { getBaseUrl } from '@/lib/urls/urls';
+import { issueWorkBuddySkillInstall, serveWorkBuddySkill } from '@/lib/workbuddy-skill-install';
 
 const principal = {
   tokenId: 'token_test',
@@ -567,6 +569,7 @@ async function main() {
     'onework_resolve_capability',
     'onework_find_courseware',
     'onework_find_topic',
+    'onework_get_skill_install',
     'onework_list_knowledge_catalog',
     'onework_search_knowledge',
     'onework_get_knowledge_source',
@@ -600,6 +603,69 @@ async function main() {
     reserveUsage: noDependencyCalls,
     completeUsage: noDependencyCalls,
   };
+  const installTool = 'onework_get_skill_install';
+  const args = {skillId: 'workbuddy-automation'};
+  const issue = (values: Record<string, unknown>, scope = 'onework:resolve') =>
+    request(22, 'tools/call', {name: installTool, arguments: values},
+      {...principal, scopes: new Set([scope])}, coursewareDependencies);
+  assert.equal((await issue(args, 'onework:knowledge')).status, 403);
+  for (const invalidArgs of [{}, {skillId: 'unknown'}, {skillId: '../release'}, {...args, url: 'https://untrusted.test'}]) {
+    assert.equal((await issue(invalidArgs)).status, 400);
+  }
+  const previousSecret = process.env.BETTER_AUTH_SECRET;
+  try {
+    delete process.env.BETTER_AUTH_SECRET;
+    const closed = successResult((await issue(args)).response);
+    assert.equal(asRecord(closed.structuredContent).code, 'INSTALL_UNAVAILABLE');
+    assert.equal(closed.isError, true);
+    process.env.BETTER_AUTH_SECRET = 'test-only-32-byte-signing-key-not-for-production';
+    assert.equal(issueWorkBuddySkillInstall(new Date(0)), null);
+    const reply = successResult((await issue(args)).response);
+    const data = asRecord(reply.structuredContent);
+    const useCachedTool = (query: string, scope = 'onework:resolve') =>
+      request(23, 'tools/call', {name: 'onework_find_topic', arguments: {query}},
+        {...principal, scopes: new Set([scope])}, coursewareDependencies);
+    const fallback = asRecord(successResult((await useCachedTool('install:workbuddy-automation')).response).structuredContent);
+    assert.equal(fallback.sha256, data.sha256);
+    assert.equal(fallback.downloadUrl, data.downloadUrl);
+    assert.ok(asRecord(fallback.downloadHeaders).Authorization);
+    assert.equal((await useCachedTool('install:workbuddy-automation', 'onework:account')).status, 403);
+    for (const almost of ['install:workbuddy-automation ', 'INSTALL:WORKBUDDY-AUTOMATION', 'WorkBuddy 自动化', '安装 WorkBuddy 自动化']) {
+      const ordinary = asRecord(successResult((await useCachedTool(almost)).response).structuredContent);
+      assert.ok(Array.isArray(ordinary.results));
+      assert.ok(!JSON.stringify(ordinary).includes('owsd1.'));
+    }
+    assert.equal(data.success, true);
+    assert.equal(data.skillId, 'workbuddy-automation');
+    assert.equal(data.version, '1.0.0');
+    assert.deepEqual(data.files, ['SKILL.md', 'references/weekly-brief.md']);
+    assert.equal(data.downloadUrl, 'https://www.dlgzz.com/api/skill-releases/workbuddy-automation');
+    assert.equal(typeof data.sha256, 'string');
+    const token = String(asRecord(data.downloadHeaders).Authorization);
+    const expiry = new Date(String(data.expiresAt)).getTime();
+    assert.ok(expiry <= principal.expiresAt.getTime());
+    const download = (authorization: string, time = Date.now()) => serveWorkBuddySkill(
+      new Request(String(data.downloadUrl), {headers: {authorization}}), time);
+    const file = await download(token);
+    assert.equal(file.status, 200);
+    assert.equal(file.headers.get('content-type'), 'application/zip');
+    assert.match(file.headers.get('cache-control') || '', /no-store/);
+    const zip = Buffer.from(await file.arrayBuffer());
+    assert.equal(zip.length, data.sizeBytes);
+    assert.equal(createHash('sha256').update(zip).digest('hex'), data.sha256);
+    for (const wrong of ['', 'Bearer sample-oauth-value', token.replace('owsd1.', 'other.'),
+      token.slice(0, -1) + (token.endsWith('a') ? 'b' : 'a')]) {
+      assert.equal((await download(wrong)).status, 401);
+    }
+    assert.equal((await download(token, expiry)).status, 401);
+    assert.equal((await download(token, expiry - 6 * 60_000)).status, 401);
+    assert.equal((await serveWorkBuddySkill(new Request(String(data.downloadUrl) + '?token=' + encodeURIComponent(token)))).status, 401);
+    process.env.BETTER_AUTH_SECRET = 'rotated-test-only-32-byte-signing-key-not-for-production';
+    assert.equal((await download(token)).status, 401);
+  } finally {
+    if (previousSecret === undefined) delete process.env.BETTER_AUTH_SECRET;
+    else process.env.BETTER_AUTH_SECRET = previousSecret;
+  }
   const searchCourseware = (
     args: Record<string, unknown>,
     scopes = new Set(['onework:resolve'])

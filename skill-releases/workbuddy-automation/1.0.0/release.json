@@ -1,0 +1,11 @@
+{
+  "id": "workbuddy-automation",
+  "version": "1.0.0",
+  "filename": "workbuddy-automation-1.0.0.zip",
+  "sha256": "5c2e475ee9bfd9af198c0f8f2813597b2c1e8c9868d5534b121037562d285741",
+  "sizeBytes": 3985,
+  "files": [
+    "SKILL.md",
+    "references/weekly-brief.md"
+  ]
+}

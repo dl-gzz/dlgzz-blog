@@ -111,6 +111,8 @@ RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs
 
 COPY --from=builder /app/public ./public
+# Private Skill ZIPs are streamed by the signed-download route, never by Next's public handler.
+COPY --from=builder /app/skill-releases ./skill-releases
 
 # Set the correct permission for prerender cache
 RUN mkdir .next .data && chown nextjs:nodejs .next .data

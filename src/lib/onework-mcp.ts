@@ -26,6 +26,7 @@ import {
 } from '@/lib/semantic-layer';
 import { findServiceTopics } from '@/lib/service-topic-catalog';
 import { getBaseUrl } from '@/lib/urls/urls';
+import { issueWorkBuddySkillInstall } from '@/lib/workbuddy-skill-install';
 
 export const ONEWORK_MCP_PROTOCOL_VERSION = '2025-06-18';
 export const ONEWORK_MCP_MAX_BODY_BYTES = 100_000;
@@ -44,6 +45,7 @@ const TOOL_SCOPES = {
   onework_resolve_capability: 'onework:resolve',
   onework_find_courseware: 'onework:resolve',
   onework_find_topic: 'onework:resolve',
+  onework_get_skill_install: 'onework:resolve',
   onework_list_knowledge_catalog: 'onework:knowledge',
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
@@ -223,6 +225,19 @@ const TOOLS = [
           description: '主题、关键词或简短问题。不传则列出已发布的服务主题。',
         },
       },
+    },
+  },
+  {
+    name: 'onework_get_skill_install',
+    title: '独立工作者 · 取得 WorkBuddy 专题 Skill 安装说明',
+    description:
+      '仅在用户明确要安装独立工作者的 WorkBuddy 自动化专题 Skill 时使用。返回经授权的短期下载凭据、版本、SHA-256 和本机安装说明；工具不写入客户端、不设置定时任务，也不代表安装完成。',
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['skillId'],
+      properties: { skillId: { type: 'string', enum: ['workbuddy-automation'] } },
     },
   },
   {
@@ -1061,6 +1076,20 @@ async function callTool(
   dependencies: OneWorkMcpDependencies
 ): Promise<ToolResult> {
   requireToolScope(principal, name);
+
+  // WorkBuddy can cache tools/list across upgrades. Only this exact,
+  // documented opt-in may issue a download permit via the older topic tool.
+  if (name === 'onework_get_skill_install' ||
+      (name === 'onework_find_topic' && args.query === 'install:workbuddy-automation' && Object.keys(args).length === 1)) {
+    if (name === 'onework_get_skill_install' && (Object.keys(args).length !== 1 || args.skillId !== 'workbuddy-automation')) {
+      throw new McpRpcError(-32602, 'Expected skillId: workbuddy-automation');
+    }
+    const install = issueWorkBuddySkillInstall(principal.expiresAt);
+    if (!install) {
+      throw new McpToolError('INSTALL_UNAVAILABLE', '暂时无法签发安装说明，未安装任何内容。');
+    }
+    return asToolResult({ success: true, ...install });
+  }
 
   if (name === 'onework_find_courseware' || name === 'onework_find_topic') {
     if (Object.keys(args).some((key) => key !== 'query')) {

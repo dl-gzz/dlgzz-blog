@@ -4,6 +4,7 @@ import {
 } from '@/components/own-whiteboard/core/courseware';
 import { LocaleLink } from '@/i18n/navigation';
 import { Play } from 'lucide-react';
+import { WorkBuddySkillInstall } from './workbuddy-skill-install';
 
 export function CoursewareLaunch({ id }: { id: string }) {
   const courseware = getCourseware(id);
@@ -23,15 +24,18 @@ export function CoursewareLaunch({ id }: { id: string }) {
           ? '把大象拖上船、画出吃水线，再用石头和台秤验证你的办法。'
           : courseware.description}
       </p>
-      <LocaleLink
-        className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-blue-300"
-        href={coursewareWhiteboardHref(courseware)}
-      >
-        <Play className="size-4 shrink-0" aria-hidden="true" />
-        {courseware.id === 'cao-chong'
-          ? '在白板里做一次称象实验'
-          : '在白板里打开课件'}
-      </LocaleLink>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <LocaleLink
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 dark:focus-visible:outline-blue-300"
+          href={coursewareWhiteboardHref(courseware)}
+        >
+          <Play className="size-4 shrink-0" aria-hidden="true" />
+          {courseware.id === 'cao-chong'
+            ? '在白板里做一次称象实验'
+            : '在白板里打开课件'}
+        </LocaleLink>
+        {courseware.id === 'workbuddy-automation' && <WorkBuddySkillInstall />}
+      </div>
     </section>
   );
 }
