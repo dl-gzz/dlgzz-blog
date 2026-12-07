@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>文章即服务 · AI 刊</title>
+  <link rel="stylesheet" href="./article.css?v=2" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="back-mag" href="./index.html?restore=1">← 返回杂志</a>
+      <span class="brand-pill">AI 刊 · 文章即服务</span>
+    </div>
+  </header>
+
+  <article class="article-shell">
+    <div class="art-kicker" id="art-issue"></div>
+    <h1 class="art-title" id="art-title"></h1>
+    <p class="art-subtitle" id="art-subtitle"></p>
+    <div class="art-meta">
+      <span class="art-author" id="art-author"></span>
+      <span id="art-date"></span>
+      <span id="art-readtime"></span>
+    </div>
+
+    <div class="art-content" id="art-content"></div>
+
+    <footer class="art-footer">
+      <span class="art-footer-note">AI 刊 · 读完就能带走的工具杂志</span>
+      <a class="back-mag" href="./index.html?restore=1">← 返回继续翻阅</a>
+    </footer>
+  </article>
+
+  <script src="./articles-data.js?v=2"></script>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const articles = window.AI_KAN_ARTICLES || {};
+      const firstKey = Object.keys(articles)[0];
+      const id = params.get('id');
+      const art = Object.hasOwn(articles, id) ? articles[id] : articles[firstKey];
+      if (!art) return;
+
+      document.title = `${art.title} · AI 刊`;
+      document.getElementById('art-issue').textContent = art.issue;
+      document.getElementById('art-title').textContent = art.title;
+      document.getElementById('art-subtitle').textContent = art.subtitle;
+      document.getElementById('art-author').textContent = art.author;
+      document.getElementById('art-date').textContent = art.date;
+      document.getElementById('art-readtime').textContent = art.readTime;
+
+      const root = document.getElementById('art-content');
+      (art.blocks || []).forEach((b) => {
+        if (b.type === 'p') {
+          const p = document.createElement('p');
+          p.textContent = b.text;
+          root.appendChild(p);
+        } else if (b.type === 'h2') {
+          const h2 = document.createElement('h2');
+          h2.textContent = b.text;
+          root.appendChild(h2);
+        } else if (b.type === 'quote') {
+          const q = document.createElement('blockquote');
+          q.className = 'art-quote';
+          q.textContent = b.text;
+          root.appendChild(q);
+        } else if (b.type === 'list') {
+          const ul = document.createElement('ul');
+          ul.className = 'art-list';
+          (b.items || []).forEach((item) => {
+            const li = document.createElement('li');
+            li.textContent = item;
+            ul.appendChild(li);
+          });
+          root.appendChild(ul);
+        } else if (b.type === 'skillCard') {
+          const a = document.createElement('a');
+          a.className = 'inline-skill-card';
+          a.href = `./skill.html?id=${encodeURIComponent(b.skillId)}&from=article&articleId=${encodeURIComponent(art.id)}`;
+          a.innerHTML = `
+            <div class="isc-left">
+              <div class="isc-kicker">${b.kicker || 'SKILL'}</div>
+              <div class="isc-title">${b.title}</div>
+              <div class="isc-desc">${b.desc || ''}</div>
+            </div>
+            <span class="isc-cta">${b.cta || '安装 Skill →'}</span>
+          `;
+          root.appendChild(a);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

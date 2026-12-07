@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skill 详情 · AI 刊</title>
+  <link rel="stylesheet" href="./skill.css?v=3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./index.html?restore=1">
+        <span class="brand-mark">AI</span>
+        <span>AI 刊 <span class="brand-sub">· Skill</span></span>
+      </a>
+      <div class="topbar-right">
+        <a class="top-link" href="./index.html?restore=1">回到杂志</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <div class="toolbar">
+      <a class="back-btn" id="btn-back" href="./index.html?restore=1">← 返回杂志</a>
+      <div class="toolbar-actions">
+        <button type="button" class="icon-pill" id="btn-like">👍 <span id="like-count">1</span></button>
+        <button type="button" class="icon-pill" id="btn-star">☆ 收藏</button>
+        <button type="button" class="icon-pill" id="btn-share">分享链接</button>
+      </div>
+    </div>
+
+    <!-- Hero 主卡片 -->
+    <section class="card hero-card" id="sec-intro">
+      <div class="corner-ribbon" id="skill-ribbon"></div>
+      <h1 class="hero-title" id="skill-title"></h1>
+      <p class="hero-summary" id="skill-summary"></p>
+
+      <div class="tags-row" id="skill-tags"></div>
+
+      <div class="meta-row">
+        <span class="author-chip">
+          <span class="author-avatar" id="author-initial"></span>
+          <span id="skill-author"></span>
+        </span>
+        <span id="skill-date"></span>
+        <span class="version-pill" id="skill-version"></span>
+      </div>
+
+      <div class="hero-footer">
+        <div class="hero-cta-group">
+          <button type="button" class="primary-btn" id="btn-install-modal">
+            <span>↓</span>
+            <span id="action-label">安装 Skill</span>
+          </button>
+          <span class="install-hint" id="install-hint"></span>
+        </div>
+        <span class="disclaimer" id="skill-disclaimer"></span>
+      </div>
+    </section>
+
+    <!-- 吸顶章节导航 -->
+    <nav class="anchor-tabs" aria-label="详情章节">
+      <a class="tab-link active" href="#sec-intro" data-tab="sec-intro">介绍</a>
+      <a class="tab-link" href="#sec-md" data-tab="sec-md">SKILL.md</a>
+      <a class="tab-link" href="#sec-files" data-tab="sec-files">文件目录</a>
+    </nav>
+
+    <!-- 能帮你做什么 -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-left">
+          <span class="head-icon">✦</span>
+          <h2 class="card-title">能帮你做什么</h2>
+        </div>
+      </div>
+      <ul class="feature-list" id="what-list"></ul>
+    </section>
+
+    <!-- 试试这样问 -->
+    <section class="card">
+      <div class="card-head">
+        <div class="card-head-left">
+          <span class="head-icon">💡</span>
+          <h2 class="card-title">试试这样问</h2>
+        </div>
+      </div>
+      <ul class="prompt-list" id="prompt-list"></ul>
+    </section>
+
+    <!-- SKILL.md 预览 -->
+    <section class="card" id="sec-md">
+      <div class="card-head">
+        <div class="card-head-left">
+          <span class="head-icon">📄</span>
+          <h2 class="card-title">SKILL.md</h2>
+        </div>
+        <button type="button" class="ghost-copy-btn" id="btn-copy-md">复制全文</button>
+      </div>
+      <div class="md-wrap" id="md-wrap">
+        <div class="md-body" id="md-body"></div>
+        <div class="md-fade"></div>
+      </div>
+      <div class="expand-bar">
+        <button type="button" class="expand-btn" id="btn-expand">展开 ⌄</button>
+      </div>
+    </section>
+
+    <!-- SKILL 文件目录 -->
+    <section class="card" id="sec-files">
+      <div class="card-head">
+        <div class="card-head-left">
+          <span class="head-icon">📁</span>
+          <h2 class="card-title">SKILL 文件目录</h2>
+        </div>
+      </div>
+      <ul class="file-tree" id="file-tree"></ul>
+    </section>
+  </main>
+
+  <!-- SkillHub 同款「请复制以下提示词发给 AI」安装弹窗 -->
+  <div class="modal-backdrop" id="install-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="modal-title">请复制以下提示词发给 AI</h2>
+        <button type="button" class="modal-close" id="btn-modal-close" aria-label="关闭">×</button>
+      </div>
+      <a class="modal-doc-link" id="modal-doc-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none;"></a>
+      <div class="modal-prompt-box" id="modal-prompt-text"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-copy-link" id="btn-copy-install-prompt">复制提示词</button>
+        <button type="button" class="modal-copy-secondary" id="btn-copy-raw-md">或直接复制 SKILL.md 原文</button>
+      </div>
+      <p class="modal-note">复制后发给你的 AI 助手（如 WorkBuddy、Codex、Claude Code），不要粘到浏览器。</p>
+      <details class="modal-troubleshoot" open>
+        <summary>AI 打不开提示词里的链接？</summary>
+        <p>可以在浏览器打开官方指南，按你所用系统和客户端的说明安装。无需开启「完全访问权限」，不要把登录令牌或二维码发给其他人。</p>
+      </details>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">已复制到剪贴板</div>
+
+  <script src="./skills-data.js?v=4"></script>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const backBtn = document.getElementById('btn-back');
+      if (params.get('from') === 'article') {
+        const aid = params.get('articleId') || 'douyin-cli';
+        backBtn.href = `./article.html?id=${encodeURIComponent(aid)}`;
+        backBtn.textContent = '← 返回文章';
+      }
+      const allSkills = window.AI_KAN_SKILLS || {};
+      const firstKey = Object.keys(allSkills)[0];
+      const id = params.get('id');
+      const skill = Object.hasOwn(allSkills, id) ? allSkills[id] : allSkills[firstKey];
+      if (!skill) return;
+
+      document.title = `${skill.title} · AI 刊 Skill`;
+      document.getElementById('skill-ribbon').textContent = skill.ribbon || '主理人实测';
+      document.getElementById('skill-title').textContent = skill.title;
+      document.getElementById('skill-summary').textContent = skill.summary;
+      document.getElementById('skill-author').textContent = skill.author;
+      document.getElementById('author-initial').textContent = (skill.author || 'A').slice(0, 1);
+      document.getElementById('skill-date').textContent = `发布于 ${skill.updatedAt}`;
+      document.getElementById('skill-version').textContent = skill.version;
+      document.getElementById('action-label').textContent = skill.actionLabel || '复制 Skill 全文';
+      if (!skill.installPrompt) {
+        document.getElementById('btn-install-modal').hidden = true;
+        document.getElementById('btn-install-modal').style.display = 'none';
+      }
+      document.getElementById('install-hint').textContent = skill.installHint || '';
+      document.getElementById('skill-disclaimer').textContent = skill.disclaimer || '';
+
+      // Tags
+      const tagsEl = document.getElementById('skill-tags');
+      if (skill.collection) {
+        const col = document.createElement('a');
+        col.className = 'tag-collection';
+        col.href = './index.html';
+        col.textContent = `${skill.collection} >`;
+        tagsEl.appendChild(col);
+      }
+      (skill.tags || []).forEach((t) => {
+        const span = document.createElement('span');
+        span.className = 'tag-pill';
+        span.textContent = t;
+        tagsEl.appendChild(span);
+      });
+
+      // What it does
+      const whatEl = document.getElementById('what-list');
+      (skill.whatItDoes || []).forEach((item) => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        whatEl.appendChild(li);
+      });
+
+      // Try prompts
+      const promptEl = document.getElementById('prompt-list');
+      (skill.tryPrompts || []).forEach((p) => {
+        const li = document.createElement('li');
+        li.className = 'prompt-item';
+        const span = document.createElement('span');
+        span.className = 'prompt-text';
+        span.textContent = p;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'prompt-copy';
+        btn.textContent = '复制';
+        btn.addEventListener('click', () => copyText(p, '已复制示例提示词'));
+        li.appendChild(span);
+        li.appendChild(btn);
+        promptEl.appendChild(li);
+      });
+
+      // Minimal safe Markdown renderer for SKILL.md
+      function renderMarkdown(md) {
+        const lines = (md || '').split('\n');
+        let html = '';
+        let inUl = false;
+        let inOl = false;
+
+        function closeLists() {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          if (inOl) { html += '</ol>'; inOl = false; }
+        }
+
+        function inlineFmt(str) {
+          return str
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/`([^`]+)`/g, '<code>$1</code>');
+        }
+
+        lines.forEach((raw) => {
+          const line = raw.trim();
+          if (!line) {
+            closeLists();
+            return;
+          }
+          if (line.startsWith('# ')) {
+            closeLists();
+            html += `<h1>${inlineFmt(line.slice(2))}</h1>`;
+          } else if (line.startsWith('## ')) {
+            closeLists();
+            html += `<h2>${inlineFmt(line.slice(3))}</h2>`;
+          } else if (/^[-*]\s+/.test(line)) {
+            if (inOl) { html += '</ol>'; inOl = false; }
+            if (!inUl) { html += '<ul>'; inUl = true; }
+            html += `<li>${inlineFmt(line.replace(/^[-*]\s+/, ''))}</li>`;
+          } else if (/^\d+\.\s+/.test(line)) {
+            if (inUl) { html += '</ul>'; inUl = false; }
+            if (!inOl) { html += '<ol>'; inOl = true; }
+            html += `<li>${inlineFmt(line.replace(/^\d+\.\s+/, ''))}</li>`;
+          } else {
+            closeLists();
+            html += `<p>${inlineFmt(line)}</p>`;
+          }
+        });
+        closeLists();
+        return html;
+      }
+
+      document.getElementById('md-body').innerHTML = renderMarkdown(skill.skillMd);
+
+      // Expand / Collapse SKILL.md
+      const mdWrap = document.getElementById('md-wrap');
+      const expandBtn = document.getElementById('btn-expand');
+      expandBtn.addEventListener('click', () => {
+        const open = mdWrap.classList.toggle('expanded');
+        expandBtn.textContent = open ? '收起 ⌃' : '展开 ⌄';
+      });
+
+      // File Tree
+      const treeRoot = document.getElementById('file-tree');
+      function buildTree(nodes, parentUl) {
+        (nodes || []).forEach((node) => {
+          const li = document.createElement('li');
+          if (node.type === 'folder') {
+            li.className = 'tree-folder open';
+            const row = document.createElement('div');
+            row.className = 'tree-row';
+            row.innerHTML = `<span class="tree-caret">›</span><span>📁</span><span>${node.name}</span>`;
+            row.addEventListener('click', () => li.classList.toggle('open'));
+            li.appendChild(row);
+            const ul = document.createElement('ul');
+            ul.className = 'tree-children';
+            buildTree(node.children, ul);
+            li.appendChild(ul);
+          } else {
+            const row = document.createElement('div');
+            row.className = 'tree-row';
+            row.innerHTML = `<span class="tree-caret"></span><span>📄</span><span>${node.name}</span>${node.isMain ? '<span class="tree-badge">主规则</span>' : ''}`;
+            if (node.isMain) {
+              row.addEventListener('click', () => {
+                mdWrap.classList.add('expanded');
+                expandBtn.textContent = '收起 ⌃';
+                document.getElementById('sec-md').scrollIntoView({ behavior: 'smooth' });
+              });
+            }
+            li.appendChild(row);
+          }
+          parentUl.appendChild(li);
+        });
+      }
+      buildTree(skill.files, treeRoot);
+
+      // Toast + Copy
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+      }
+
+      function copyText(text, msg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(msg));
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast(msg);
+        }
+      }
+
+      // Install Modal (SkillHub-style)
+      const modal = document.getElementById('install-modal');
+      const modalDocLink = document.getElementById('modal-doc-link');
+      const modalPromptText = document.getElementById('modal-prompt-text');
+      const installPrompt = skill.installPrompt || `请帮我安装并使用「${skill.title}」Skill。`;
+      modalPromptText.textContent = installPrompt;
+      if (skill.installDocUrl) {
+        modalDocLink.href = skill.installDocUrl;
+        modalDocLink.textContent = skill.installDocLabel || '查看安装说明';
+        modalDocLink.style.display = 'inline-block';
+      }
+
+      if (skill.installPrompt) document.getElementById('btn-install-modal').addEventListener('click', () => {
+        modal.classList.add('open');
+      });
+      document.getElementById('btn-modal-close').addEventListener('click', () => {
+        modal.classList.remove('open');
+      });
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) modal.classList.remove('open');
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') modal.classList.remove('open');
+      });
+
+      document.getElementById('btn-copy-install-prompt').addEventListener('click', () => {
+        copyText(installPrompt, '已复制安装提示词，发给你的 AI 助手即可');
+      });
+      document.getElementById('btn-copy-raw-md').addEventListener('click', () => {
+        copyText(skill.skillMd || '', '已复制 SKILL.md 原文');
+      });
+      document.getElementById('btn-copy-md').addEventListener('click', () => {
+        copyText(skill.skillMd || '', '已复制 SKILL.md 完整规则');
+      });
+      document.getElementById('btn-share').addEventListener('click', () => {
+        copyText(window.location.href, '已复制本页链接');
+      });
+
+      const likeBtn = document.getElementById('btn-like');
+      const likeCount = document.getElementById('like-count');
+      likeBtn.addEventListener('click', () => {
+        const on = likeBtn.classList.toggle('active');
+        likeCount.textContent = on ? '2' : '1';
+      });
+
+      const starBtn = document.getElementById('btn-star');
+      starBtn.addEventListener('click', () => {
+        const on = starBtn.classList.toggle('active');
+        starBtn.textContent = on ? '★ 已收藏' : '☆ 收藏';
+      });
+
+      // Sticky Tab Active Sync
+      const tabs = Array.from(document.querySelectorAll('.tab-link'));
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          tabs.forEach((t) => t.classList.remove('active'));
+          tab.classList.add('active');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

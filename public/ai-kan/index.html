@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI · NO.01</title>
+  <link rel="stylesheet" href="./magazine.css?v=26" />
+</head>
+<body>
+  <!-- 100% Pure White #FFFFFF Canvas — ONLY the 2:3 Physical Magazine, Zero Webpage Text! -->
+  <div class="white-stage">
+    <div class="book closed-front" id="book">
+      <!-- Subtle physical paper stack depth -->
+      <div class="depth-right" aria-hidden="true"></div>
+      <div class="depth-left" aria-hidden="true"></div>
+
+      <!-- SHEET 0: FRONT = DOUYIN CLI LIVE-PHOTO COVER | BACK = P.01 COVER STORY -->
+      <div class="sheet" data-sheet="0">
+        <div class="face front cover-face poster-cover">
+          <video
+            id="cover-video"
+            class="poster-video"
+            src="./assets/cover-douyin-cli.mp4?v=1"
+            poster="./assets/cover-douyin-cli.jpg?v=1"
+            muted
+            loop
+            playsinline
+            preload="auto"
+          ></video>
+          <button type="button" class="turn-zone corner-br" data-turn="next" aria-label="下一页"></button>
+        </div>
+
+        <!-- P.01 LEFT: 封面特辑介绍（点击进入「文章即服务」） -->
+        <div class="face back paper-face">
+          <div class="page-pad editorial-pad">
+            <div class="p-folio"><span>01</span><span>封面特辑 · 抖音 CLI</span></div>
+
+            <a class="ed-link-wrap" href="./article.html?id=douyin-cli">
+              <div class="ed-kicker">COVER STORY · 文章即服务</div>
+              <h2 class="ed-title">抖音把门打开了：<br />你的 AI，现在能替你「看」抖音</h2>
+              <p class="ed-lead">
+                抖音把部分能力开放给了 AI 助手。这期从安装、本人扫码到一次真实可用的查询，看看它能帮创作者省下哪一步。
+              </p>
+
+              <div class="ed-points">
+                <div class="ed-point">
+                  <span class="ed-num">01</span>
+                  <div>
+                    <div class="ed-pt-title">先连上官方入口</div>
+                    <div class="ed-pt-desc">按官方指南安装，由你本人扫码并确认授权。</div>
+                  </div>
+                </div>
+                <div class="ed-point">
+                  <span class="ed-num">02</span>
+                  <div>
+                    <div class="ed-pt-title">用自己的作品练手</div>
+                    <div class="ed-pt-desc">从列出近期作品开始，确认 AI 读到的是自己的账号数据。</div>
+                  </div>
+                </div>
+                <div class="ed-point">
+                  <span class="ed-num">03</span>
+                  <div>
+                    <div class="ed-pt-title">分清已经开放的能力</div>
+                    <div class="ed-pt-desc">视频能读到什么，取决于当前版本、视频和账号权限。</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ed-read-cta">阅读全文 · 进入文章即服务 →</div>
+            </a>
+
+            <div class="p-folio-b"><span>P.01</span><span>AI · NO.01</span></div>
+          </div>
+          <button type="button" class="turn-zone corner-bl" data-turn="prev" aria-label="上一页"></button>
+        </div>
+      </div>
+
+      <!-- SHEET 1: FRONT = P.02 VIDEO SLOT + DIRECT SKILL ENTRY | BACK = P.03 MINIMAX PLATE -->
+      <div class="sheet" data-sheet="1">
+        <div class="face front paper-face">
+          <div class="page-pad right-toolkit-pad">
+            <div class="p-folio"><span>TOOLKIT · 直达安装</span><span>02</span></div>
+
+            <div class="video-slot-box">
+              <div class="vs-badge">实测笔记</div>
+              <div class="vs-caption">装好后，先让 AI 列出你最近的作品。<br />只读查询，不会代你发布。</div>
+            </div>
+
+            <div class="skill-cards-stack">
+              <a class="skill-mini-card primary-card" href="./skill.html?id=douyin-open-cli">
+                <div class="smc-top">
+                  <span class="smc-kicker">直达入口 01 · 官方基础</span>
+                  <span class="smc-arrow">直接安装 →</span>
+                </div>
+                <div class="smc-title">抖音开放 CLI</div>
+                <div class="smc-desc">把官方安装指南交给 AI 助手，扫码由你本人确认。</div>
+              </a>
+
+              <a class="skill-mini-card light-card" href="./skill.html?id=douyin-kit">
+                <div class="smc-top">
+                  <span class="smc-kicker">直达入口 02 · 自研百宝箱</span>
+                  <span class="smc-arrow">查看预告 →</span>
+                </div>
+                <div class="smc-title">我的抖音百宝箱</div>
+                <div class="smc-desc">把单条视频拆解和创作复盘做成可复用的流程，安装暂未开放。</div>
+              </a>
+            </div>
+
+            <div class="p-folio-b"><span>DIRECT INSTALL</span><span>P.02</span></div>
+          </div>
+          <button type="button" class="turn-zone corner-br" data-turn="next" aria-label="下一页"></button>
+        </div>
+
+        <div class="face back back-cover-face">
+          <div class="page-pad dark-pad">
+            <div class="p-folio dark-f"><span>BACK</span><span>AI</span></div>
+            <div class="back-stamp">AI · NO.01</div>
+            <div class="p-folio-b dark-f"><span>DLGZZ.COM</span><span>2026</span></div>
+          </div>
+          <button type="button" class="turn-zone corner-bl" data-turn="prev" aria-label="上一页"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="mobile-reader-nav" aria-label="刊物翻页">
+    <button type="button" id="mobile-prev">上一页</button>
+    <span id="mobile-page" aria-live="polite"></span>
+    <button type="button" id="mobile-next">下一页</button>
+  </nav>
+  <script src="./magazine.js?v=25"></script>
+</body>
+</html>

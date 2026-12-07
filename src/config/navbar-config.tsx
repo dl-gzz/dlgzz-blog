@@ -18,6 +18,11 @@ export function getNavbarLinks(): NestedMenuItem[] {
 
   return [
     {
+      title: t('magazine.title'),
+      href: Routes.Magazine,
+      external: false,
+    },
+    {
       title: t('blog.title'),
       href: Routes.Blog,
       external: false,

@@ -11,6 +11,7 @@ export enum Routes {
   Features = '/#features',
   Pricing = '/pricing', // change to /#pricing if you want to use the pricing section in homepage
   Bots = '/bots',
+  Magazine = '/magazine',
   Blog = '/blog',
   Docs = '/docs',
   About = '/about',
