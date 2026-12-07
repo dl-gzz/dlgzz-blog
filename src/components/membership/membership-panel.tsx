@@ -9,6 +9,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { LocaleLink } from '@/i18n/navigation';
 import { authClient } from '@/lib/auth-client';
 import {
   CopyIcon,
@@ -137,7 +138,7 @@ export function MembershipPanel() {
         <CardHeader>
           <CardTitle>统一会员</CardTitle>
           <CardDescription>
-            文章公开阅读，无需会员。登录后可以兑换会员码并关联小程序。
+            公开文章无需会员。你可以在网站购买会员，或登录后兑换已有会员码并关联小程序。
           </CardDescription>
         </CardHeader>
         <CardContent className="flex gap-4">
@@ -162,7 +163,11 @@ export function MembershipPanel() {
       <CardHeader>
         <CardTitle>统一会员</CardTitle>
         <CardDescription>
-          星球付款后由管理员发码；在网站或小程序兑换一次，两端共享会员身份。所有文章公开阅读。
+          可以在
+          <LocaleLink className="underline" href="/pricing">
+            会员方案页
+          </LocaleLink>
+          购买；如果已从知识星球等渠道收到管理员发的会员码，在下方兑换即可。网站与关联的小程序账号共享会员身份。
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">

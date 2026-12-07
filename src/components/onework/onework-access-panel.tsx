@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { LocaleLink } from '@/i18n/navigation';
 import { authClient } from '@/lib/auth-client';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
 import { Routes } from '@/routes';
@@ -454,11 +455,11 @@ export function OneWorkAccessPanel({
                       ? '接下来，把你的 AI 客户端连接进来'
                       : hasHistoricalEntitlement
                         ? '续费后即可继续使用'
-                        : '先开通会员，再连接 AI 客户端'}
+                        : '先确认账号权益，再连接 AI 客户端'}
               </CardTitle>
               <CardDescription className="max-w-2xl text-base leading-7">
                 {canUseOneWorkerOs
-                  ? '你的账号已经授权给 AI 客户端。以后不需要复制 Key，知识库更新也不需要重新安装。'
+                  ? '你的账号已经授权给 AI 客户端。知识库更新后可直接使用，不需要复制 Key 或重新连接。'
                   : '选择你正在使用的客户端，生成接入提示并完成网页授权即可。'}
               </CardDescription>
             </div>
@@ -604,10 +605,10 @@ export function OneWorkAccessPanel({
                     复制一键接入提示
                   </Button>
                   <Button asChild variant="outline">
-                    <Link href="/docs/workbuddy-connection">
+                    <LocaleLink href="/docs/workbuddy-connection">
                       查看接入教程
                       <ExternalLinkIcon className="size-4" />
-                    </Link>
+                    </LocaleLink>
                   </Button>
                 </div>
                 <p className="mt-3 text-xs leading-5 text-muted-foreground">
@@ -763,7 +764,7 @@ export function OneWorkAccessPanel({
                 <Link2Icon className="mx-auto size-6 text-muted-foreground" />
                 <p className="mt-2 font-medium">尚未连接 one-worker-os</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  完成上方插件安装和网页授权后，会自动显示在这里。
+                  从客户端完成网页授权后，连接会显示在这里。
                 </p>
               </div>
             ) : (
@@ -821,7 +822,7 @@ export function OneWorkAccessPanel({
           </summary>
           <p className="mt-2 text-muted-foreground">
             这些记录来自旧版 Key
-            安装方式。新版插件不再绑定电脑，也不需要生成设备授权。
+            安装方式。现在使用客户端网页授权，不再绑定电脑。
           </p>
           <div className="mt-4 space-y-2">
             {access.devices.map((device) => (
@@ -869,7 +870,7 @@ export function OneWorkAccessPanel({
           <ShieldCheckIcon className="mt-0.5 size-4 shrink-0 text-primary" />
           <p>
             one-worker-os
-            只在你授权的范围内工作。新连接授权成功后会替换旧连接，不影响网站会员权益。
+            只在你授权的范围内工作。重新授权只更新同一注册客户端，不影响其他客户端或网站会员权益。
           </p>
         </div>
         <Link

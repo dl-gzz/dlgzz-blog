@@ -23,7 +23,6 @@ import { useEffect, useState } from 'react';
 
 type ConsentData = {
   eligible: boolean;
-  hasActiveConnection: boolean;
   authorizationPolicy: {
     mode: 'multiple_client_connections';
     maxActiveConnections: null;
@@ -238,7 +237,7 @@ export function OneWorkOAuthConsent() {
           <ShieldCheck className="size-4 text-blue-600" />
           <AlertTitle>各客户端分别保持连接</AlertTitle>
           <AlertDescription>
-            本次授权不会断开其他客户端。同一客户端重新授权成功后，只更新该客户端的连接。
+            本次授权不会断开其他客户端。同一注册客户端重新授权成功后，它原来的连接会失效。
             你可以在会员页面分别断开连接；网站登录和会员权益不受影响。
           </AlertDescription>
         </Alert>
@@ -293,7 +292,7 @@ export function OneWorkOAuthConsent() {
           {busy === 'approve' && (
             <Loader2 className="mr-2 size-4 animate-spin" />
           )}
-          {data.hasActiveConnection ? '允许并替换' : '允许连接'}
+          允许连接
         </Button>
       </CardFooter>
     </Card>

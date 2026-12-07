@@ -1,8 +1,8 @@
 import { DashboardHeader } from '@/components/dashboard/dashboard-header';
 import { Button } from '@/components/ui/button';
+import { LocaleLink } from '@/i18n/navigation';
 import { ArrowRightIcon } from 'lucide-react';
 import { getTranslations } from 'next-intl/server';
-import Link from 'next/link';
 
 export default async function OneWorkSettingsLayout({
   children,
@@ -31,9 +31,9 @@ export default async function OneWorkSettingsLayout({
               </p>
             </div>
             <Button asChild variant="outline" className="shrink-0">
-              <Link href="/onework/guide">
+              <LocaleLink href="/onework/guide">
                 查看接入介绍 <ArrowRightIcon className="size-4" />
-              </Link>
+              </LocaleLink>
             </Button>
           </div>
           {children}

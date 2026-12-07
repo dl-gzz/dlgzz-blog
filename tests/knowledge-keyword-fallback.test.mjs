@@ -39,7 +39,7 @@ function localSocket(pg) {
   return socket;
 }
 
-function loadSearch(sql, fetch) {
+function loadSearch(sql, fetch, abortSignal = AbortSignal) {
   // Use the application's module unchanged; isolate the connection factory,
   // environment and embedding HTTP transport, not the SQL tag or result rows.
   const built = buildSync({
@@ -57,6 +57,7 @@ function loadSearch(sql, fetch) {
     'process',
     'fetch',
     'console',
+    'AbortSignal',
   ]);
   load(
     (name) => (name === 'postgres' ? () => sql : require(name)),
@@ -69,7 +70,8 @@ function loadSearch(sql, fetch) {
         if (!String(args[1]).includes('embedding request failed: 503'))
           console.error(...args);
       },
-    }
+    },
+    abortSignal
   );
   return mod.exports.searchKnowledgeChunks;
 }
@@ -175,4 +177,239 @@ test('embedding outage: ordinary Chinese retrieves scoped, citable evidence via 
       `no evidence for ${query}`
     );
   }
+});
+
+test('a stalled embedding request is aborted before keyword fallback returns a cited answer', async (t) => {
+  const pg = new PGlite();
+  await seed(pg);
+  const sql = postgres({
+    max: 1,
+    ssl: false,
+    prepare: false,
+    socket: () => localSocket(pg),
+  });
+  t.after(async () => {
+    await sql.end();
+    await pg.close();
+  });
+  let budget,
+    aborted = false,
+    attempts = 0;
+  const search = loadSearch(
+    sql,
+    (_url, { signal }) => {
+      attempts++;
+      // A sentinel lets the pre-fix path finish and fail, rather than hang CI.
+      return new Promise((_, reject) => {
+        const sentinel = setTimeout(
+          () => reject(new Error('upstream still pending')),
+          250
+        );
+        signal?.addEventListener(
+          'abort',
+          () => {
+            aborted = true;
+            clearTimeout(sentinel);
+            reject(signal.reason);
+          },
+          { once: true }
+        );
+      });
+    },
+    {
+      timeout(ms) {
+        budget = ms;
+        // Exercise real abort handling without waiting the entire production timeout.
+        return AbortSignal.timeout(5);
+      },
+    }
+  );
+  const hits = await search('小红书开店需要什么材料？', { packId: 'allowed' });
+  assert.equal(attempts, 1);
+  assert.equal(
+    aborted,
+    true,
+    'the provider must not hold the search indefinitely'
+  );
+  assert.ok(budget > 0 && budget <= 5000);
+  assert.equal(hits[0]?.documentId, 'official');
+  assert.equal(hits[0]?.sourceUrl, citation);
+  assert.deepEqual(hits[0]?.packIds, ['allowed']);
+});
+
+test('shop materials: return a cited body, not the four index hits from the WorkBuddy incident', async (t) => {
+  const pg = new PGlite();
+  await seed(pg);
+  const sql = postgres({
+    max: 1,
+    ssl: false,
+    prepare: false,
+    socket: () => localSocket(pg),
+  });
+  t.after(async () => {
+    await sql.end();
+    await pg.close();
+  });
+  const pack = 'xhs-open-shop-v1';
+  const personalUrl =
+    'https://school.xiaohongshu.com/lesson/normal/ded6832bd8194bc69fe33130faaa4f4b';
+  const indexUrl =
+    'https://school.xiaohongshu.com/lesson/normal/2b8d66647b214697b300ab0d441206e7';
+  // The two body excerpts and the link-only intro reproduce the archived structure;
+  // these are retrieval fixtures, not assertions about present-day platform policy.
+  const fixtures = [
+    [
+      'intro',
+      '开店入驻资质审核相关介绍',
+      'xhs_official',
+      indexUrl,
+      '开店入驻资质审核相关介绍',
+      '# 开店入驻资质审核相关介绍\n\n来源：' + indexUrl,
+    ],
+    [
+      'prompt',
+      'AI 诊断提示词｜小红书开店入驻',
+      'diagnosis_prompt',
+      null,
+      '开店入驻',
+      '小红书开店需要什么材料？先提问，我是否有营业执照？',
+    ],
+    [
+      'route9',
+      '独立工作者小红书开店入驻 28 讲发布记录',
+      'xhs_28_questions',
+      null,
+      '按资质选店铺',
+      '小红书开店需要什么材料？用途：这是问题路由片段。',
+    ],
+    [
+      'route16',
+      '独立工作者小红书开店入驻 28 讲发布记录',
+      'xhs_28_questions',
+      null,
+      '资质材料与审核',
+      '小红书开店需要什么材料？主要来源：开店入驻资质审核相关介绍。',
+    ],
+    [
+      'person',
+      '个人身份店铺入驻介绍',
+      'xhs_official',
+      personalUrl,
+      '三、 个人店入驻资质',
+      '## 三、 个人店入驻资质\n\n主体资质只需要提供 : 身份证。\n需提供身份证照片正反面。',
+    ],
+    [
+      'company',
+      title,
+      'xhs_official',
+      citation,
+      '三、 企业身份店铺入驻资质',
+      '## 三、 企业身份店铺入驻资质\n\n根据身份归属地，提供相应的经营者身份证件。营业执照经营范围需包含所选品类。',
+    ],
+  ];
+  await pg.query('insert into knowledge_packs values ($1,$2)', [
+    pack,
+    'active',
+  ]);
+  for (const [id, name, source, url, heading, content] of fixtures) {
+    await pg.query(
+      'insert into knowledge_documents(id,title,source,metadata) values ($1,$2,$3,$4::jsonb)',
+      [id, name, source, JSON.stringify({ source_url: url })]
+    );
+    await pg.query(
+      'insert into knowledge_chunks(id,document_id,heading,content) values ($1,$2,$3,$4)',
+      [id + '-chunk', id, heading, content]
+    );
+    await pg.query('insert into knowledge_pack_documents values ($1,$2)', [
+      id,
+      pack,
+    ]);
+  }
+  for (const vectorAvailable of [false, true]) {
+    let vectorReads = 0;
+    const driver = new Proxy(sql, {
+      apply(target, self, params) {
+        // PGlite here has no pgvector extension: replay only the semantic candidates.
+        // All content lookup, pack scoping and keyword SQL still use PostgreSQL.
+        if (
+          Array.isArray(params[0]) &&
+          params[0].raw &&
+          params[0].join('').includes('with nearest as materialized')
+        ) {
+          vectorReads++;
+          return Promise.resolve(
+            fixtures
+              .slice(0, 4)
+              .map(([id, name, source, url, heading, content]) => ({
+                id: id + '-chunk',
+                document_id: id,
+                title: name,
+                source,
+                source_url: url,
+                heading,
+                content,
+                updated_at: new Date(0),
+                metadata: {},
+                rank_score: 0.93,
+                matched_pack_ids: [pack],
+              }))
+          );
+        }
+        return Reflect.apply(target, self, params);
+      },
+    });
+    const search = loadSearch(driver, async () =>
+      vectorAvailable
+        ? Response.json({ data: [{ embedding: Array(2048).fill(0.1) }] })
+        : new Response(null, { status: 503 })
+    );
+    await t.test(
+      vectorAvailable ? 'full vector page of weak hits' : 'embedding outage',
+      async () => {
+        const hits = await search('在小红书开店需要准备哪些材料？', {
+          packId: pack,
+          limit: 4,
+          includeAssets: false,
+        });
+        assert.equal(vectorReads, vectorAvailable ? 1 : 0);
+        assert.deepEqual(
+          new Set(hits.slice(0, 2).map((h) => h.documentId)),
+          new Set(['person', 'company']),
+          'cover both identity types before returning generic links'
+        );
+        assert.ok([personalUrl, citation].includes(hits[0].sourceUrl));
+        assert.match(hits[0].content, /身份证|营业执照/);
+        assert.ok(
+          hits.length <= 4 &&
+            hits.every((h) => h.packIds.length === 1 && h.packIds[0] === pack)
+        );
+      }
+    );
+  }
+  const searchOffline = loadSearch(
+    sql,
+    async () => new Response(null, { status: 503 })
+  );
+  for (const [label, id] of [
+    ['个人', 'person'],
+    ['企业', 'company'],
+  ]) {
+    const rows = await searchOffline(`在小红书开${label}店需要准备哪些材料？`, {
+      packId: pack,
+      limit: 4,
+    });
+    assert.equal(rows[0]?.documentId, id);
+    assert.ok(
+      rows.every((row) => row.documentId === id),
+      'do not mix requirements for different identities'
+    );
+  }
+  await pg.query(
+    "update knowledge_documents set status='inactive' where id in ('person','company')"
+  );
+  assert.deepEqual(
+    await searchOffline('小红书开店需要什么材料？', { packId: pack, limit: 4 }),
+    [],
+    'no active official body: do not promote the routing prompts or an unlicensed document to evidence'
+  );
 });

@@ -457,7 +457,7 @@ export default function OneWorkOSHome() {
               <div>
                 <SectionEyebrow>OneWorkOS 会员</SectionEyebrow>
                 <h2 className="mt-5 text-3xl font-semibold tracking-tight sm:text-5xl">
-                  安装一次，持续获得全部知识能力
+                  连接你的 AI 客户端，使用会员知识库
                 </h2>
                 <ul className="mt-7 grid gap-3 text-slate-700 sm:grid-cols-2">
                   {[
@@ -491,8 +491,7 @@ export default function OneWorkOSHome() {
                   </LocaleLink>
                 </Button>
                 <p className="mt-4 text-xs leading-5 text-blue-100">
-                  权益属于账号。同一时间仅保留 1 个 one-worker-os
-                  连接；在新位置授权成功后，旧连接自动失效。
+                  权益属于账号。不同客户端可以同时连接；同一客户端重新授权，只更新它自己的连接。
                 </p>
               </div>
             </div>

@@ -22,6 +22,7 @@ import {
 import type { Metadata } from 'next';
 import type { Locale } from 'next-intl';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 export async function generateMetadata({
   params,
@@ -30,9 +31,12 @@ export async function generateMetadata({
 }): Promise<Metadata | undefined> {
   const { locale } = await params;
   return constructMetadata({
-    title: 'OneWorkOS 接入指南',
+    title:
+      locale === 'en' ? 'OneWorkOS connection guide' : 'OneWorkOS 接入指南',
     description:
-      '了解 OneWorkOS 能做什么，并用三步把你的 AI 客户端连接到知识、Skill 与行动。',
+      locale === 'en'
+        ? 'Connect WorkBuddy and other remote MCP clients with browser authorization.'
+        : '了解 OneWorkOS 能做什么，并用三步把你的 AI 客户端连接到知识、Skill 与行动。',
     canonicalUrl: getUrlWithLocale('/onework/guide', locale),
   });
 }
@@ -86,8 +90,8 @@ const clients = [
 const steps = [
   {
     number: '01',
-    title: '登录并开通',
-    description: '登录 OneWorkOS，确认账号已拥有可用的会员权益。',
+    title: '登录并确认权益',
+    description: '登录 OneWorkOS，确认会员有效或次数包有余额。',
     icon: KeyRoundIcon,
   },
   {
@@ -113,7 +117,12 @@ const sectionLinks = [
   ['faq', '常见问题'],
 ] as const;
 
-export default function OneWorkGuidePage() {
+export default async function OneWorkGuidePage({
+  params,
+}: {
+  params: Promise<{ locale: Locale }>;
+}) {
+  if ((await params).locale === 'en') redirect('/en/docs/workbuddy-connection');
   return (
     <div className="theme-blue min-h-screen bg-background">
       <Container className="px-4 py-12 sm:py-16 lg:py-20">
@@ -366,7 +375,7 @@ export default function OneWorkGuidePage() {
                       <ChevronRightIcon className="size-4 transition-transform group-open:rotate-90" />
                     </summary>
                     <p className="mt-3 max-w-3xl text-sm leading-6 text-muted-foreground">
-                      可以。进入设置页后，每个客户端都可以单独授权、查看和断开。
+                      可以。不同客户端可以同时连接、分别断开；同一注册客户端重新授权只替换它自己的旧连接。
                     </p>
                   </details>
                   <details className="group rounded-xl border p-5">

@@ -1,6 +1,7 @@
 import Container from '@/components/layout/container';
 import { MembershipPanel } from '@/components/membership/membership-panel';
 import { OneWorkAccessPanel } from '@/components/onework/onework-access-panel';
+import { LocaleLink } from '@/i18n/navigation';
 import { constructMetadata } from '@/lib/metadata';
 import { getUrlWithLocale } from '@/lib/urls/urls';
 import type { Metadata } from 'next';
@@ -13,26 +14,45 @@ export async function generateMetadata({
 }): Promise<Metadata | undefined> {
   const { locale } = await params;
   return constructMetadata({
-    title: 'OneWorkOS 会员与 WorkBuddy 连接',
+    title:
+      locale === 'en'
+        ? 'OneWorkOS membership and MCP setup'
+        : 'OneWorkOS 会员与 WorkBuddy 连接',
     description:
-      '开通 OneWorkOS 会员，安装 WorkBuddy 插件并通过网页授权开始使用。Mac 与 Windows 使用同一流程，无需 API Key。',
+      locale === 'en'
+        ? 'Check your account access, copy the WorkBuddy setup prompt and authorize it in your browser.'
+        : '确认账号权益，复制 WorkBuddy 接入提示，从客户端发起网页授权，无需 API Key。',
     canonicalUrl: getUrlWithLocale('/onework', locale),
   });
 }
 
-export default function OneWorkPage() {
+export default async function OneWorkPage({
+  params,
+}: { params: Promise<{ locale: Locale }> }) {
+  const english = (await params).locale === 'en';
   return (
     <Container className="px-4 py-12 sm:py-16">
       <div className="mx-auto max-w-6xl space-y-8">
         <div className="space-y-3">
           <p className="text-sm font-medium text-primary">OneWorkOS</p>
           <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-            连接 OneWorkOS，只需要一条清晰的流程
+            {english
+              ? 'Connect your AI client to OneWorkOS'
+              : '连接你的 AI 客户端到 OneWorkOS'}
           </h1>
           <p className="max-w-3xl text-lg leading-8 text-muted-foreground">
-            开通会员，在 WorkBuddy 安装插件，再由你本人完成一次网页授权。Mac 和
-            Windows 使用同一套方式，不需要复制 API Key，也不需要配置本地环境。
+            {english
+              ? 'With an active membership or search credits, copy the setup prompt into WorkBuddy and approve the connection in your browser.'
+              : '会员有效或次数包有余额，就可以复制接入提示给 WorkBuddy，从客户端发起网页授权。不需要下载 ZIP，也不用复制 API Key。'}
           </p>
+          <LocaleLink
+            className="text-primary underline"
+            href="/docs/workbuddy-connection"
+          >
+            {english
+              ? 'Read the WorkBuddy setup guide'
+              : '查看 WorkBuddy 接入教程'}
+          </LocaleLink>
         </div>
         <MembershipPanel />
         <OneWorkAccessPanel showRedeem={false} />

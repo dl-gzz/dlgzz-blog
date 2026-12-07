@@ -1,0 +1,25 @@
+---
+title: Connect WorkBuddy to OneWorkOS
+description: Connect a remote MCP using browser authorization, then verify it without spending a knowledge search.
+icon: Plug
+---
+
+## 1. Copy the setup prompt
+
+Sign in to [OneWorkOS settings](/en/settings/onework). With an active membership or available search credits, select **WorkBuddy** under OAuth and copy the setup prompt (复制一键接入提示). If needed, [view membership plans](/en/pricing) or redeem an existing membership code in settings.
+
+## 2. Connect from WorkBuddy
+
+Paste the prompt into WorkBuddy Desktop. Reuse an existing `one-worker-os` connector; if it is already connected, go straight to the check below. For manual setup, open the custom connectors section, select remote HTTP MCP, and enter `https://www.dlgzz.com/mcp`.
+
+Choose **Connect** or **Authenticate** in WorkBuddy. Review the account, client and permissions in your browser, approve the connection yourself, and return to WorkBuddy. No ZIP download or API key is required. Opening the MCP URL directly in a browser does not start authorization.
+
+## 3. Verify the connection
+
+Ask in a new WorkBuddy chat:
+
+> Use my one-worker-os MCP to find the WorkBuddy automation topic. Return its article and whiteboard links. Do not use a web search instead.
+
+Check that the tool activity shows `onework_find_topic`. Topic lookup does not spend a knowledge search; an answer without the tool call does not confirm the connection.
+
+Doubao, OpenClaw and other remote HTTP MCP clients that support OAuth can use their own setup prompts. Different registered clients can stay connected at the same time. Reauthorizing the same registered client replaces only its previous connection. Manage or disconnect each client in settings; changing computers does not require a new membership.

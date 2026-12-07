@@ -4,6 +4,8 @@ import postgres from 'postgres';
 const DEFAULT_KNOWLEDGE_PACK_ID =
   process.env.DEFAULT_KNOWLEDGE_PACK_ID || 'xhs-operations-v1';
 const EMBEDDING_MODEL = 'embedding-3';
+// Leave time for the scoped keyword query even when the embedding provider stalls.
+const EMBEDDING_TIMEOUT_MS = 4_000;
 const MAX_IMAGES_PER_RESULT = 1;
 const MAX_RESOURCES_PER_RESULT = 1;
 const MAX_IMAGES_PER_RESPONSE = 2;
@@ -90,6 +92,7 @@ async function getZhipuEmbedding(text: string): Promise<number[]> {
 
   const resp = await fetch('https://open.bigmodel.cn/api/paas/v4/embeddings', {
     method: 'POST',
+    signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
@@ -115,10 +118,61 @@ function normalizePackIds(options: { packId?: string; packIds?: string[] }) {
     : [options.packId || DEFAULT_KNOWLEDGE_PACK_ID];
 }
 
+const shopPack = 'xhs-open-shop-v1';
+type ShopMaterials = 'any' | 'personal' | 'business';
+const shopIdentity = { personal: /个人|自然人/, business: /企业|公司|个体工商|个体户/ };
+const shopSection = /资质|材料|资料|证件|证照|身份证|营业执照|所需证明|入驻条件/;
+const shopDocumentTerm = /身份证|身份核验资料|证件|执照|护照|登记证|许可证|证明文件|授权书|备案凭证/;
+
+function shopMaterialsIntent(query: string, packIds: string[]): ShopMaterials | undefined {
+  if (!packIds.includes(shopPack) || (packIds.length > 1 && !/小红书/.test(query))) return;
+  // Match the question's shape, not arbitrary words around 开店. For example
+  // 食品店入驻 / 审核失败 / 更换主体 still need their own normal retrieval.
+  const subject = query.normalize('NFKC').replace(/[\s\p{P}]/gu, '')
+    .replace(/^(?:(?:你好|您好|请问|麻烦问一下|我?想(?:知道|了解|咨询|问一下)?))+/, '')
+    .replace(/在?小红书|(?:个体工商户?|个体户|自然人|个人|企业|公司)(?:身份)?/g, '');
+  const opening = /^(?:申请|办理)?(?:开(?:设|通|办)?(?:一家|一个|个)?店铺?|(?:店铺?)?入驻(?:店铺?)?)/;
+  if (!opening.test(subject)) return;
+  const question = subject.replace(opening, '');
+  if (!/^(?:时|前)?(?:一般|分别|都)?(?:需要|所需|要|须|有|必须有)?(?:准备|提供|提交)?(?:哪些|什么|哪几种|的)?(?:材料|资料|资质|条件|证件|证照|身份证|营业执照)(?:清单|要求)?(?:有哪些|是什么|吗|呢)?$/.test(question)) return;
+  const personal = shopIdentity.personal.test(query), business = shopIdentity.business.test(query);
+  return personal === business ? 'any' : personal ? 'personal' : 'business';
+}
+
+function shopEvidence(hits: KnowledgeSearchResult[], intent: ShopMaterials) {
+  const seen = new Set<string>();
+  const ranked = hits.flatMap(hit => {
+    if (hit.source !== 'xhs_official' || !hit.packIds.includes(shopPack) ||
+        !/^https:\/\/(?:[a-z0-9-]+\.)*xiaohongshu\.com\//i.test(hit.sourceUrl ?? '')) return [];
+    const heading = hit.heading ?? '', topic = `${hit.title} ${heading}`;
+    // Generic materials cannot be inferred from industry licenses, post-entry
+    // review, or an upgrade. Restrict titles to ordinary merchant-entry guides.
+    const guide = /^(?:小红书)?(?:(?:个人|企业|公司|自然人|个体工商户?)(?:身份)?)?(?:店铺?|商家)?(?:开店(?:入驻)?|入驻)(?:的|所需|主体|资质|材料|资料|指南|指引|介绍|相关|说明|条件|流程|须知|清单|要求|详解)*$/;
+    if (!guide.test(hit.title.trim()) || !shopSection.test(heading) ||
+        /审核|年审|续签|申诉|违规|升级|行业|类目|特定品类/.test(topic)) return [];
+    const body = hit.content.replace(/^\s*(?:#{1,6}\s+|来源\s*[:：]|https?:\/\/).*$/gm, '')
+      .replace(/!\[[^\]]*\]\([^\n)]*\)|<[^>]+>|https?:\/\/[^\s)]+/g, '').trim();
+    if (body === heading || body === hit.title || !shopDocumentTerm.test(body) ||
+        !/提供|需|须|提交|上传|包括|包含|准备|有效|清晰|正反面|必备/.test(body)) return [];
+    const group = shopIdentity.business.test(topic) ? 'business' : shopIdentity.personal.test(topic) ? 'personal' : 'any';
+    if (intent !== 'any' && intent !== group) return [];
+    const key = `${hit.sourceUrl}\n${body}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ hit, group, priority: Number(/(入驻|开店).{0,6}(资质|材料|资料|证件)/.test(heading)) }];
+  }).sort((a, b) => b.priority - a.priority || b.hit.score - a.hit.score);
+  if (intent !== 'any') return ranked;
+  // A generic question needs both identity routes before further detail from
+  // the same guide (the archive can contain duplicate copies of a lesson).
+  const first = ['personal', 'business'].flatMap(group => ranked.find(row => row.group === group) ?? []);
+  return [...first, ...ranked.filter(row => !first.includes(row))];
+}
+
 async function keywordSearch(
   query: string,
   packIds: string[],
-  limit: number
+  limit: number,
+  shopMaterials?: ShopMaterials
 ): Promise<KnowledgeSearchResult[]> {
   const sql = getSql();
   try {
@@ -147,6 +201,18 @@ async function keywordSearch(
         + case when kc.heading ilike term then 3 else 0 end
         + case when kc.content ilike term then 1 else 0 end)
       from unnest(${patterns}::text[]) as terms(term))`;
+    // Older imports kept the citation on the first chunk rather than on kd.
+    // Only consult a header belonging to this same authorized official document.
+    const citation = shopMaterials ? sql`coalesce(nullif(kd.metadata->>'sourceUrl',''),
+      nullif(kd.metadata->>'source_url',''), (select substring(h.content from
+        ${'(?im)^来源[[:space:]]*[:：][[:space:]]*\\[?(https://[^][()<>[:space:]]+)'} )
+        from knowledge_chunks h where h.document_id = kd.id and h.chunk_index = 0 limit 1))`
+      : sql`coalesce(kd.metadata->>'sourceUrl', kd.metadata->>'source_url')`;
+    const topic = sql`concat_ws(' ', kd.title, kc.heading)`;
+    const evidenceScope = shopMaterials ? sql`
+      and kd.source = 'xhs_official' and ${topic} ~ '入驻|开店|开设店铺'
+      and kc.heading ~ ${shopSection.source} and kc.content ~ ${shopDocumentTerm.source}
+      ${shopMaterials === 'any' ? sql`` : sql`and ${topic} ~ ${shopIdentity[shopMaterials].source}`}` : sql``;
 
     const rows = await sql<
       Array<{
@@ -177,7 +243,7 @@ async function keywordSearch(
 				kd.file_path,
 				kd.content_hash,
 				kd.updated_at,
-					coalesce(kd.metadata->>'sourceUrl', kd.metadata->>'source_url') as source_url,
+					${citation} as source_url,
 					kc.metadata,
 					array(
 						select kpd.knowledge_pack_id
@@ -200,11 +266,11 @@ async function keywordSearch(
 						and kpd.knowledge_pack_id in ${sql(packIds)}
 						and kp.status = 'active'
 				)
-				and ${condition}
-			order by keyword_score desc,
+				and ${condition} ${evidenceScope}
+			order by ${shopMaterials ? sql`case when kc.heading ~ '入驻.{0,6}(资质|材料|资料|证件)' then 0 else 1 end,` : sql``} keyword_score desc,
 				case when kd.source = 'xhs_official' then 1 else 0 end desc,
 				kd.title asc, kc.chunk_index asc, kc.id asc
-			limit ${Math.max(limit * 3, 12)}
+			limit ${shopMaterials ? Math.max(limit * 3, 24) : Math.max(limit * 3, 12)}
 		`;
 
     return rows.map((row) => ({
@@ -861,7 +927,23 @@ export async function searchKnowledgeChunks(
   const limit = options.limit || 6;
   const minScore = options.minScore ?? 0.2;
   const includeAssets = options.includeAssets ?? false;
+  const materials = shopMaterialsIntent(query, packIds);
   let queryVector: string | null = null;
+
+  async function retrieveMaterials(intent: ShopMaterials, initial: KnowledgeSearchResult[]) {
+    let evidence = shopEvidence(initial, intent);
+    const sufficient = intent === 'any'
+      ? ['personal', 'business'].every(group => evidence.some(row => row.group === group && row.priority))
+      : evidence.some(row => row.priority);
+    if (!sufficient) {
+      const scoped = await keywordSearch(query, [shopPack], limit, intent);
+      evidence = shopEvidence([...initial, ...scoped], intent);
+    }
+    const results = evidence.slice(0, limit).map(row => row.hit);
+    // Only attach assets to validated evidence, never use an image to seed
+    // an unrelated coaching prompt or a heading-only chunk back into it.
+    return includeAssets ? hydrateKnowledgeAssets(results, queryVector, query) : results;
+  }
 
   try {
     const embedding = await getZhipuEmbedding(query);
@@ -980,6 +1062,7 @@ export async function searchKnowledgeChunks(
         metadata: row.metadata,
         packIds: row.matched_pack_ids,
       }));
+      if (materials) return retrieveMaterials(materials, vectorResults);
       // 向量已足量命中时跳过关键词兜底：36 个 ilike 全表扫要花数秒，
       // 只在向量召回不足（<limit 一半）时才值得补充。
       if (vectorResults.length >= Math.max(2, Math.ceil(limit / 2))) {
@@ -1015,6 +1098,7 @@ export async function searchKnowledgeChunks(
       'Knowledge vector search failed, falling back to keyword search:',
       error
     );
+    if (materials) return retrieveMaterials(materials, []);
     const results = (await keywordSearch(query, packIds, limit)).slice(
       0,
       limit

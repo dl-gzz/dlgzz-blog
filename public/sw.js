@@ -11,7 +11,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(PRE_CACHE_URLS))
   );
-  self.skipWaiting();
+  // The first install activates automatically. An update waits for existing
+  // tabs to close so it never replaces their worker mid-edit.
 });
 
 // Clean old caches on activate
@@ -23,9 +24,8 @@ self.addEventListener('activate', (event) => {
           .filter((key) => key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
-    )
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 // Fetch strategy
