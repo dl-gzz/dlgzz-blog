@@ -39,8 +39,9 @@ export function PricingTable({
   const [interval, setInterval] = useState<PlanInterval>(initialInterval);
   const {
     hasActiveOneWorkEntitlement,
+    membershipBilling,
     isLoading: isLoadingOneWorkEntitlement,
-  } = useOneWorkEntitlement();
+  } = useOneWorkEntitlement({ includeBilling: true });
 
   // Get price plans with translations
   const pricePlans = getPricePlans();
@@ -48,9 +49,10 @@ export function PricingTable({
 
   // Treat an active OneWork entitlement as the current plan so members do not
   // see a second upgrade path or accidentally purchase the same access again.
-  const currentPlanId = hasActiveOneWorkEntitlement
-    ? 'pro'
-    : (currentPlan?.id ?? null);
+  const currentPlanId =
+    hasActiveOneWorkEntitlement || membershipBilling?.hasActiveSubscription
+      ? 'pro'
+      : (currentPlan?.id ?? null);
 
   if (isLoadingOneWorkEntitlement) {
     return <div className="min-h-48" aria-busy="true" />;
@@ -167,16 +169,23 @@ export function PricingTable({
             ))}
 
             {/* Render subscription plans with the selected interval */}
-            {subscriptionPlans.map((plan) => (
-              <PricingCard
-                key={plan.id}
-                plan={plan}
-                interval={interval}
-                paymentType={PaymentTypes.SUBSCRIPTION}
-                metadata={metadata}
-                isCurrentPlan={currentPlanId === plan.id}
-              />
-            ))}
+            {subscriptionPlans.map((plan) => {
+              const annualRenewal =
+                plan.id === 'pro' &&
+                interval === PlanIntervals.YEAR &&
+                membershipBilling?.canRenewAnnual === true;
+              return (
+                <PricingCard
+                  key={plan.id}
+                  plan={plan}
+                  interval={interval}
+                  paymentType={PaymentTypes.SUBSCRIPTION}
+                  metadata={metadata}
+                  isCurrentPlan={currentPlanId === plan.id && !annualRenewal}
+                  annualRenewal={annualRenewal}
+                />
+              );
+            })}
 
             {/* Render one-time plans (always visible) */}
             {oneTimePlans.map((plan) => (

@@ -21,12 +21,16 @@ function hasActiveEntitlement(entitlements: Entitlement[]) {
  * A failed lookup stays conservative and leaves the legacy billing prompt available.
  * This is intentionally separate from the legacy website payment store.
  */
-export function useOneWorkEntitlement() {
+export function useOneWorkEntitlement({ includeBilling = false } = {}) {
   const { data: session, isPending: isSessionPending } =
     authClient.useSession();
   const [hasActiveOneWorkEntitlement, setHasActiveOneWorkEntitlement] =
     useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [membershipBilling, setMembershipBilling] = useState<{
+    hasActiveSubscription?: boolean;
+    canRenewAnnual?: boolean;
+  } | null>(null);
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     const refresh = () => setRevision((value) => value + 1);
@@ -41,12 +45,14 @@ export function useOneWorkEntitlement() {
 
     if (!session?.user?.id) {
       setHasActiveOneWorkEntitlement(false);
+      setMembershipBilling(null);
       setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
-    fetch('/api/onework/entitlements', { cache: 'no-store' })
+    const billingQuery = includeBilling ? '?billing=1' : '';
+    fetch(`/api/onework/entitlements${billingQuery}`, { cache: 'no-store' })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !payload.success) {
@@ -58,6 +64,7 @@ export function useOneWorkEntitlement() {
       })
       .then((payload) => {
         if (cancelled) return;
+        setMembershipBilling(payload.membershipBilling ?? null);
         setHasActiveOneWorkEntitlement(
           hasActiveEntitlement(
             Array.isArray(payload.entitlements) ? payload.entitlements : []
@@ -65,7 +72,10 @@ export function useOneWorkEntitlement() {
         );
       })
       .catch(() => {
-        if (!cancelled) setHasActiveOneWorkEntitlement(false);
+        if (!cancelled) {
+          setHasActiveOneWorkEntitlement(false);
+          setMembershipBilling(null);
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -74,10 +84,11 @@ export function useOneWorkEntitlement() {
     return () => {
       cancelled = true;
     };
-  }, [isSessionPending, session?.user?.id, revision]);
+  }, [includeBilling, isSessionPending, session?.user?.id, revision]);
 
   return {
     hasActiveOneWorkEntitlement,
+    membershipBilling,
     isLoading: isSessionPending || isLoading,
   };
 }

@@ -10,6 +10,7 @@ import {
   shouldGrantOneWorkForPrice,
 } from '@/lib/onework-access';
 import { getOneWorkUsageCreditsForPrice } from '@/lib/onework-credit-products';
+import { getActiveOneWorkOrderPeriods } from '@/lib/onework-membership-orders';
 import { parseXorPayAmount } from '@/lib/xorpay-order';
 import { and, eq, inArray, lt, ne, or } from 'drizzle-orm';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -213,11 +214,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             source: 'xorpay',
             externalOrderId: `xorpay:${aoid}`,
           });
+          // The order being applied is still "granting", so this query can
+          // only supply remaining time from previously paid membership orders.
+          const priorOrders =
+            paid.interval === 'year'
+              ? await getActiveOneWorkOrderPeriods(tx, paid.userId)
+              : null;
+          const minimumCurrentExpiry = [
+            priorOrders?.monthlyUntil,
+            priorOrders?.annualUntil,
+          ]
+            .filter((date): date is Date => Boolean(date))
+            .sort((a, b) => b.getTime() - a.getTime())[0];
           await grantMembershipEntitlement({
             database: tx,
             paymentId: paid.id,
             userId: paid.userId,
             durationDays: periodDays,
+            minimumCurrentExpiry,
             source: 'website',
             externalId: `xorpay:${aoid}`,
           });

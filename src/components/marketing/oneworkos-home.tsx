@@ -505,7 +505,7 @@ export default function OneWorkOSHome() {
                   className="mt-7 h-12 w-full rounded-xl bg-white text-blue-700 hover:bg-slate-100"
                 >
                   <LocaleLink href="/pricing?interval=year">
-                    查看年付方案 <ArrowRight className="size-4" />
+                    立即购买 <ArrowRight className="size-4" />
                   </LocaleLink>
                 </Button>
                 <p className="mt-3 text-sm text-blue-100">

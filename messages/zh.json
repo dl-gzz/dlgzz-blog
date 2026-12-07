@@ -55,6 +55,9 @@
       "getStartedForFree": "开始免费试用",
       "getLifetimeAccess": "获取终身会员",
       "getStarted": "开始使用",
+      "purchaseNow": "立即购买",
+      "renewAnnual": "续费一年",
+      "renewAnnualNotice": "付款后从现有到期日续一年，剩余时间不会扣除。",
       "notAvailable": "不可用",
       "daysTrial": "{days}天免费试用"
     },

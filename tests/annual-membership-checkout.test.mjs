@@ -51,6 +51,7 @@ test('XorPay sends the annual amount and grants one year once, without changing 
       contents: `
         export { XorPayProvider } from './src/payment/provider/xorpay.ts';
         export { findPriceInPlan } from './src/lib/price-plan.ts';
+        export { getActiveOneWorkOrderPeriods } from './src/lib/onework-membership-orders.ts';
         export { POST } from './src/app/api/webhooks/xorpay/route.ts';
       `,
       resolveDir: process.cwd(),
@@ -106,15 +107,24 @@ test('XorPay sends the annual amount and grants one year once, without changing 
       NEXT_PUBLIC_BASE_URL: 'https://site.example.test',
     },
   });
-  const { XorPayProvider, findPriceInPlan, POST } = mod.exports;
+  const {
+    XorPayProvider,
+    findPriceInPlan,
+    getActiveOneWorkOrderPeriods,
+    POST,
+  } = mod.exports;
   const provider = new XorPayProvider();
   assert.equal(findPriceInPlan('pro', 'xorpay_pro_yearly').disabled, true);
-  const checkout = (priceId) =>
+  const checkout = (
+    priceId,
+    userId = 'local-reader',
+    email = 'annual@example.test'
+  ) =>
     provider.createCheckout({
       planId: 'pro',
       priceId,
-      userId: 'local-reader',
-      customerEmail: 'annual@example.test',
+      userId,
+      customerEmail: email,
     });
   const annual = await checkout('xorpay_pro_yearly_365');
   await checkout('xorpay_pro_monthly');
@@ -137,18 +147,18 @@ test('XorPay sends the annual amount and grants one year once, without changing 
   assert.equal(saved.amount_minor, 36500);
   assert.ok(saved.days === 365 || saved.days === 366);
 
-  const orderId = callLog[0].get('order_id');
-  const payTime = '2026-12-07 12:00:00';
-  const price = '365.00';
-  const sign = createHash('md5')
-    .update(`${annual.id}${orderId}${price}${payTime}${fakeSecret}`)
-    .digest('hex');
-  const notify = () =>
-    POST(
+  const notify = (order = annual, log = callLog[0]) => {
+    const orderId = log.get('order_id');
+    const price = log.get('price');
+    const payTime = '2026-12-07 12:00:00';
+    const sign = createHash('md5')
+      .update(`${order.id}${orderId}${price}${payTime}${fakeSecret}`)
+      .digest('hex');
+    return POST(
       new Request('https://site.example.test/api/webhooks/xorpay', {
         method: 'POST',
         body: new URLSearchParams({
-          aoid: annual.id,
+          aoid: order.id,
           order_id: orderId,
           pay_price: price,
           pay_time: payTime,
@@ -156,6 +166,7 @@ test('XorPay sends the annual amount and grants one year once, without changing 
         }),
       })
     );
+  };
   assert.equal(await (await notify()).text(), 'ok');
   assert.equal(await (await notify()).text(), 'ok');
   const {
@@ -172,4 +183,70 @@ test('XorPay sends the annual amount and grants one year once, without changing 
   assert.equal(member.paid_status, 'completed');
   assert.equal(member.grants, 1);
   assert.ok(member.entitlement_days >= 365 && member.entitlement_days <= 366);
+
+  for (const kind of ['synced', 'legacy']) {
+    await t.test(
+      `early annual renewal with ${kind} monthly membership keeps the exact previous expiry`,
+      async () => {
+        const id = `reader-${kind}`,
+          email = `${kind}@example.test`;
+        await pg.query(
+          `INSERT INTO "user" (id,name,email,email_verified,created_at,updated_at,customer_id)
+         VALUES ($1,$1,$2,true,now(),now(),$1)`,
+          [id, email]
+        );
+        const monthly = await checkout('xorpay_pro_monthly', id, email);
+        const db = drizzle(pg);
+        assert.deepEqual(
+          await getActiveOneWorkOrderPeriods(db, id),
+          {
+            monthlyUntil: null,
+            annualUntil: null,
+          },
+          'a pending order must not qualify'
+        );
+        if (kind === 'synced') {
+          assert.equal(
+            await (await notify(monthly, callLog.at(-1))).text(),
+            'ok'
+          );
+        } else {
+          // Older paid monthly order; deliberately no club or MCP grants.
+          await pg.query(
+            "update payment set status='completed' where subscription_id=$1",
+            [monthly.id]
+          );
+        }
+        const periods = await getActiveOneWorkOrderPeriods(db, id);
+        assert.ok(periods.monthlyUntil > new Date());
+        assert.equal(periods.annualUntil, null);
+        const active = await pg.query(
+          "select expires_at at time zone 'UTC' as expires_at from membership_entitlement where user_id=$1",
+          [id]
+        );
+        const oldExpiry = active.rows[0]?.expires_at ?? periods.monthlyUntil;
+        const renewal = await checkout('xorpay_pro_yearly_365', id, email);
+        const log = callLog.at(-1);
+        for (let idx = 0; idx < 2; idx++)
+          assert.equal(await (await notify(renewal, log)).text(), 'ok');
+        const {
+          rows: [after],
+        } = await pg.query(
+          `
+        select
+          (select expires_at at time zone 'UTC' from membership_entitlement where user_id=$1) as club,
+          (select expires_at at time zone 'UTC' from onework_entitlement where user_id=$1) as mcp,
+          (select extract(day from period_end-period_start)::integer from payment where subscription_id=$2) as days
+      `,
+          [id, renewal.id]
+        );
+        const expected = oldExpiry.getTime() + after.days * 86_400_000;
+        assert.equal(after.club.getTime(), expected);
+        assert.equal(after.mcp.getTime(), expected);
+        assert.ok(
+          (await getActiveOneWorkOrderPeriods(db, id)).annualUntil > new Date()
+        );
+      }
+    );
+  }
 });

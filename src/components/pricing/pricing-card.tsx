@@ -32,6 +32,7 @@ interface PricingCardProps {
   metadata?: Record<string, string>;
   className?: string;
   isCurrentPlan?: boolean;
+  annualRenewal?: boolean;
 }
 
 /**
@@ -75,10 +76,18 @@ export function PricingCard({
   paymentType,
   className,
   isCurrentPlan = false,
+  annualRenewal = false,
 }: PricingCardProps) {
   const t = useTranslations('PricingPage.PricingCard');
   const price = getPriceForPlan(plan, interval, paymentType);
   const currentUser = useCurrentUser();
+  const purchaseLabel = annualRenewal
+    ? t('renewAnnual')
+    : plan.id === 'pro'
+      ? t('purchaseNow')
+      : plan.isLifetime
+        ? t('getLifetimeAccess')
+        : t('getStarted');
   const currentPath = useLocalePathname();
   const checkoutReturnPath =
     interval === PlanIntervals.YEAR && price?.interval === PlanIntervals.YEAR
@@ -186,12 +195,12 @@ export function PricingCard({
               size="default"
               className="mt-4 w-full"
             >
-              {plan.isLifetime ? t('getLifetimeAccess') : t('getStarted')}
+              {purchaseLabel}
             </CheckoutButton>
           ) : (
             <LoginWrapper mode="modal" asChild callbackUrl={checkoutReturnPath}>
               <Button variant="default" className="mt-4 w-full cursor-pointer">
-                {plan.isLifetime ? t('getLifetimeAccess') : t('getStarted')}
+                {purchaseLabel}
               </Button>
             </LoginWrapper>
           )
@@ -199,6 +208,11 @@ export function PricingCard({
           <Button disabled className="mt-4 w-full">
             {t('notAvailable')}
           </Button>
+        )}
+        {annualRenewal && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t('renewAnnualNotice')}
+          </p>
         )}
       </CardHeader>
 

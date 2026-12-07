@@ -182,6 +182,7 @@ export async function issueMembershipActivationCode({
 export async function grantMembershipEntitlement({
   userId,
   durationDays,
+  minimumCurrentExpiry,
   source = 'website',
   externalId,
   paymentId,
@@ -191,6 +192,7 @@ export async function grantMembershipEntitlement({
 }: {
   userId: string;
   durationDays: number | null;
+  minimumCurrentExpiry?: Date | null;
   source?: string;
   externalId?: string | null;
   paymentId: string;
@@ -237,8 +239,19 @@ export async function grantMembershipEntitlement({
       )
       .for('update')
       .limit(1);
+    let currentExpiry =
+      existing?.status === 'active' ? existing.expiresAt : undefined;
+    // An older paid order can still have time left even if its entitlement
+    // has not been backfilled. A permanent entitlement must never be reduced.
+    if (
+      minimumCurrentExpiry &&
+      currentExpiry !== null &&
+      minimumCurrentExpiry.getTime() > (currentExpiry?.getTime() ?? 0)
+    ) {
+      currentExpiry = minimumCurrentExpiry;
+    }
     let expiresAt = extendMembershipExpiry(
-      existing?.status === 'active' ? existing.expiresAt : undefined,
+      currentExpiry,
       safeDurationDays,
       now
     );

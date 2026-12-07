@@ -55,6 +55,9 @@
       "getStartedForFree": "Start Free Trial",
       "getLifetimeAccess": "Get Lifetime Access",
       "getStarted": "Get Started",
+      "purchaseNow": "Buy now",
+      "renewAnnual": "Renew for one year",
+      "renewAnnualNotice": "One year will be added after your current expiry date. Your remaining time is kept.",
       "notAvailable": "Not Available",
       "daysTrial": "{days}-day free trial"
     },
