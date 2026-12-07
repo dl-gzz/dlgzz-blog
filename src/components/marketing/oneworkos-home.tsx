@@ -1,5 +1,7 @@
 import { Button } from '@/components/ui/button';
+import { websiteConfig } from '@/config/website';
 import { LocaleLink } from '@/i18n/navigation';
+import { PlanIntervals, type Price } from '@/payment/types';
 import {
   ArrowRight,
   Bot,
@@ -26,6 +28,20 @@ import {
 
 const cardClass =
   'rounded-3xl border border-slate-200 bg-white p-6 shadow-[0_18px_50px_-32px_rgba(15,23,42,0.35)]';
+
+const memberPrices: Price[] = websiteConfig.price.plans.pro.prices;
+const formatMembershipPrice = (interval: PlanIntervals) => {
+  const price = memberPrices.find(
+    (entry) => entry.interval === interval && !entry.disabled
+  );
+  if (!price) return null;
+  return new Intl.NumberFormat('zh-CN', {
+    style: 'currency',
+    currency: price.currency,
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  }).format(price.amount / 100);
+};
 
 const workflowSteps: Array<{
   number: string;
@@ -478,18 +494,26 @@ export default function OneWorkOSHome() {
               <div className="rounded-3xl bg-blue-600 p-7 text-white shadow-lg shadow-blue-200">
                 <p className="text-sm text-blue-100">OneWorkOS 会员</p>
                 <div className="mt-3 flex items-end gap-2">
-                  <span className="text-5xl font-semibold">¥19.9</span>
-                  <span className="pb-1 text-lg text-blue-100">/ 月</span>
+                  <span className="text-5xl font-semibold">
+                    {formatMembershipPrice(PlanIntervals.YEAR)}
+                  </span>
+                  <span className="pb-1 text-lg text-blue-100">/ 年</span>
                 </div>
                 <Button
                   asChild
                   size="lg"
                   className="mt-7 h-12 w-full rounded-xl bg-white text-blue-700 hover:bg-slate-100"
                 >
-                  <LocaleLink href="/pricing">
-                    立即开通 OneWorkOS <ArrowRight className="size-4" />
+                  <LocaleLink href="/pricing?interval=year">
+                    查看年付方案 <ArrowRight className="size-4" />
                   </LocaleLink>
                 </Button>
+                <p className="mt-3 text-sm text-blue-100">
+                  也可按月开通：
+                  <LocaleLink href="/pricing" className="underline underline-offset-2">
+                    {formatMembershipPrice(PlanIntervals.MONTH)} / 月
+                  </LocaleLink>
+                </p>
                 <p className="mt-4 text-xs leading-5 text-blue-100">
                   权益属于账号。不同客户端可以同时连接；同一客户端重新授权，只更新它自己的连接。
                 </p>

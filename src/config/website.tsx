@@ -108,8 +108,7 @@ export const websiteConfig: WebsiteConfig = {
         // 保留免费方案标识，避免影响现有用户权限；不在会员页提供免费体验入口。
         disabled: true,
       },
-      // XorPay 采用单次扣款；月付订单会授予一个月的 OneWorkOS 访问权限。
-      // 保留旧年付价格配置，确保已有订单、会员和安装授权仍可被正确识别。
+      // XorPay 采用单次扣款。保留旧年付价格 ID（不可新购）以识别历史订单。
       pro: {
         id: 'pro',
         name: 'OneWorkOS 会员',
@@ -136,6 +135,13 @@ export const websiteConfig: WebsiteConfig = {
             currency: 'CNY',
             interval: PlanIntervals.YEAR,
             disabled: true,
+          },
+          {
+            type: PaymentTypes.SUBSCRIPTION,
+            priceId: 'xorpay_pro_yearly_365',
+            amount: 36_500,
+            currency: 'CNY',
+            interval: PlanIntervals.YEAR,
           },
         ],
         isFree: false,

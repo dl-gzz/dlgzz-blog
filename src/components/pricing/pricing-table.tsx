@@ -18,6 +18,7 @@ interface PricingTableProps {
   metadata?: Record<string, string>;
   currentPlan?: PricePlan | null;
   className?: string;
+  initialInterval?: PlanInterval;
 }
 
 /**
@@ -32,9 +33,10 @@ export function PricingTable({
   metadata,
   currentPlan,
   className,
+  initialInterval = PlanIntervals.MONTH,
 }: PricingTableProps) {
   const t = useTranslations('PricingPage');
-  const [interval, setInterval] = useState<PlanInterval>(PlanIntervals.MONTH);
+  const [interval, setInterval] = useState<PlanInterval>(initialInterval);
   const {
     hasActiveOneWorkEntitlement,
     isLoading: isLoadingOneWorkEntitlement,

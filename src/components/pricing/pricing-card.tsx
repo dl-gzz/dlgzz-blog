@@ -80,6 +80,10 @@ export function PricingCard({
   const price = getPriceForPlan(plan, interval, paymentType);
   const currentUser = useCurrentUser();
   const currentPath = useLocalePathname();
+  const checkoutReturnPath =
+    interval === PlanIntervals.YEAR && price?.interval === PlanIntervals.YEAR
+      ? `${currentPath}?interval=year`
+      : currentPath;
   // console.log('pricing card, currentPath', currentPath);
 
   // generate formatted price and price label
@@ -185,7 +189,7 @@ export function PricingCard({
               {plan.isLifetime ? t('getLifetimeAccess') : t('getStarted')}
             </CheckoutButton>
           ) : (
-            <LoginWrapper mode="modal" asChild callbackUrl={currentPath}>
+            <LoginWrapper mode="modal" asChild callbackUrl={checkoutReturnPath}>
               <Button variant="default" className="mt-4 w-full cursor-pointer">
                 {plan.isLifetime ? t('getLifetimeAccess') : t('getStarted')}
               </Button>

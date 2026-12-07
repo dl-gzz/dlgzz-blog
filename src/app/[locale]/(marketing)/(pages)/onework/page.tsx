@@ -42,8 +42,8 @@ export default async function OneWorkPage({
           </h1>
           <p className="max-w-3xl text-lg leading-8 text-muted-foreground">
             {english
-              ? 'With an active membership or search credits, copy the setup prompt into WorkBuddy and approve the connection in your browser.'
-              : '会员有效或次数包有余额，就可以复制接入提示给 WorkBuddy，从客户端发起网页授权。不需要下载 ZIP，也不用复制 API Key。'}
+              ? 'With an active membership or search credits, select your AI client and approve the connection in your browser.'
+              : '会员有效或次数包有余额，就可以选择你的智能体客户端，从客户端发起网页授权。不需要下载 ZIP，也不用复制 API Key。'}
           </p>
           <LocaleLink
             className="text-primary underline"
