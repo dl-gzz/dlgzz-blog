@@ -390,6 +390,18 @@ test('shop materials: return a cited body, not the four index hits from the Work
     sql,
     async () => new Response(null, { status: 503 })
   );
+  const firstWorkBuddyQuery = await searchOffline(
+    '小红书开店入驻需要准备哪些材料？',
+    {
+      packId: pack,
+      limit: 4,
+    }
+  );
+  assert.deepEqual(
+    new Set(firstWorkBuddyQuery.slice(0, 2).map((hit) => hit.documentId)),
+    new Set(['person', 'company']),
+    'both observed WorkBuddy paraphrases need cited bodies'
+  );
   for (const [label, id] of [
     ['个人', 'person'],
     ['企业', 'company'],

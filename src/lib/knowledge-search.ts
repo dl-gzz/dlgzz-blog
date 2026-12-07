@@ -131,7 +131,7 @@ function shopMaterialsIntent(query: string, packIds: string[]): ShopMaterials | 
   const subject = query.normalize('NFKC').replace(/[\s\p{P}]/gu, '')
     .replace(/^(?:(?:你好|您好|请问|麻烦问一下|我?想(?:知道|了解|咨询|问一下)?))+/, '')
     .replace(/在?小红书|(?:个体工商户?|个体户|自然人|个人|企业|公司)(?:身份)?/g, '');
-  const opening = /^(?:申请|办理)?(?:开(?:设|通|办)?(?:一家|一个|个)?店铺?|(?:店铺?)?入驻(?:店铺?)?)/;
+  const opening = /^(?:申请|办理)?(?:开(?:设|通|办)?(?:一家|一个|个)?店铺?(?:入驻)?|(?:店铺?)?入驻(?:店铺?)?)/;
   if (!opening.test(subject)) return;
   const question = subject.replace(opening, '');
   if (!/^(?:时|前)?(?:一般|分别|都)?(?:需要|所需|要|须|有|必须有)?(?:准备|提供|提交)?(?:哪些|什么|哪几种|的)?(?:材料|资料|资质|条件|证件|证照|身份证|营业执照)(?:清单|要求)?(?:有哪些|是什么|吗|呢)?$/.test(question)) return;
