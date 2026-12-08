@@ -84,8 +84,8 @@ export const websiteConfig: WebsiteConfig = {
     relatedPostsSize: 3,
   },
   mail: {
-    provider: 'tencent-ses',
-    fromEmail: 'OneWorkOS <noreply@notify.dlgzz.com>',
+    provider: 'smtp',
+    fromEmail: 'OneWorkOS <395887347@qq.com>',
     supportEmail: '395887347@qq.com',
   },
   newsletter: {

@@ -42,11 +42,21 @@ export class SMTPProvider implements MailProvider {
 
     this.from = (smtpFrom || websiteConfig.mail.fromEmail) as string;
 
-    // Create SMTP transporter
+    const port = Number(smtpPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error('SMTP_PORT must be a valid TCP port.');
+    }
+
+    // Keep SMTP credentials inside TLS, including on STARTTLS ports.
     this.transporter = nodemailer.createTransport({
       host: smtpHost,
-      port: parseInt(smtpPort),
-      secure: parseInt(smtpPort) === 465, // true for 465, false for other ports
+      port,
+      secure: port === 465,
+      requireTLS: port !== 465,
+      ...(smtpHost.toLowerCase() === 'smtp.qq.com' ? { authMethod: 'LOGIN' } : {}),
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       auth: {
         user: smtpUser,
         pass: smtpPassword,
@@ -81,17 +91,21 @@ export class SMTPProvider implements MailProvider {
       });
 
       // Send using raw email
-      return this.sendRawEmail({
+      const result = await this.sendRawEmail({
         to,
         subject: mailTemplate.subject,
         html: mailTemplate.html,
         text: mailTemplate.text,
       });
-    } catch (error) {
-      console.error('Error sending template email:', error);
+      if (result.success) {
+        console.info('[mail] SMTP accepted template:', template);
+      }
+      return result;
+    } catch {
+      console.error('[mail] Failed to prepare SMTP template:', template);
       return {
         success: false,
-        error,
+        error: 'Unable to prepare the email template.',
       };
     }
   }
@@ -107,12 +121,7 @@ export class SMTPProvider implements MailProvider {
     const { to, subject, html, text } = params;
 
     if (!this.from || !to || !subject || !html) {
-      console.warn('Missing required fields for email send', {
-        from: this.from,
-        to,
-        subject,
-        html,
-      });
+      console.warn('[mail] Missing required fields for SMTP send.');
       return {
         success: false,
         error: 'Missing required fields',
@@ -127,16 +136,33 @@ export class SMTPProvider implements MailProvider {
         html,
         text,
       });
+      if (
+        !Array.isArray(info.accepted) ||
+        !info.accepted.some(
+          (address: unknown) =>
+            typeof address === 'string' &&
+            address.toLowerCase() === to.trim().toLowerCase()
+        )
+      ) {
+        console.warn('[mail] SMTP did not accept the requested recipient.');
+        return { success: false, error: 'SMTP did not accept the recipient.' };
+      }
 
       return {
         success: true,
         messageId: info.messageId,
       };
     } catch (error) {
-      console.error('Error sending email:', error);
+      const responseCode =
+        error instanceof Error &&
+        'responseCode' in error &&
+        typeof error.responseCode === 'number'
+          ? error.responseCode
+          : undefined;
+      console.error('[mail] SMTP send failed.', { responseCode });
       return {
         success: false,
-        error,
+        error: 'SMTP send failed.',
       };
     }
   }
