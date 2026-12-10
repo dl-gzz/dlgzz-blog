@@ -1,4 +1,6 @@
 import { getCoursewareMdxPost } from '@/lib/courseware-mdx';
+import { bodyErrorResponse, readBoundedJson, requireAdminRequest } from '@/lib/api-security';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { getDatabaseCoursewarePost } from '@/lib/edu-content';
 import { hasPaidBlogAccess } from '@/lib/premium-access';
 import { chatWithResolvedServerProvider } from '@/lib/ai/provider';
@@ -773,8 +775,12 @@ ${body.slice(0, 12000)}`;
 }
 
 export async function POST(request: NextRequest) {
+  const access = await requireAdminRequest(request);
+  if ('response' in access) return access.response;
+  const limited = requireRequestBudget('teacher-courseware', access.session.user.id, 5);
+  if (limited) return limited;
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 2_000_000) as Record<string, unknown>;
     const slug = typeof body.slug === 'string' ? body.slug : '';
     const locale = typeof body.locale === 'string' ? body.locale : 'zh';
     const studentId = typeof body.studentId === 'string' ? body.studentId.trim() : '';
@@ -897,6 +903,8 @@ export async function POST(request: NextRequest) {
         'AI 生成结果未达到互动课件要求，系统已使用可触屏兜底课件模板。',
     });
   } catch (error) {
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
     return NextResponse.json(
       {
         success: false,

@@ -1,4 +1,11 @@
 import { getSession } from '@/lib/server';
+import {
+  requireSameOrigin,
+  readBoundedJson,
+  bodyErrorResponse,
+} from '@/lib/api-security';
+import { requireOwnedHermesAssistant } from '@/lib/hermes-assistant-access';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { type NextRequest, NextResponse } from 'next/server';
 
 const DEFAULT_BRIDGE_TIMEOUT_MS = 30_000;
@@ -19,6 +26,8 @@ interface BridgePairingApproveResponse {
 }
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSameOrigin(request);
+  if (blocked) return blocked;
   const session = await getSession();
   const userId = session?.user?.id;
 
@@ -35,8 +44,13 @@ export async function POST(request: NextRequest) {
 
   let body: PairingApproveRequestBody;
   try {
-    body = await request.json();
-  } catch {
+    const raw = await readBoundedJson(request, 8 * 1024);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      throw new SyntaxError();
+    body = raw;
+  } catch (error) {
+    const invalidBody = bodyErrorResponse(error);
+    if (invalidBody) return invalidBody;
     return NextResponse.json(
       { success: false, code: 'BAD_REQUEST', error: '请求体不是有效 JSON' },
       { status: 400 }
@@ -52,12 +66,24 @@ export async function POST(request: NextRequest) {
       ? body.code.trim().toUpperCase()
       : '';
 
-  if (!assistantId || !code) {
+  if (
+    !/^[A-Za-z0-9_-]{1,128}$/.test(assistantId) ||
+    !/^[A-Z2-9]{6,12}$/.test(code)
+  ) {
     return NextResponse.json(
-      { success: false, code: 'BAD_REQUEST', error: '缺少 assistantId 或 code' },
+      {
+        success: false,
+        code: 'BAD_REQUEST',
+        error: '缺少 assistantId 或 code',
+      },
       { status: 400 }
     );
   }
+
+  const limited = requireRequestBudget('hermes-pairing', userId, 10);
+  if (limited) return limited;
+  const denied = await requireOwnedHermesAssistant(assistantId, session.user);
+  if (denied) return denied;
 
   const bridgeUrl = getBridgeUrl();
   if (!bridgeUrl) {
@@ -73,6 +99,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const response = await fetch(new URL('/pairing/approve', bridgeUrl), {
+      redirect: 'error',
       method: 'POST',
       cache: 'no-store',
       signal: AbortSignal.timeout(getBridgeTimeoutMs()),
@@ -83,9 +110,9 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ assistantId, code }),
     });
 
-    const data = (await response.json().catch(() => null)) as
-      | BridgePairingApproveResponse
-      | null;
+    const data = (await response
+      .json()
+      .catch(() => null)) as BridgePairingApproveResponse | null;
 
     if (!response.ok || !data?.success) {
       return NextResponse.json(
@@ -132,7 +159,7 @@ function getBridgeUrl() {
 
 function getBridgeHeaders(): Record<string, string> {
   const token = process.env.HERMES_BRIDGE_TOKEN?.trim();
-  if (!token) return {};
+  if (!token) throw new Error('Hermes Bridge authentication is not configured');
 
   return {
     Authorization: `Bearer ${token}`,

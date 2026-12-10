@@ -30,6 +30,9 @@ function findLanHost() {
 }
 
 export async function GET(request: NextRequest) {
+  if (process.env.NODE_ENV === 'production' && process.env.LOCAL_GATEWAY_ENABLED !== 'true') {
+    return NextResponse.json({ success: false, error: '本地网关不可用' }, { status: 404 });
+  }
   const configuredHost = process.env.LOCAL_GATEWAY_PUBLIC_HOST?.trim() || '';
   const requestHost = stripPort(request.headers.get('host') || request.nextUrl.host || '');
   const port =

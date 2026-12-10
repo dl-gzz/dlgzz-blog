@@ -1,13 +1,16 @@
 import { getMembershipStatus } from '@/lib/membership';
+import { readBoundedJson, bodyErrorResponse } from '@/lib/api-security';
+import { requireRequestBudget, trustedClientAddress } from '@/lib/request-rate-limit';
 import { MiniappAuthError, bindMiniappSession } from '@/lib/miniapp-auth';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => ({}));
-
+  const limited = requireRequestBudget('mp-bind-ip', trustedClientAddress(request), 10, 600_000);
+  if (limited) return limited;
   try {
+    const body = await readBoundedJson(request, 4_096) as Record<string, unknown>;
     const result = await bindMiniappSession({
       request,
       code: typeof body?.code === 'string' ? body.code : '',
@@ -18,6 +21,8 @@ export async function POST(request: NextRequest) {
       membership: await getMembershipStatus(result.userId),
     });
   } catch (error) {
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
     if (error instanceof MiniappAuthError) {
       return NextResponse.json(
         { success: false, code: error.code, error: error.message },

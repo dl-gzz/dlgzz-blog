@@ -21,6 +21,8 @@ import {
   user,
 } from '@/db/schema';
 import { getBaseUrl } from '@/lib/urls/urls';
+import { deriveOneWorkRefreshSuccessor } from '@/lib/onework-refresh-pair';
+import { trustedClientAddress } from '@/lib/request-rate-limit';
 import { and, desc, eq, gt, isNull, lt, lte, ne, or, sql } from 'drizzle-orm';
 
 export const ONEWORK_OAUTH_SCOPES = [
@@ -395,7 +397,7 @@ export function hashOneWorkOAuthRateLimitSubject(
 }
 
 /**
- * Vercel/Cloudflare 会覆盖这些头。未经受信代理时所有未知请求共用
+ * 腾讯云入口覆盖 X-Real-IP。未经受信代理时所有未知请求共用
  * 一个严格 bucket，不会因攻击者伪造随机头而无界写入数据库。
  */
 export function getOneWorkOAuthRequestRateLimitSubject(request: Request) {
@@ -405,11 +407,8 @@ export function getOneWorkOAuthRequestRateLimitSubject(request: Request) {
   if (process.env.ONEWORK_TRUST_PROXY_HEADERS !== 'true') {
     return 'unknown-network';
   }
-  const forwarded =
-    request.headers.get('cf-connecting-ip') ||
-    request.headers.get('x-real-ip') ||
-    request.headers.get('x-forwarded-for')?.split(',', 1)[0]?.trim();
-  return forwarded && forwarded.length <= 128 ? forwarded : 'unknown-network';
+  const address = trustedClientAddress(request);
+  return address === 'unknown' ? 'unknown-network' : address;
 }
 
 export async function reserveOneWorkOAuthPublicRequest(input: {
@@ -833,6 +832,7 @@ export async function registerOneWorkOAuthClient(input: {
       : 'OneWorkOS MCP Client';
   const now = new Date();
   const staleClientBefore = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const unusedClientBefore = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   const db = await getDb();
   const stored = await db.transaction(async (tx) => {
     // Serialize DCR so the configured cap cannot be bypassed by concurrent
@@ -869,7 +869,7 @@ export async function registerOneWorkOAuthClient(input: {
     await tx.execute(sql`
       delete from onework_oauth_client as client
       where client.dynamically_registered = true
-        and client.created_at < ${staleClientBefore.toISOString()}::timestamp
+        and client.created_at < ${unusedClientBefore.toISOString()}::timestamp
         and not exists (
           select 1 from onework_oauth_consent consent
           where consent.client_id = client.client_id
@@ -889,6 +889,10 @@ export async function registerOneWorkOAuthClient(input: {
         and not exists (
           select 1 from onework_oauth_device_code device_code
           where device_code.client_id = client.client_id
+        )
+        and not exists (
+          select 1 from onework_oauth_active_session active_session
+          where active_session.client_id = client.client_id
         )
     `);
     const [existing] = await tx
@@ -1147,12 +1151,16 @@ function tokenPairValues(input: {
   resource: string;
   familyId?: string;
   parentTokenId?: string | null;
-}) {
+}, refreshParentSecret?: string) {
   const now = new Date();
-  const accessToken = makeSecret('owat_', 32);
-  const refreshToken = makeSecret('owrt_', 40);
-  const accessTokenId = `oauth_access_${randomUUID()}`;
-  const refreshTokenId = `oauth_refresh_${randomUUID()}`;
+  const credentials = refreshParentSecret
+    ? deriveOneWorkRefreshSuccessor(refreshParentSecret, randomUUID())
+    : {
+        accessToken: makeSecret('owat_', 32),
+        refreshToken: makeSecret('owrt_', 40),
+        accessTokenId: `oauth_access_${randomUUID()}`,
+        refreshTokenId: `oauth_refresh_${randomUUID()}`,
+      };
   const familyId = input.familyId || `oauth_family_${randomUUID()}`;
   const accessExpiresAt = new Date(
     now.getTime() + accessTokenTtlSeconds() * 1000
@@ -1162,10 +1170,7 @@ function tokenPairValues(input: {
   );
   return {
     now,
-    accessToken,
-    refreshToken,
-    accessTokenId,
-    refreshTokenId,
+    ...credentials,
     familyId,
     accessExpiresAt,
     refreshExpiresAt,
@@ -1502,9 +1507,8 @@ export async function rotateOneWorkRefreshToken(input: {
         replayAgeMs >= 0 &&
         replayAgeMs <= refreshReplayGraceMs()
       ) {
-        // WorkBuddy can issue two refresh requests concurrently. Issue a new
-        // child pair for the retry instead of treating this benign race as a
-        // token theft and revoking the active family.
+        // WorkBuddy can refresh concurrently. Return the one already-issued
+        // successor, never mint another valid token pair for the same parent.
         if (
           !(await hasActiveOAuthConsent(
             tx,
@@ -1516,30 +1520,45 @@ export async function rotateOneWorkRefreshToken(input: {
           return { error: 'invalid' as const };
         }
         await requireActiveEntitlement(row.userId, tx, 'invalid_grant');
-        const originalScopes = row.scope.split(/\s+/).filter(Boolean);
-        const requestedScopes = input.scope
-          ? normalizedScopeList(input.scope, originalScopes)
-          : (originalScopes as OneWorkOAuthScope[]);
-        const pair = tokenPairValues({
-          clientId: row.clientId,
-          userId: row.userId,
-          scope: requestedScopes.join(' '),
-          resource: row.resource,
-          familyId: row.familyId,
-          parentTokenId: row.id,
-        });
-        await insertTokenPair(tx, pair);
-        await tx
-          .update(oauthActiveSession)
-          .set({ lastSeenAt: now, updatedAt: now })
-          .where(
-            and(
-              eq(oauthActiveSession.userId, row.userId),
-              eq(oauthActiveSession.resource, row.resource),
-              eq(oauthActiveSession.familyId, row.familyId)
-            )
-          );
-        return { token: publicTokenResponse(pair) };
+        const rotationId = /^oauth_refresh_v2_([a-f0-9-]{36})$/.exec(
+          row.replacedByTokenId
+        )?.[1];
+        // Already-consumed parents from the previous deployment did not use
+        // deterministic successors. Do not revoke the working token family.
+        if (!rotationId) return { error: 'invalid' as const };
+        const pair = deriveOneWorkRefreshSuccessor(input.refreshToken, rotationId);
+        const [refresh] = await tx.select().from(oauthRefreshToken).where(and(
+          eq(oauthRefreshToken.id, pair.refreshTokenId),
+          eq(oauthRefreshToken.parentTokenId, row.id),
+          eq(oauthRefreshToken.familyId, row.familyId),
+          eq(oauthRefreshToken.tokenHash, hashSecret('refresh_token', pair.refreshToken)),
+          isNull(oauthRefreshToken.revokedAt),
+          isNull(oauthRefreshToken.consumedAt),
+          gt(oauthRefreshToken.expiresAt, now)
+        )).limit(1);
+        if (!refresh) return { error: 'invalid' as const };
+        if (input.scope) {
+          const requested = normalizedScopeList(input.scope, row.scope.split(/\s+/));
+          if (requested.sort().join(' ') !== refresh.scope.split(/\s+/).sort().join(' ')) {
+            return { error: 'invalid' as const };
+          }
+        }
+        const [access] = await tx.select({ expiresAt: oauthAccessToken.expiresAt })
+          .from(oauthAccessToken).where(and(
+            eq(oauthAccessToken.id, pair.accessTokenId),
+            eq(oauthAccessToken.familyId, row.familyId),
+            eq(oauthAccessToken.tokenHash, hashSecret('access_token', pair.accessToken)),
+            isNull(oauthAccessToken.revokedAt),
+            gt(oauthAccessToken.expiresAt, now)
+          )).limit(1);
+        if (!access) return { error: 'invalid' as const };
+        return { token: {
+          access_token: pair.accessToken,
+          token_type: 'Bearer' as const,
+          expires_in: Math.max(1, Math.floor((access.expiresAt.getTime() - now.getTime()) / 1000)),
+          refresh_token: pair.refreshToken,
+          scope: refresh.scope,
+        } };
       }
       await tx
         .update(oauthRefreshToken)
@@ -1578,7 +1597,7 @@ export async function rotateOneWorkRefreshToken(input: {
       resource: row.resource,
       familyId: row.familyId,
       parentTokenId: row.id,
-    });
+    }, input.refreshToken);
     await tx
       .update(oauthRefreshToken)
       .set({

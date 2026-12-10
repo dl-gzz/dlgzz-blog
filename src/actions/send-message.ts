@@ -1,9 +1,11 @@
 'use server';
 
 import { websiteConfig } from '@/config/website';
+import { reserveRequest, trustedClientAddress } from '@/lib/request-rate-limit';
 import { sendEmail } from '@/mail';
 import { getLocale } from 'next-intl/server';
 import { createSafeActionClient } from 'next-safe-action';
+import { headers } from 'next/headers';
 import { z } from 'zod';
 
 // Create a safe action client
@@ -19,7 +21,7 @@ const contactFormSchema = z.object({
     .string()
     .min(3, { message: 'Name must be at least 3 characters' })
     .max(30, { message: 'Name must not exceed 30 characters' }),
-  email: z.string().email({ message: 'Please enter a valid email address' }),
+  email: z.string().max(254).email({ message: 'Please enter a valid email address' }),
   message: z
     .string()
     .min(10, { message: 'Message must be at least 10 characters' })
@@ -30,7 +32,11 @@ const contactFormSchema = z.object({
 export const sendMessageAction = actionClient
   .schema(contactFormSchema)
   .action(async ({ parsedInput }) => {
-    // Do not check if the user is authenticated here
+    const address = trustedClientAddress({ headers: await headers() });
+    if (
+      !reserveRequest('contact-by-address', address, 4, 60 * 60_000).allowed ||
+      !reserveRequest('contact-global', 'all', 80, 60 * 60_000).allowed
+    ) return { success: false, error: '操作太频繁，请稍后再试' };
     try {
       const { name, email, message } = parsedInput;
 
@@ -64,11 +70,11 @@ export const sendMessageAction = actionClient
       return {
         success: true,
       };
-    } catch (error) {
-      console.error('send message error:', error);
+    } catch {
+      console.error('[contact] send failed');
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Something went wrong',
+        error: 'Failed to send the message',
       };
     }
   });

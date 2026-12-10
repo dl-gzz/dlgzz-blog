@@ -52,6 +52,7 @@ export async function GET() {
 
   try {
     const response = await fetch(new URL('/admin/assistants', bridgeUrl), {
+      redirect: 'error',
       method: 'GET',
       cache: 'no-store',
       signal: AbortSignal.timeout(getBridgeTimeoutMs()),
@@ -66,7 +67,7 @@ export async function GET() {
         {
           success: false,
           code: data?.code || 'BRIDGE_ADMIN_FAILED',
-          error: data?.error || 'Hermes Bridge 查询助手列表失败',
+          error: 'Hermes Bridge 查询助手列表失败',
         },
         { status: response.ok ? 502 : response.status }
       );
@@ -77,7 +78,7 @@ export async function GET() {
       generatedAt: data.generatedAt || new Date().toISOString(),
       summary: data.summary || {},
       assistants: Array.isArray(data.assistants) ? data.assistants : [],
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return NextResponse.json(
       {
@@ -103,7 +104,7 @@ function getBridgeUrl() {
 
 function getBridgeHeaders(): Record<string, string> {
   const token = process.env.HERMES_BRIDGE_TOKEN?.trim();
-  if (!token) return {};
+  if (!token) throw new Error('Hermes Bridge authentication is not configured');
 
   return {
     Authorization: `Bearer ${token}`,

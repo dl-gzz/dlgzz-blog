@@ -1,5 +1,6 @@
 'use server';
 
+import { getOwnNewsletterEmail } from '@/lib/newsletter-access';
 import { isSubscribed } from '@/newsletter';
 import { createSafeActionClient } from 'next-safe-action';
 import { z } from 'zod';
@@ -16,19 +17,21 @@ const newsletterSchema = z.object({
 export const checkNewsletterStatusAction = actionClient
   .schema(newsletterSchema)
   .action(async ({ parsedInput: { email } }) => {
+    const ownEmail = await getOwnNewsletterEmail(email, 'check');
+    if (!ownEmail) return { success: false, subscribed: false, error: 'Unauthorized' };
     try {
-      const subscribed = await isSubscribed(email);
+      const subscribed = await isSubscribed(ownEmail);
 
       return {
         success: true,
         subscribed,
       };
-    } catch (error) {
-      console.error('check newsletter status error:', error);
+    } catch {
+      console.error('[newsletter] status check failed');
       return {
         success: false,
         subscribed: false,
-        error: error instanceof Error ? error.message : 'Something went wrong',
+        error: 'Unable to check newsletter status',
       };
     }
   });

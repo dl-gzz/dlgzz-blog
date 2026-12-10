@@ -44,7 +44,7 @@ test('XorPay sends the annual amount and grants one year once, without changing 
   const stubs = {
     'server-only': '',
     '@/db': 'export const getDb=()=>testDb;',
-    './server': 'export const getSession=()=>null;',
+    './server': 'export const getSession=()=>fixtureSession.value;',
   };
   const out = await build({
     stdin: {
@@ -53,6 +53,7 @@ test('XorPay sends the annual amount and grants one year once, without changing 
         export { findPriceInPlan } from './src/lib/price-plan.ts';
         export { getActiveOneWorkOrderPeriods } from './src/lib/onework-membership-orders.ts';
         export { POST } from './src/app/api/webhooks/xorpay/route.ts';
+        export { POST as CHECKOUT_TICKET } from './src/app/api/xorpay/checkout-ticket/route.ts';
       `,
       resolveDir: process.cwd(),
     },
@@ -92,18 +93,21 @@ test('XorPay sends the annual amount and grants one year once, without changing 
     });
   };
   const mod = { exports: {} };
+  const fixtureSession = { value: { user: { id: 'local-reader' } } };
   new Function(
     'module',
     'exports',
     'require',
     'testDb',
+    'fixtureSession',
     'fetch',
     'process',
     out.outputFiles[0].text
-  )(mod, mod.exports, require, drizzle(pg), stubFetch, {
+  )(mod, mod.exports, require, drizzle(pg), fixtureSession, stubFetch, {
     env: {
       XORPAY_APP_ID: 'fixture-app',
       XORPAY_APP_SECRET: fakeSecret,
+      BETTER_AUTH_SECRET: 'checkout-fixture-only-not-a-production-secret',
       NEXT_PUBLIC_BASE_URL: 'https://site.example.test',
     },
   });
@@ -112,6 +116,7 @@ test('XorPay sends the annual amount and grants one year once, without changing 
     findPriceInPlan,
     getActiveOneWorkOrderPeriods,
     POST,
+    CHECKOUT_TICKET,
   } = mod.exports;
   const provider = new XorPayProvider();
   assert.equal(findPriceInPlan('pro', 'xorpay_pro_yearly').disabled, true);
@@ -128,6 +133,23 @@ test('XorPay sends the annual amount and grants one year once, without changing 
     });
   const annual = await checkout('xorpay_pro_yearly_365');
   await checkout('xorpay_pro_monthly');
+  const checkoutLocation = new URL(annual.url);
+  const ticket = checkoutLocation.searchParams.get('ticket');
+  assert.ok(ticket);
+  assert.equal(checkoutLocation.searchParams.has('qr'), false);
+  assert.equal(checkoutLocation.href.includes('fixture-qr'), false);
+  const ticketRequest = () => CHECKOUT_TICKET(new Request(
+    'https://site.example.test/api/xorpay/checkout-ticket',
+    { method: 'POST', body: JSON.stringify({ orderId: annual.id, ticket }) }
+  ));
+  const ownOrder = await ticketRequest();
+  assert.equal(ownOrder.status, 200);
+  assert.equal((await ownOrder.json()).qr, 'fixture-qr');
+  fixtureSession.value = { user: { id: 'another-fixture-reader' } };
+  assert.equal((await ticketRequest()).status, 404);
+  fixtureSession.value = null;
+  assert.equal((await ticketRequest()).status, 401);
+  fixtureSession.value = { user: { id: 'local-reader' } };
   assert.deepEqual(
     callLog.map((call) => call.get('price')),
     ['365.00', '19.90']
@@ -169,6 +191,7 @@ test('XorPay sends the annual amount and grants one year once, without changing 
   };
   assert.equal(await (await notify()).text(), 'ok');
   assert.equal(await (await notify()).text(), 'ok');
+  assert.equal((await ticketRequest()).status, 409);
   const {
     rows: [member],
   } = await pg.query(

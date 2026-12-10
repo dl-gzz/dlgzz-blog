@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { createOpenAICompatibleSdk } from '@/lib/ai/openai-compatible';
+import { bodyErrorResponse, readBoundedJson, requireSameOrigin } from '@/lib/api-security';
+import { requireRequestBudget, trustedClientAddress } from '@/lib/request-rate-limit';
 import { searchBlogContent } from '@/lib/blog-search-vector';
 import {
   FREE_DAILY_LIMIT,
@@ -9,7 +11,7 @@ import {
   visitorIdFromRequest,
 } from '@/lib/free-trial-quota';
 import { searchKnowledgeChunks } from '@/lib/knowledge-search';
-import { hasAccessToPremiumContent } from '@/lib/premium-access';
+import { userHasPaidBlogAccess } from '@/lib/premium-access';
 import { getSession } from '@/lib/server';
 import { createDataStreamResponse, streamText } from 'ai';
 
@@ -68,6 +70,11 @@ export const maxDuration = 60; // 设置最大执行时间 60 秒
  * 4. 生成答案并引用来源
  */
 export async function POST(req: Request) {
+  const csrf = requireSameOrigin(req);
+  if (csrf) return csrf;
+  const ip = trustedClientAddress(req);
+  const ipLimit = requireRequestBudget('web-ai-ip', ip, 20);
+  if (ipLimit) return ipLimit;
   try {
     const { sdk, config: aiConfig } = createOpenAICompatibleSdk({
       defaultOpenAIModel: 'gpt-4o-mini',
@@ -76,7 +83,7 @@ export async function POST(req: Request) {
     // 1. 身份识别：会员无限，其余（登录/游客）走试吃日额度
     const session = await getSession();
     const userId = session?.user?.id ?? null;
-    const isMember = userId ? await hasAccessToPremiumContent() : false;
+    const isMember = userId ? await userHasPaidBlogAccess(userId) : false;
     const visitorId = userId ? null : visitorIdFromRequest(req);
 
     // 2. 试吃额度检查：免费用户当日超额 → 引导开通会员
@@ -95,10 +102,27 @@ export async function POST(req: Request) {
     }
 
     // 3. 获取请求数据
-    const { messages } = await req.json();
-
-    if (!messages || messages.length === 0) {
+    const body = await readBoundedJson(req, 128_000) as { messages?: unknown } | null;
+    const messages = body?.messages;
+    if (!Array.isArray(messages) || messages.length < 1 || messages.length > 30 ||
+        messages.some(m => !m || !['user', 'assistant'].includes(m.role) ||
+          typeof m.content !== 'string' || m.content.length > 16000) ||
+        messages.at(-1)?.role !== 'user' || !messages.at(-1)?.content.trim()) {
       return new Response('No messages provided', { status: 400 });
+    }
+
+    const budget = requireRequestBudget(
+      isMember ? 'web-ai-member' : 'web-ai-trial',
+      (isMember ? userId : ip) || 'unknown',
+      isMember ? 10 : FREE_DAILY_LIMIT,
+      isMember ? 60_000 : 86_400_000
+    );
+    if (budget) return budget;
+    if (!isMember) {
+      const globalTrialBudget = requireRequestBudget(
+        'web-ai-trial-total', 'site', 100, 86_400_000
+      );
+      if (globalTrialBudget) return globalTrialBudget;
     }
 
     // 4. 获取最后一条用户消息
@@ -149,7 +173,7 @@ export async function POST(req: Request) {
         }
       }
     } catch (knowledgeError) {
-      console.error('Knowledge search error:', knowledgeError);
+      console.error('Knowledge search error:', knowledgeError instanceof Error ? knowledgeError.name : 'Error');
     }
 
     // 5b. 博客文章检索：仅当知识包没命中时才用作兜底补充，避免博客内容稀释知识库答案
@@ -180,7 +204,7 @@ export async function POST(req: Request) {
           });
         }
       } catch (searchError) {
-        console.error('Blog search error:', searchError);
+        console.error('Blog search error:', searchError instanceof Error ? searchError.name : 'Error');
       }
     }
 
@@ -259,12 +283,13 @@ ${relevantContext}
       },
     });
   } catch (error) {
-    console.error('AI Chat API error:', error);
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
+    console.error('AI Chat API error:', error instanceof Error ? error.name : 'Error');
 
     return new Response(
       JSON.stringify({
         error: 'Internal server error',
-        message: error instanceof Error ? error.message : 'Unknown error',
       }),
       {
         status: 500,

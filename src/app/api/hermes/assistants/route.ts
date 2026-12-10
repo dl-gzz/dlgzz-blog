@@ -3,6 +3,13 @@ import {
   isActiveBotAssistantRole,
 } from '@/config/bot-assistants';
 import { getSession } from '@/lib/server';
+import {
+  requireHermesAdmin,
+  requireSameOrigin,
+  readBoundedJson,
+  bodyErrorResponse,
+} from '@/lib/api-security';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { nanoid } from 'nanoid';
 import { type NextRequest, NextResponse } from 'next/server';
 
@@ -33,6 +40,8 @@ interface BridgeProvisionResponse {
 }
 
 export async function GET() {
+  const auth = await requireHermesAdmin();
+  if ('response' in auth) return auth.response;
   const bridgeUrl = getBridgeUrl();
 
   if (!bridgeUrl) {
@@ -47,6 +56,7 @@ export async function GET() {
   try {
     const response = await fetch(new URL('/health', bridgeUrl), {
       method: 'GET',
+      redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(5_000),
       headers: getBridgeHeaders(),
@@ -75,6 +85,8 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
+  const blocked = requireSameOrigin(request);
+  if (blocked) return blocked;
   const session = await getSession();
   const userId = session?.user?.id;
 
@@ -89,10 +101,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const limited = requireRequestBudget('hermes-provision', userId, 3);
+  if (limited) return limited;
+
   let body: ProvisionRequestBody;
   try {
-    body = await request.json();
-  } catch {
+    const raw = await readBoundedJson(request, 8 * 1024);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      throw new SyntaxError();
+    body = raw;
+  } catch (error) {
+    const invalidBody = bodyErrorResponse(error);
+    if (invalidBody) return invalidBody;
     return NextResponse.json(
       { success: false, code: 'BAD_REQUEST', error: '请求体不是有效 JSON' },
       { status: 400 }
@@ -103,6 +123,17 @@ export async function POST(request: NextRequest) {
     typeof body.roleId === 'string' && body.roleId.trim()
       ? body.roleId.trim()
       : '';
+
+  if (
+    roleId.length > 128 ||
+    (typeof body.source === 'string' && body.source.length > 128) ||
+    (body.locale !== undefined && !['zh', 'en'].includes(String(body.locale)))
+  ) {
+    return NextResponse.json(
+      { success: false, code: 'BAD_REQUEST' },
+      { status: 400 }
+    );
+  }
 
   if (!roleId) {
     return NextResponse.json(
@@ -117,7 +148,9 @@ export async function POST(request: NextRequest) {
       {
         success: false,
         code: 'SERVICE_NOT_AVAILABLE',
-        error: role ? `${role.name} 还没有开放真实服务开通` : '这个助手服务不存在',
+        error: role
+          ? `${role.name} 还没有开放真实服务开通`
+          : '这个助手服务不存在',
       },
       { status: 400 }
     );
@@ -160,6 +193,7 @@ export async function POST(request: NextRequest) {
   try {
     const response = await fetch(new URL('/assistants/provision', bridgeUrl), {
       method: 'POST',
+      redirect: 'error',
       cache: 'no-store',
       signal: AbortSignal.timeout(getBridgeTimeoutMs()),
       headers: {
@@ -169,9 +203,9 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify(payload),
     });
 
-    const data = (await response.json().catch(() => null)) as
-      | BridgeProvisionResponse
-      | null;
+    const data = (await response
+      .json()
+      .catch(() => null)) as BridgeProvisionResponse | null;
 
     if (!response.ok || !data?.success) {
       return NextResponse.json(
@@ -179,7 +213,7 @@ export async function POST(request: NextRequest) {
           success: false,
           assistantId,
           code: data?.code || 'BRIDGE_PROVISION_FAILED',
-          error: data?.error || 'Hermes Bridge 创建助手失败',
+          error: 'Hermes Bridge 创建助手失败',
         },
         { status: response.ok ? 502 : response.status }
       );
@@ -201,7 +235,7 @@ export async function POST(request: NextRequest) {
         ? data.bindingInstructions
         : [],
       message: data.message || 'Hermes Bridge 已接收创建请求',
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return NextResponse.json(
       {
@@ -228,7 +262,7 @@ function getBridgeUrl() {
 
 function getBridgeHeaders(): Record<string, string> {
   const token = process.env.HERMES_BRIDGE_TOKEN?.trim();
-  if (!token) return {};
+  if (!token) throw new Error('Hermes Bridge authentication is not configured');
 
   return {
     Authorization: `Bearer ${token}`,

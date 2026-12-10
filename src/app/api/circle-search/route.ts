@@ -1,11 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireSameOrigin, requireSession, readBoundedJson, bodyErrorResponse } from '@/lib/api-security';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
+import { userHasPaidBlogAccess } from '@/lib/premium-access';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOrigin(request);
+  if (csrf) return csrf;
+  const access = await requireSession();
+  if ('response' in access) return access.response;
+  if (!(await userHasPaidBlogAccess(access.session.user.id))) {
+    return NextResponse.json({ error: '平台模型仅向有效会员开放' }, { status: 403 });
+  }
+  const limited = requireRequestBudget('circle-search', access.session.user.id, 10);
+  if (limited) return limited;
   try {
-    const { text, question } = await request.json();
+    const { text, question } = await readBoundedJson(request, 64_000) as Record<string, unknown>;
+    if (typeof text !== 'string' || text.length > 16_000 ||
+        (question !== undefined && (typeof question !== 'string' || question.length > 4_000))) {
+      return NextResponse.json({ error: '文本参数无效' }, { status: 400 });
+    }
 
     if (!text) {
       return NextResponse.json(
@@ -48,13 +64,14 @@ export async function POST(request: NextRequest) {
         max_tokens: 2000,
         temperature: 0.7,
       }),
+      signal: AbortSignal.timeout(45_000),
     });
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      console.error('[Circle Search] DeepSeek API 错误:', errorData);
+      await response.body?.cancel();
+      console.error('[Circle Search] DeepSeek rejected the request', response.status);
       return NextResponse.json(
-        { error: 'DeepSeek API 调用失败', details: errorData },
+        { error: 'DeepSeek API 调用失败' },
         { status: response.status }
       );
     }
@@ -66,9 +83,11 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ answer });
   } catch (error) {
-    console.error('[Circle Search] 服务器错误:', error);
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
+    console.error('[Circle Search] Request failed', error instanceof Error ? error.name : 'Error');
     return NextResponse.json(
-      { error: '服务器错误', details: error instanceof Error ? error.message : String(error) },
+      { error: '服务器错误' },
       { status: 500 }
     );
   }

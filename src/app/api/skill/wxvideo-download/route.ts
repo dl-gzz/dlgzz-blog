@@ -1,16 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireAdminRequest, readBoundedJson, bodyErrorResponse } from '@/lib/api-security';
+import { fetchPublicHttps, limitPublicBody } from '@/lib/public-http';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import fs from 'fs/promises';
 import path from 'path';
-import os from 'os';
+
+export const runtime = 'nodejs';
+const MAX_VIDEO_SIZE = 64 * 1024 * 1024;
 
 const API = 'https://www.dajiala.com/fbmain/monitor/v3/wxvideo';
-
-function resolvePath(p: string): string {
-  if (p.startsWith('~/') || p === '~') {
-    return path.join(os.homedir(), p.slice(2));
-  }
-  return p;
-}
 
 function sanitizeFilename(text: string, maxLen = 64): string {
   return text.replace(/[\\/:*?"<>|\n\r]+/g, '_').trim().slice(0, maxLen);
@@ -22,7 +20,7 @@ async function postJson(params: Record<string, string>, retries = 5): Promise<an
   let lastErr: unknown;
   for (let i = 0; i < retries; i++) {
     try {
-      const res = await fetch(url.toString(), { method: 'POST', signal: AbortSignal.timeout(45_000) });
+      const res = await fetch(url.toString(), { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000) });
       if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       if (!text.trim()) throw new Error('empty response');
@@ -82,14 +80,21 @@ async function getDownloadDetail(key: string, objectId: string, objectNonceId = 
 }
 
 async function downloadFile(url: string, filePath: string): Promise<number> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(180_000) });
-  if (!res.ok) throw new Error(`下载失败 HTTP ${res.status}`);
-  const buffer = await res.arrayBuffer();
-  await fs.writeFile(filePath, Buffer.from(buffer));
+  const res = await fetchPublicHttps(url, { signal: AbortSignal.timeout(60_000) });
+  if (!res.ok || !res.body || Number(res.headers.get('content-length')) > MAX_VIDEO_SIZE) {
+    await res.body?.cancel();
+    throw new Error('视频超出限制或下载失败');
+  }
+  const buffer = await new Response(limitPublicBody(res.body, MAX_VIDEO_SIZE)).arrayBuffer();
+  await fs.writeFile(filePath, Buffer.from(buffer), { flag: 'wx', mode: 0o600 });
   return buffer.byteLength;
 }
 
 export async function POST(request: NextRequest) {
+  const access = await requireAdminRequest(request);
+  if ('response' in access) return access.response;
+  const limited = requireRequestBudget('wxvideo-download', access.session.user.id, 3);
+  if (limited) return limited;
   const apiKey = process.env.XHS_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -99,14 +104,22 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { accountName, v2Name: v2NameInput, keyword, afterDate, limit = 5, outDir = '~/Desktop/视频下载' } = await request.json();
+    const { accountName, v2Name: v2NameInput, keyword, afterDate, limit = 5, outDir } = await readBoundedJson(request, 16_384) as Record<string, any>;
+    if (outDir !== undefined || typeof keyword !== 'string' || keyword.length > 200 ||
+        !Number.isInteger(limit) || limit < 1 || limit > 10 ||
+        (accountName !== undefined && (typeof accountName !== 'string' || accountName.length > 100)) ||
+        (v2NameInput !== undefined && (typeof v2NameInput !== 'string' || v2NameInput.length > 200)) ||
+        (afterDate !== undefined && (typeof afterDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(afterDate)))) {
+      return NextResponse.json({ success: false, error: '下载参数无效；保存目录由服务器设置' }, { status: 400 });
+    }
     if (!keyword) return NextResponse.json({ success: false, error: '缺少关键词' }, { status: 400 });
     if (!accountName && !v2NameInput) return NextResponse.json({ success: false, error: '缺少账号名称' }, { status: 400 });
 
     // afterDate 格式 "YYYY-MM-DD"，转为当天零点的 Unix 时间戳
     const afterTs = afterDate ? Math.floor(new Date(afterDate + 'T00:00:00').getTime() / 1000) : 0;
-    const resolvedOutDir = resolvePath(outDir);
-    await fs.mkdir(resolvedOutDir, { recursive: true });
+    const root = path.resolve(process.env.VIDEO_DOWNLOAD_DIR || path.join(process.cwd(), '.data', 'video-downloads'));
+    await fs.mkdir(root, { recursive: true, mode: 0o700 });
+    const resolvedOutDir = await fs.mkdtemp(path.join(root, 'job-'));
 
     const v2Name: string = v2NameInput || await resolveV2Name(apiKey, accountName);
     const candidates = await fetchCandidates(apiKey, v2Name, keyword, Number(limit) || 5, afterTs);
@@ -121,7 +134,7 @@ export async function POST(request: NextRequest) {
         const title = String(detail?.title || c?.title || oid);
         const publishTime = String(detail?.publish_time || c?.publish_time || '');
         const base = sanitizeFilename(title, 60);
-        const stamp = publishTime.replace(' ', '_').replace(/:/g, '-') || oid;
+        const stamp = sanitizeFilename(publishTime.replace(' ', '_').replace(/:/g, '-') || oid);
         const filename = `${String(idx + 1).padStart(2, '0')}_${base}_${stamp}.mp4`;
         const filePath = path.join(resolvedOutDir, filename);
 
@@ -133,14 +146,13 @@ export async function POST(request: NextRequest) {
           v2Name: detail?.v2_name || v2Name,
           objectId: oid,
           objectNonceId: detail?.object_nonce_id || nonce,
-          downloadUrl: detail?.download_url || '',
           fileSize,
         };
-        await fs.writeFile(filePath.replace('.mp4', '.json'), JSON.stringify(meta, null, 2), 'utf-8');
+        await fs.writeFile(path.join(resolvedOutDir, `${path.parse(filename).name}.json`), JSON.stringify(meta, null, 2), { flag: 'wx', mode: 0o600 });
 
         items.push({ index: idx + 1, title, publishTime, filePath, fileSize });
-      } catch (e: any) {
-        items.push({ index: idx + 1, title: c?.title || oid, error: e.message });
+      } catch {
+        items.push({ index: idx + 1, title: c?.title || oid, error: '此视频下载失败' });
       }
     }
 
@@ -153,6 +165,6 @@ export async function POST(request: NextRequest) {
       items,
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || '未知错误' }, { status: 500 });
+    return bodyErrorResponse(error) || NextResponse.json({ success: false, error: '下载失败，请稍后重试' }, { status: 500 });
   }
 }

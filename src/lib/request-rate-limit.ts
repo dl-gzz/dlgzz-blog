@@ -37,7 +37,7 @@ export function reserveRequest(
   };
 }
 
-export function trustedClientAddress(request: Request) {
+export function trustedClientAddress(request: { headers: Pick<Headers, 'get'> }) {
   // Production nginx overwrites X-Real-IP. Never use client-controlled XFF.
   const address = request.headers.get('x-real-ip') || '';
   return isIP(address) ? address : 'unknown';

@@ -1,9 +1,12 @@
 import { listCoursewareMdxPosts } from '@/lib/courseware-mdx';
+import { requireAdminRequest } from '@/lib/api-security';
 import { listDatabaseCoursewarePosts } from '@/lib/edu-content';
 import { hasPaidBlogAccess } from '@/lib/premium-access';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export async function GET(request: NextRequest) {
+  const access = await requireAdminRequest(request);
+  if ('response' in access) return access.response;
   try {
     const locale = request.nextUrl.searchParams.get('locale') || 'zh';
     const fsPosts = listCoursewareMdxPosts(locale);

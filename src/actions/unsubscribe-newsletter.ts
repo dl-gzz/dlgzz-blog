@@ -1,6 +1,6 @@
 'use server';
 
-import { getSession } from '@/lib/server';
+import { getOwnNewsletterEmail } from '@/lib/newsletter-access';
 import { unsubscribe } from '@/newsletter';
 import { createSafeActionClient } from 'next-safe-action';
 import { z } from 'zod';
@@ -17,8 +17,8 @@ const newsletterSchema = z.object({
 export const unsubscribeNewsletterAction = actionClient
   .schema(newsletterSchema)
   .action(async ({ parsedInput: { email } }) => {
-    const session = await getSession();
-    if (!session) {
+    const ownEmail = await getOwnNewsletterEmail(email, 'unsubscribe');
+    if (!ownEmail) {
       return {
         success: false,
         error: 'Unauthorized',
@@ -26,10 +26,10 @@ export const unsubscribeNewsletterAction = actionClient
     }
 
     try {
-      const unsubscribed = await unsubscribe(email);
+      const unsubscribed = await unsubscribe(ownEmail);
 
       if (!unsubscribed) {
-        console.error('unsubscribe newsletter error:', email);
+        console.error('[newsletter] unsubscribe failed');
         return {
           success: false,
           error: 'Failed to unsubscribe from the newsletter',
@@ -39,11 +39,11 @@ export const unsubscribeNewsletterAction = actionClient
       return {
         success: true,
       };
-    } catch (error) {
-      console.error('unsubscribe newsletter error:', error);
+    } catch {
+      console.error('[newsletter] unsubscribe failed');
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Something went wrong',
+        error: 'Failed to unsubscribe from the newsletter',
       };
     }
   });

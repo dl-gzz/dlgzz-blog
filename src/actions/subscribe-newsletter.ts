@@ -1,8 +1,7 @@
 'use server';
 
-import { sendEmail } from '@/mail';
-import { subscribe } from '@/newsletter';
-import { getLocale } from 'next-intl/server';
+import { getOwnNewsletterEmail } from '@/lib/newsletter-access';
+import { isSubscribed, subscribe } from '@/newsletter';
 import { createSafeActionClient } from 'next-safe-action';
 import { z } from 'zod';
 
@@ -18,37 +17,28 @@ const newsletterSchema = z.object({
 export const subscribeNewsletterAction = actionClient
   .schema(newsletterSchema)
   .action(async ({ parsedInput: { email } }) => {
-    // Do not check if the user is authenticated here
+    const ownEmail = await getOwnNewsletterEmail(email, 'subscribe');
+    if (!ownEmail) return { success: false, error: '请使用本人已验证的邮箱，稍后再试。' };
     try {
-      const subscribed = await subscribe(email);
+      if (await isSubscribed(ownEmail)) return { success: true };
+      const subscribed = await subscribe(ownEmail);
 
       if (!subscribed) {
-        console.error('subscribe newsletter error:', email);
+        console.error('[newsletter] subscribe failed');
         return {
           success: false,
           error: 'Failed to subscribe to the newsletter',
         };
       }
 
-      // Send a welcome email to the user
-      const locale = await getLocale();
-      await sendEmail({
-        to: email,
-        template: 'subscribeNewsletter',
-        context: {
-          email,
-        },
-        locale,
-      });
-
       return {
         success: true,
       };
-    } catch (error) {
-      console.error('subscribe newsletter error:', error);
+    } catch {
+      console.error('[newsletter] subscribe failed');
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Something went wrong',
+        error: 'Failed to subscribe to the newsletter',
       };
     }
   });

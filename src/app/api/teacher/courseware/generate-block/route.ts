@@ -1,4 +1,6 @@
 import { chatWithResolvedServerProvider } from '@/lib/ai/provider';
+import { requireAdminRequest, readBoundedJson, bodyErrorResponse } from '@/lib/api-security';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const maxDuration = 60;
@@ -189,8 +191,12 @@ ${idea}`;
 }
 
 export async function POST(request: NextRequest) {
+  const access = await requireAdminRequest(request);
+  if ('response' in access) return access.response;
+  const limited = requireRequestBudget('teacher-courseware-block', access.session.user.id, 5);
+  if (limited) return limited;
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 2_000_000) as Record<string, any>;
     const idea = readText(body.idea);
 
     if (!idea) {
@@ -242,6 +248,8 @@ export async function POST(request: NextRequest) {
       });
     }
   } catch (error) {
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
     return NextResponse.json(
       {
         success: false,

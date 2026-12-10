@@ -1,4 +1,6 @@
 import { getMembershipStatus } from '@/lib/membership';
+import { readBoundedJson, bodyErrorResponse } from '@/lib/api-security';
+import { requireRequestBudget, trustedClientAddress } from '@/lib/request-rate-limit';
 import {
   MiniappAuthError,
   getOptionalMiniappSession,
@@ -10,12 +12,17 @@ import { type NextRequest, NextResponse } from 'next/server';
 export const runtime = 'nodejs';
 
 export async function POST(request: NextRequest) {
+  const limited = requireRequestBudget('mp-link-ip', trustedClientAddress(request), 30, 600_000);
+  if (limited) return limited;
   try {
     // Authenticate WeChat before invoking any password verification.
-    if (!(await getOptionalMiniappSession(request))) {
+    const session = await getOptionalMiniappSession(request);
+    if (!session) {
       throw new MiniappAuthError('请先完成微信登录', 'UNAUTHORIZED');
     }
-    const body = await request.json().catch(() => ({}));
+    const sessionLimit = requireRequestBudget('mp-link-session', session.id, 5, 600_000);
+    if (sessionLimit) return sessionLimit;
+    const body = await readBoundedJson(request, 8_192) as Record<string, unknown>;
     const email = typeof body?.email === 'string' ? body.email.trim() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
     if (!email || email.length > 254 || !password || password.length > 128) {
@@ -36,6 +43,8 @@ export async function POST(request: NextRequest) {
       { headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
     if (error instanceof MiniappAuthError) {
       return NextResponse.json(
         { success: false, code: error.code, error: error.message },

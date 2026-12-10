@@ -7,6 +7,7 @@ import {
   reserveOneWorkOAuthPublicRequest,
 } from '@/lib/onework-oauth';
 import { type NextRequest, NextResponse } from 'next/server';
+import { reserveRequest } from '@/lib/request-rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -26,11 +27,17 @@ export async function POST(request: NextRequest) {
       );
     }
     const form = await readForm(request);
+    const subject = getOneWorkOAuthRequestRateLimitSubject(request);
+    // Keep the unknown-network fallback shared at the existing DB limit;
+    // where ingress supplies an address, cap pending device creation per peer.
+    const burst = subject === 'unknown-network'
+      ? null
+      : reserveRequest('onework-device-pending', subject, 5, 10 * 60_000);
     const reservation = await reserveOneWorkOAuthPublicRequest({
       kind: 'device_code_ip',
-      subject: getOneWorkOAuthRequestRateLimitSubject(request),
+      subject,
     });
-    if (!reservation.allowed) {
+    if (!reservation.allowed || (burst && !burst.allowed)) {
       return NextResponse.json(
         {
           error: 'slow_down',
@@ -40,7 +47,7 @@ export async function POST(request: NextRequest) {
           status: 429,
           headers: {
             'Cache-Control': 'no-store',
-            'Retry-After': String(reservation.retryAfterSeconds),
+            'Retry-After': String(Math.max(reservation.retryAfterSeconds, burst && !burst.allowed ? burst.retryAfter : 0)),
           },
         }
       );

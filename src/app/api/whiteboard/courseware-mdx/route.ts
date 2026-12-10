@@ -33,6 +33,9 @@ export async function GET(request: NextRequest) {
     const slug = request.nextUrl.searchParams.get('slug') || '';
     const locale = request.nextUrl.searchParams.get('locale') || 'zh';
     const studentId = request.nextUrl.searchParams.get('studentId') || '';
+    if (studentId && !/^[A-Za-z0-9_-]{1,100}$/.test(studentId)) {
+      return NextResponse.json({ success: false, error: '学生标识格式无效' }, { status: 400 });
+    }
 
     if (!slug.trim()) {
       return NextResponse.json(

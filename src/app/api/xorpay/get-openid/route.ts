@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getBaseUrl } from '@/lib/urls/urls';
 
 /**
  * Get OpenID from XorPay
@@ -6,7 +7,7 @@ import { NextRequest, NextResponse } from 'next/server';
  *
  * Usage: Redirect user to this endpoint, XorPay will redirect back with openid
  */
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   try {
     const appId = process.env.XORPAY_APP_ID;
     if (!appId) {
@@ -16,10 +17,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Get callback URL from query params or use default
-    const searchParams = req.nextUrl.searchParams;
-    const callbackUrl = searchParams.get('callback') ||
-      `${process.env.NEXT_PUBLIC_BASE_URL}/api/xorpay/openid-callback`;
+    const callbackUrl = new URL('/api/xorpay/openid-callback', getBaseUrl()).toString();
 
     // Encode callback URL
     const encodedCallback = encodeURIComponent(callbackUrl);
@@ -27,7 +25,6 @@ export async function GET(req: NextRequest) {
     // Redirect to XorPay OpenID endpoint
     const xorpayUrl = `https://xorpay.com/api/openid/${appId}?callback=${encodedCallback}`;
 
-    console.log('Redirecting to XorPay OpenID:', xorpayUrl);
 
     return NextResponse.redirect(xorpayUrl);
   } catch (error: any) {

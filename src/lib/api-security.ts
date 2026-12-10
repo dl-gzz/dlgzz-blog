@@ -189,7 +189,9 @@ export function requireSameOrigin(request: Request) {
   }
 
   const allowedOrigins = new Set<string>();
-  for (const candidate of [getBaseUrl(), getLocalClientOrigin()]) {
+  const candidates = [getBaseUrl(), getLocalClientOrigin()];
+  if (process.env.NODE_ENV !== 'production') candidates.push(request.url);
+  for (const candidate of candidates) {
     try {
       allowedOrigins.add(new URL(candidate).origin);
     } catch {

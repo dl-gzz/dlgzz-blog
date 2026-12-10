@@ -50,10 +50,37 @@ export interface BridgeProvisionResponse {
 }
 
 export function isHermesBridgeConfigured() {
-  return Boolean(getBridgeUrl());
+  return Boolean(getBridgeUrl() && process.env.HERMES_BRIDGE_TOKEN?.trim());
 }
 
-export async function provisionHermesAssistant(payload: BridgeProvisionPayload) {
+/** Trusted server-to-server owner lookup; contains no activation QR or token. */
+export async function getHermesAssistantOwner(
+  assistantId: string
+): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(assistantId)) return null;
+  const bridgeUrl = getBridgeUrl();
+  if (!bridgeUrl) throw new Error('Hermes Bridge not configured');
+  // The already-deployed bridge's authenticated registry is authoritative.
+  const response = await fetch(new URL('/admin/assistants', bridgeUrl), {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(getBridgeTimeoutMs()),
+    headers: getBridgeHeaders(),
+    redirect: 'error',
+  });
+  const data = await response.json();
+  if (!response.ok || data?.success !== true || !Array.isArray(data.assistants)) {
+    throw new Error('Hermes ownership could not be verified');
+  }
+  const matches = data.assistants.filter((entry: unknown) =>
+    !!entry && typeof entry === 'object' && 'assistantId' in entry && entry.assistantId === assistantId
+  );
+  const owner = matches.length === 1 ? matches[0].userId : null;
+  return typeof owner === 'string' && owner.trim() && owner.length <= 256 ? owner : null;
+}
+
+export async function provisionHermesAssistant(
+  payload: BridgeProvisionPayload
+) {
   const bridgeUrl = getBridgeUrl();
   if (!bridgeUrl) {
     throw new Error('Hermes Bridge 尚未配置');
@@ -61,6 +88,7 @@ export async function provisionHermesAssistant(payload: BridgeProvisionPayload) 
 
   const response = await fetch(new URL('/assistants/provision', bridgeUrl), {
     method: 'POST',
+    redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(getBridgeTimeoutMs()),
     headers: {
@@ -69,12 +97,12 @@ export async function provisionHermesAssistant(payload: BridgeProvisionPayload) 
     },
     body: JSON.stringify(payload),
   });
-  const data = (await response.json().catch(() => null)) as
-    | BridgeProvisionResponse
-    | null;
+  const data = (await response
+    .json()
+    .catch(() => null)) as BridgeProvisionResponse | null;
 
   if (!response.ok || !data?.success) {
-    throw new Error(data?.error || 'Hermes Bridge 创建助手失败');
+    throw new Error('Hermes Bridge 创建助手失败');
   }
 
   return data;
@@ -91,16 +119,17 @@ export async function getHermesActivationStatus(assistantId: string) {
 
   const response = await fetch(url, {
     method: 'GET',
+    redirect: 'error',
     cache: 'no-store',
     signal: AbortSignal.timeout(getBridgeTimeoutMs()),
     headers: getBridgeHeaders(),
   });
-  const data = (await response.json().catch(() => null)) as
-    | BridgeProvisionResponse
-    | null;
+  const data = (await response
+    .json()
+    .catch(() => null)) as BridgeProvisionResponse | null;
 
   if (!response.ok || !data?.success) {
-    throw new Error(data?.error || 'Hermes Bridge 查询激活状态失败');
+    throw new Error('Hermes Bridge 查询激活状态失败');
   }
 
   return data;
@@ -119,7 +148,7 @@ function getBridgeUrl() {
 
 function getBridgeHeaders(): Record<string, string> {
   const token = process.env.HERMES_BRIDGE_TOKEN?.trim();
-  if (!token) return {};
+  if (!token) throw new Error('Hermes Bridge authentication is not configured');
 
   return {
     Authorization: `Bearer ${token}`,

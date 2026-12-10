@@ -14,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { CheckCircle2, KeyRound, Loader2, XCircle } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 type DeviceAuthorization = {
   eligible: boolean;
@@ -78,15 +78,6 @@ export function OneWorkDeviceActivation() {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    const initialCode = normalizeCode(
-      new URLSearchParams(window.location.search).get('user_code') || ''
-    );
-    if (!initialCode) return;
-    setCode(initialCode);
-    void lookup(initialCode);
-  }, [lookup]);
 
   async function decide(decision: 'approve' | 'deny') {
     setBusy(decision);

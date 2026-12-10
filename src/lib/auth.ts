@@ -6,6 +6,9 @@ import { getLocalClientOrigin } from '@/lib/local-client-origin';
 import { sendEmail } from '@/mail';
 import { subscribe } from '@/newsletter';
 import { betterAuth } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { membershipEntitlement, oneworkEntitlement, payment } from '@/db/schema';
+import { eq } from 'drizzle-orm';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { admin } from 'better-auth/plugins';
 import { parse as parseCookies } from 'cookie';
@@ -44,8 +47,9 @@ function getTrustedOrigins(_request?: Request) {
       [
         getBaseUrl(),
         getLocalClientOrigin(),
-        'http://localhost:3000',
-        'http://127.0.0.1:3000',
+        ...(process.env.NODE_ENV !== 'production'
+          ? ['http://localhost:3000', 'http://127.0.0.1:3000']
+          : []),
         ...envOrigins,
       ]
         .map(normalizeTrustedOrigin)
@@ -89,6 +93,14 @@ const trustedSocialProviders = Object.keys(socialProviders);
 export const auth = betterAuth({
   baseURL: getBaseUrl(),
   trustedOrigins: getTrustedOrigins,
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      if (ctx.path === '/delete-user' &&
+          (typeof ctx.body?.password !== 'string' || !ctx.body.password)) {
+        throw new APIError('BAD_REQUEST', { message: '请输入当前密码以确认删除账号' });
+      }
+    }),
+  },
   appName: defaultMessages.Metadata.name,
   database: drizzleAdapter(await getDb(), {
     provider: 'pg', // or "mysql", "sqlite"
@@ -167,11 +179,23 @@ export const auth = betterAuth({
       customerId: {
         type: 'string',
         required: false,
+        input: false,
       },
     },
     // https://www.better-auth.com/docs/concepts/users-accounts#delete-user
     deleteUser: {
       enabled: true,
+      async beforeDelete(account) {
+        const db = await getDb();
+        const records = await Promise.all([
+          db.select({ id: payment.id }).from(payment).where(eq(payment.userId, account.id)).limit(1),
+          db.select({ id: membershipEntitlement.id }).from(membershipEntitlement).where(eq(membershipEntitlement.userId, account.id)).limit(1),
+          db.select({ id: oneworkEntitlement.id }).from(oneworkEntitlement).where(eq(oneworkEntitlement.userId, account.id)).limit(1),
+        ]);
+        if (records.some((items) => items.length > 0)) {
+          throw new APIError('FORBIDDEN', { message: '此账号有关联支付或权益记录，请联系客服办理删除。' });
+        }
+      },
     },
   },
   databaseHooks: {
@@ -238,5 +262,5 @@ function isEmailVerificationRequired() {
  */
 export function getLocaleFromRequest(request?: Request): Locale {
   const cookies = parseCookies(request?.headers.get('cookie') ?? '');
-  return (cookies[LOCALE_COOKIE_NAME] as Locale) ?? routing.defaultLocale;
+  return routing.locales.find((locale) => locale === cookies[LOCALE_COOKIE_NAME]) ?? routing.defaultLocale;
 }

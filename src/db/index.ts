@@ -5,6 +5,7 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from './schema';
+import { resolveDatabaseSsl } from './ssl';
 
 let db: ReturnType<typeof drizzle> | null = null;
 
@@ -13,31 +14,6 @@ function envInteger(name: string, fallback: number, minimum: number, maximum: nu
   return Number.isInteger(value) && value >= minimum && value <= maximum
     ? value
     : fallback;
-}
-
-function resolveSslOption(connectionString: string) {
-  const explicit = (process.env.DATABASE_SSL || '').trim().toLowerCase();
-
-  if (explicit === 'false' || explicit === 'disable' || explicit === 'off') {
-    return false;
-  }
-
-  if (explicit === 'true' || explicit === 'require' || explicit === 'on') {
-    return 'require' as const;
-  }
-
-  // Supabase / Neon / managed poolers usually require SSL in production.
-  if (
-    connectionString.includes('supabase.com') ||
-    connectionString.includes('neon.tech') ||
-    connectionString.includes('pooler.') ||
-    process.env.NODE_ENV === 'production'
-  ) {
-    return 'require' as const;
-  }
-
-  // Keep local / self-hosted databases compatible by default.
-  return false;
 }
 
 export async function getDb() {
@@ -54,7 +30,7 @@ export async function getDb() {
 
   const client = postgres(connectionString, {
     prepare: false,
-    ssl: resolveSslOption(connectionString),
+    ssl: resolveDatabaseSsl(connectionString),
     // 每个应用实例的连接上限；扩容时需保证：实例数 × 此值 < 数据库上限。
     max: envInteger('DATABASE_POOL_MAX', 10, 1, 100),
     idle_timeout: envInteger('DATABASE_IDLE_TIMEOUT_SECONDS', 20, 5, 300),

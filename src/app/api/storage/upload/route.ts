@@ -1,14 +1,23 @@
 import { uploadFile } from '@/storage';
+import { bodyErrorResponse, readBoundedFormData, requireSession, requireSameOrigin } from '@/lib/api-security';
+import { uploadedImageType } from '@/lib/upload-policy';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { StorageError } from '@/storage/types';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export async function POST(request: NextRequest) {
+  const csrf = requireSameOrigin(request);
+  if (csrf) return csrf;
+  const access = await requireSession();
+  if ('response' in access) return access.response;
+  const limited = requireRequestBudget('image-upload', access.session.user.id, 20);
+  if (limited) return limited;
   try {
-    const formData = await request.formData();
-    const file = formData.get('file') as File | null;
-    const folder = formData.get('folder') as string | null;
+    const formData = await readBoundedFormData(request, 11 * 1024 * 1024);
+    const file = formData.get('file');
+    const folder = formData.get('folder');
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
@@ -31,22 +40,31 @@ export async function POST(request: NextRequest) {
 
     // Convert File to Buffer
     const buffer = Buffer.from(await file.arrayBuffer());
+    const detected = uploadedImageType(buffer);
+    if (!detected || detected.mime !== file.type) {
+      return NextResponse.json({ error: 'Invalid image contents' }, { status: 400 });
+    }
+    if (folder !== null && (typeof folder !== 'string' ||
+        folder.length > 120 || !/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(folder))) {
+      return NextResponse.json({ error: 'Invalid upload folder' }, { status: 400 });
+    }
 
     // Upload to storage
     const result = await uploadFile(
       buffer,
-      file.name,
-      file.type,
-      folder || undefined
+      `image.${detected.extension}`,
+      detected.mime,
+      `users/${encodeURIComponent(access.session.user.id)}${folder ? `/${folder}` : ''}`
     );
 
-    console.log('uploadFile, result', result);
     return NextResponse.json(result);
   } catch (error) {
-    console.error('Error uploading file:', error);
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
+    console.error('[storage] image upload failed');
 
     if (error instanceof StorageError) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ error: 'Storage unavailable' }, { status: 500 });
     }
 
     return NextResponse.json(
@@ -55,12 +73,3 @@ export async function POST(request: NextRequest) {
     );
   }
 }
-
-// Increase the body size limit for file uploads (default is 4MB)
-export const config = {
-  api: {
-    bodyParser: {
-      sizeLimit: '10mb',
-    },
-  },
-};

@@ -6,6 +6,16 @@ import createNextIntlPlugin from 'next-intl/plugin';
  * https://nextjs.org/docs/app/api-reference/config/next-config-js
  */
 const nextConfig: NextConfig = {
+  async headers() {
+    return ['/oauth/:path*', '/onework/oauth/:path*', '/:locale/onework/oauth/:path*'].map((source) => ({
+      source,
+      headers: [
+        { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+        { key: 'X-Frame-Options', value: 'DENY' },
+        { key: 'Cache-Control', value: 'no-store' },
+      ],
+    }));
+  },
   // Docker standalone output
   ...(process.env.DOCKER_BUILD === 'true' && { output: 'standalone' }),
 

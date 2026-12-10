@@ -72,7 +72,6 @@ export async function POST(request: NextRequest) {
   try {
     const result = await ensureMembershipCompanionForUser({
       userId,
-      employeeId: readString(body.employeeId) || undefined,
       personaId: readString(body.personaId) || null,
       personaPrompt: readString(body.personaPrompt) || null,
     });

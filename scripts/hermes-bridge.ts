@@ -12,6 +12,7 @@ import {
 } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
+import { BridgeRequestError, isBridgeAuthorized, readBridgeJson } from '../src/lib/hermes-bridge-security';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -227,10 +228,10 @@ const server = createServer(async (request, response) => {
       error: '未知 Hermes Bridge 路径',
     });
   } catch (error) {
-    sendJson(response, 500, {
+    sendJson(response, error instanceof BridgeRequestError ? error.status : 500, {
       success: false,
-      code: 'BRIDGE_INTERNAL_ERROR',
-      error: error instanceof Error ? error.message : 'Hermes Bridge 内部错误',
+      code: error instanceof BridgeRequestError ? 'INVALID_REQUEST_BODY' : 'BRIDGE_INTERNAL_ERROR',
+      error: error instanceof BridgeRequestError ? '请求体无效' : 'Hermes Bridge 内部错误',
     });
   }
 });
@@ -1588,24 +1589,7 @@ function readActivations() {
 }
 
 function isAuthorized(request: IncomingMessage, pathname = '/') {
-  const acceptedTokens =
-    pathname === '/api/learning-assistant/run'
-      ? [TOKEN, LEARNING_ASSISTANT_TOKEN].filter(Boolean)
-      : [TOKEN].filter(Boolean);
-
-  if (!acceptedTokens.length) return true;
-
-  const authorization = request.headers.authorization || '';
-  const bridgeToken = request.headers['x-hermes-bridge-token'];
-  const rawBridgeToken = Array.isArray(bridgeToken)
-    ? bridgeToken[0]
-    : bridgeToken;
-
-  return acceptedTokens.some(
-    (token) =>
-      authorization === `Bearer ${token}` ||
-      String(rawBridgeToken || '').trim() === token
-  );
+  return isBridgeAuthorized(request.headers, pathname, TOKEN, LEARNING_ASSISTANT_TOKEN);
 }
 
 function readRequiredString(value: unknown, fieldName: string) {
@@ -1712,24 +1696,7 @@ function buildProfileName({
   return `bot${readableRole}${hash}`.slice(0, 32);
 }
 
-function readJson(request: IncomingMessage) {
-  return new Promise<unknown>((resolve, reject) => {
-    const chunks: Buffer[] = [];
-
-    request.on('data', (chunk) => {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    });
-    request.on('end', () => {
-      try {
-        const text = Buffer.concat(chunks).toString('utf8');
-        resolve(text ? JSON.parse(text) : {});
-      } catch (error) {
-        reject(error);
-      }
-    });
-    request.on('error', reject);
-  });
-}
+const readJson = readBridgeJson;
 
 function sendJson(
   response: ServerResponse,
@@ -1738,6 +1705,7 @@ function sendJson(
 ) {
   response.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'private, no-store',
   });
   response.end(JSON.stringify(payload));
 }

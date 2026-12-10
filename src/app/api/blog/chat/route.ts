@@ -9,6 +9,8 @@ import { blogSource } from '@/lib/source';
 import { getSession } from '@/lib/server';
 import { userHasPaidBlogAccess } from '@/lib/premium-access';
 import { readBlogMarkdown } from '@/lib/blog-markdown';
+import { bodyErrorResponse, readBoundedJson, requireSameOrigin } from '@/lib/api-security';
+import { requireRequestBudget, trustedClientAddress } from '@/lib/request-rate-limit';
 
 // 估算 token 数量 (粗略估算: 1 token ≈ 4 字符)
 function estimateTokens(text: string): number {
@@ -16,11 +18,27 @@ function estimateTokens(text: string): number {
 }
 
 export async function POST(req: NextRequest) {
+  const csrf = requireSameOrigin(req);
+  if (csrf) return csrf;
+  const limited = requireRequestBudget('blog-ai-ip', trustedClientAddress(req), 10);
+  if (limited) return limited;
+  const session = await getSession();
+  if (!session?.user?.id) {
+    return NextResponse.json({ error: '请先登录才能使用 AI 问答' }, { status: 401 });
+  }
+  if (!(await userHasPaidBlogAccess(session.user.id))) {
+    return NextResponse.json({ error: '仅付费会员可使用文章 AI 问答，免费文章仍可直接阅读' }, { status: 403 });
+  }
+  const accountLimited = requireRequestBudget('blog-ai-user', session.user.id, 100, 86_400_000);
+  if (accountLimited) return accountLimited;
   try {
-    const { slug, question, locale = 'zh' } = await req.json();
+    const body = await readBoundedJson(req, 32_000) as Record<string, unknown> | null;
+    const { slug, question, locale = 'zh' } = body ?? {};
 
     // 验证必填参数
-    if (!slug || !question) {
+    if (typeof slug !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(slug) ||
+        typeof question !== 'string' || !question.trim() || question.length > 4000 ||
+        (locale !== 'zh' && locale !== 'en')) {
       return NextResponse.json(
         { error: '缺少必需参数: slug 和 question' },
         { status: 400 }
@@ -39,30 +57,6 @@ export async function POST(req: NextRequest) {
 
     const articleTitle = post.data.title;
     const articleDescription = post.data.description;
-    const isPremium = post.data.premium || false;
-
-    // 如果是付费文章，检查用户权限
-    if (isPremium) {
-      const session = await getSession();
-
-      // 检查是否登录
-      if (!session?.user) {
-        return NextResponse.json(
-          { error: '请先登录才能使用付费文章的 AI 问答功能' },
-          { status: 401 }
-        );
-      }
-
-      // 检查是否有付费权限
-      const hasPremiumAccess = await userHasPaidBlogAccess(session.user.id);
-      if (!hasPremiumAccess) {
-        return NextResponse.json(
-          { error: '此文章为付费内容，请升级订阅后使用 AI 问答功能' },
-          { status: 403 }
-        );
-      }
-    }
-
     const apiKey = process.env.DEEPSEEK_API_KEY || process.env.OPENAI_API_KEY;
     if (!apiKey) {
       return NextResponse.json({ error: 'AI 密钥未配置' }, { status: 500 });
@@ -76,8 +70,8 @@ export async function POST(req: NextRequest) {
     try {
       const markdown = await readBlogMarkdown(locale, post.slugs.join('/'));
       articleContent = markdown.replace(/^import\s+.*$/gm, '').trim();
-    } catch (error) {
-      console.error('读取文件失败:', error);
+    } catch {
+      console.error('[blog-ai] article source unavailable');
       return NextResponse.json(
         { error: '无法读取文章内容' },
         { status: 500 }
@@ -180,7 +174,9 @@ ${articleContent}
     });
 
   } catch (error: any) {
-    console.error('AI 问答错误:', error);
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
+    console.error('AI 问答错误:', error instanceof Error ? error.name : 'Error');
 
     // 处理 API 错误
     if (error?.status === 401) {
@@ -200,7 +196,6 @@ ${articleContent}
     return NextResponse.json(
       {
         error: '服务器错误,请稍后重试',
-        details: error?.message || '未知错误'
       },
       { status: 500 }
     );

@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { createHash } from 'crypto';
 import { getDb } from '@/db';
 import { payment, user, xorpayOrderSnapshot } from '@/db/schema';
+import { sealCheckoutTicket } from '@/lib/checkout-ticket';
 import { findPlanByPriceId, findPriceInPlan } from '@/lib/price-plan';
 import { desc, eq } from 'drizzle-orm';
 import type {
@@ -233,6 +234,13 @@ export class XorPayProvider implements PaymentProvider {
         periodEnd.setFullYear(periodEnd.getFullYear() + 1);
       }
 
+      const gatewayExpiry = Number(result.expires_in);
+      const expiresIn = Number.isSafeInteger(gatewayExpiry) && gatewayExpiry > 0
+        ? Math.min(gatewayExpiry, 7200) : 7200;
+      const ticket = sealCheckoutTicket({
+        orderId: aoid, userId, qr: result.info.qr, expiresAt: Date.now() + expiresIn * 1000,
+      });
+
       // Save the payment and trusted request fields together, or neither.
       const paymentId = randomUUID();
       await db.transaction(async (tx) => {
@@ -261,17 +269,12 @@ export class XorPayProvider implements PaymentProvider {
         });
       });
 
-      // Return payment URL with QR code data
-      // Encode QR code and expiry info in URL for immediate use
-      const qrCodeUrl = encodeURIComponent(result.info.qr);
-      const expiresIn = result.expires_in || 7200;
-
       const encodedReturnUrl = successUrl
         ? `&return_url=${encodeURIComponent(successUrl)}`
         : '';
 
       return {
-        url: `${process.env.NEXT_PUBLIC_BASE_URL}/payment/checkout?aoid=${encodeURIComponent(aoid)}&qr=${qrCodeUrl}&expires=${expiresIn}&expires_at=${Date.now() + Number(expiresIn) * 1000}${encodedReturnUrl}`,
+        url: `${process.env.NEXT_PUBLIC_BASE_URL}/payment/checkout?aoid=${encodeURIComponent(aoid)}&ticket=${encodeURIComponent(ticket)}${encodedReturnUrl}`,
         id: aoid, // XorPay order ID
       };
     } catch (error) {

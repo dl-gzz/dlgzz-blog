@@ -129,6 +129,9 @@ export async function redeemUnifiedMembership({
       .select()
       .from(oneworkEntitlement)
       .where(eq(oneworkEntitlement.userId, userId));
+    if (!granted.packIds.includes(ALL_PACKS_GRANT)) {
+      return { packs: granted.packIds, monthlyQuota: granted.monthlyQuota };
+    }
     const grantedRows = rows.filter(
       (row) =>
         granted.packIds.includes(row.knowledgePackId) && row.status === 'active'

@@ -906,12 +906,10 @@ export function getDefaultCompanionEmployeeId() {
 
 export async function ensureMembershipCompanionForUser({
   userId,
-  employeeId = DEFAULT_COMPANION_EMPLOYEE_ID,
   personaId,
   personaPrompt,
 }: {
   userId: string;
-  employeeId?: string | null;
   personaId?: string | null;
   personaPrompt?: string | null;
 }): Promise<{
@@ -928,9 +926,7 @@ export async function ensureMembershipCompanionForUser({
     throw new Error('请先开通会员，再激活长期陪伴者');
   }
 
-  const target = await getActiveWorkerEmployee(
-    employeeId || DEFAULT_COMPANION_EMPLOYEE_ID
-  );
+  const target = await getActiveWorkerEmployee(DEFAULT_COMPANION_EMPLOYEE_ID);
   if (!target) {
     throw new Error('默认陪伴者尚未上架或缺少灵魂文档');
   }
@@ -1010,7 +1006,7 @@ function isCompanionMembershipRequired() {
   if (['1', 'true', 'yes', 'on'].includes(value)) return true;
   if (['0', 'false', 'no', 'off'].includes(value)) return false;
 
-  return false;
+  return true;
 }
 
 function getOpenCompanionEntitlement(): MembershipEntitlement {

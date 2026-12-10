@@ -1,5 +1,6 @@
 'use client';
 
+import { safeLocalRedirect } from '@/lib/safe-redirect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'react-qr-code';
@@ -8,14 +9,13 @@ export default function CheckoutPage() {
   const params = useSearchParams();
   const router = useRouter();
   const aoid = params.get('aoid');
-  const qr = params.get('qr');
-  const expires = params.get('expires');
-  const absoluteExpiry = params.get('expires_at');
+  const ticket = params.get('ticket');
   const returnUrl = params.get('return_url');
   const [error, setError] = useState('');
   const [paid, setPaid] = useState(false);
   const [checking, setChecking] = useState(false);
   const [remaining, setRemaining] = useState<number | null>(null);
+  const [checkout, setCheckout] = useState<{ orderId: string; ticket: string; qr: string; expiresAt: number } | null>(null);
   const [amount, setAmount] = useState<number | null>(null);
   const [authRequired, setAuthRequired] = useState(false);
   const inFlight = useRef(false);
@@ -94,31 +94,32 @@ export default function CheckoutPage() {
   }, [checkStatus]);
 
   useEffect(() => {
-    if (!aoid) return;
-    // New orders include an absolute deadline. Preserve legacy URL deadlines
-    // in this tab so refreshing an old checkout cannot restart its timer.
-    const seconds = Number(expires);
-    let deadline = Number(absoluteExpiry);
-    if (!Number.isFinite(deadline) || deadline <= 0) {
-      const key = 'checkout-expiry:' + aoid;
-      try {
-        deadline = Number(sessionStorage.getItem(key));
-      } catch {}
-      if (!Number.isFinite(deadline) || deadline <= 0) {
-        deadline =
-          Date.now() +
-          (Number.isFinite(seconds) && seconds > 0 ? seconds : 7200) * 1000;
-        try {
-          sessionStorage.setItem(key, String(deadline));
-        } catch {}
+    if (!aoid || !ticket) return;
+    const controller = new AbortController();
+    void fetch('/api/xorpay/checkout-ticket', {
+      method: 'POST', cache: 'no-store', signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: aoid, ticket }),
+    }).then(async (response) => {
+      if (response.status === 401 && !controller.signal.aborted) setAuthRequired(true);
+      if (!response.ok) return;
+      const data = await response.json();
+      if (!controller.signal.aborted && typeof data.qr === 'string' && Number.isSafeInteger(data.expiresAt)) {
+        setCheckout({ orderId: aoid, ticket, qr: data.qr, expiresAt: data.expiresAt });
       }
-    }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [aoid, ticket]);
+
+  const currentCheckout = checkout?.orderId === aoid && checkout?.ticket === ticket ? checkout : null;
+  useEffect(() => {
+    if (!currentCheckout) return;
     const tick = () =>
-      setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+      setRemaining(Math.max(0, Math.ceil((currentCheckout.expiresAt - Date.now()) / 1000)));
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [aoid, expires, absoluteExpiry]);
+  }, [currentCheckout]);
 
   useEffect(() => {
     if (!paid || !aoid) return;
@@ -133,7 +134,7 @@ export default function CheckoutPage() {
           url.searchParams.set('checkout', 'success');
           url.searchParams.set('session_id', aoid);
           url.searchParams.set('aoid', aoid);
-          target = url.pathname + url.search + url.hash;
+          target = safeLocalRedirect(url.pathname + url.search + url.hash, target);
         }
       } catch {}
     }
@@ -141,7 +142,8 @@ export default function CheckoutPage() {
     return () => clearTimeout(timer);
   }, [paid, aoid, router, returnUrl]);
 
-  const expired = remaining === 0;
+  const expired = remaining === 0 || !!currentCheckout && currentCheckout.expiresAt <= Date.now();
+  const qr = currentCheckout?.qr;
   const checkoutUrl = '/payment/checkout?' + params.toString();
   return (
     <main className="min-h-screen bg-muted/30 px-4 py-10">

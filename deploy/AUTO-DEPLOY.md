@@ -16,6 +16,8 @@ Current server: Tencent Cloud Shanghai CVM, existing `dlgzz-deploy.timer` and `d
 
 Validation: `python3 scripts/test-github-release.py` covers no-op, build failure preserving live app, health failure rollback, and successful revision receipt.
 
+Before enabling strict database TLS, verify the database hostname and CA chain from the CVM. Set `DATABASE_SSL=verify-full` in the existing production config; if the provider uses a private CA, mount its certificate read-only in the app container and set `DATABASE_SSL_CA_PATH`. Both the application connection and blog search use the same policy. An unset mode preserves compatibility; it does not verify the certificate. Never put private downloads in `public/files`; deploy them under `private-files` or mount that directory privately.
+
 ## Build cache retention
 
 Dependency installation uses empty MDX collection directories, independent of article content. The builder regenerates MDX from the actual content before building. Next compilation cache is removed in the same build instruction so it is not persisted in the completed layer.

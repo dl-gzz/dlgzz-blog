@@ -4,20 +4,22 @@
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { getSession } from '@/lib/server';
-import { hasAccessToPremiumContent } from '@/lib/premium-access';
+import { userHasPaidBlogAccess } from '@/lib/premium-access';
+import { resolveDownloadFile } from '@/lib/download-policy';
 import { getDb } from '@/db';
 import { fileDownload } from '@/db/schema';
 import { nanoid } from 'nanoid';
 import path from 'path';
-import fs from 'fs';
+import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
+import { requireRequestBudget, trustedClientAddress } from '@/lib/request-rate-limit';
 
 export async function GET(req: NextRequest) {
+  const limited = requireRequestBudget('file-download', trustedClientAddress(req), 60);
+  if (limited) return limited;
   try {
-    const db = await getDb();
     const searchParams = req.nextUrl.searchParams;
     const fileKey = searchParams.get('key');
-    const requireAuth = searchParams.get('auth') === 'true';
-    const requirePremium = searchParams.get('premium') === 'true';
 
     if (!fileKey) {
       return NextResponse.json(
@@ -26,9 +28,14 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // 权限检查
-    if (requireAuth || requirePremium) {
-      const session = await getSession();
+    const file = await resolveDownloadFile(process.cwd(), fileKey);
+    if (!file) {
+      return NextResponse.json({ error: '文件不存在或路径无效' }, { status: 404 });
+    }
+    const requirePremium = file.access === 'premium';
+    const requireAuth = file.access !== 'public';
+    const session = await getSession();
+    if (requireAuth) {
 
       // 检查是否登录
       if (!session?.user) {
@@ -40,7 +47,7 @@ export async function GET(req: NextRequest) {
 
       // 检查是否需要付费订阅
       if (requirePremium) {
-        const hasPremium = await hasAccessToPremiumContent();
+        const hasPremium = await userHasPaidBlogAccess(session.user.id);
         if (!hasPremium) {
           return NextResponse.json(
             { error: '此文件需要付费订阅才能下载，请升级您的订阅计划' },
@@ -50,43 +57,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 构建文件路径
-    // 受保护的文件放在 private-files 目录
-    // 公开文件放在 public/files 目录
-    let filePath: string;
-
-    if (requireAuth || requirePremium) {
-      // 受保护的文件
-      filePath = path.join(process.cwd(), 'private-files', fileKey);
-    } else {
-      // 公开文件
-      filePath = path.join(process.cwd(), 'public', 'files', fileKey);
-    }
-
-    // 安全检查：防止路径遍历攻击
-    const normalizedPath = path.normalize(filePath);
-    const baseDir = requireAuth || requirePremium
-      ? path.join(process.cwd(), 'private-files')
-      : path.join(process.cwd(), 'public', 'files');
-
-    if (!normalizedPath.startsWith(baseDir)) {
-      return NextResponse.json(
-        { error: '非法的文件路径' },
-        { status: 400 }
-      );
-    }
-
-    // 检查文件是否存在
-    if (!fs.existsSync(normalizedPath)) {
-      return NextResponse.json(
-        { error: '文件不存在' },
-        { status: 404 }
-      );
-    }
-
-    // 读取文件
-    const fileBuffer = fs.readFileSync(normalizedPath);
-    const fileName = path.basename(normalizedPath);
+    const fileName = file.fileName;
 
     // 获取文件的 MIME 类型
     const ext = path.extname(fileName).toLowerCase();
@@ -109,22 +80,22 @@ export async function GET(req: NextRequest) {
     const contentType = mimeTypes[ext] || 'application/octet-stream';
 
     // 获取用户信息
-    const session = await getSession();
     const userId = session?.user?.id || null;
     const userEmail = session?.user?.email || null;
 
     // 获取请求信息
-    const ipAddress = req.headers.get('x-forwarded-for') || req.headers.get('x-real-ip') || 'unknown';
+    const ipAddress = trustedClientAddress(req);
     const userAgent = req.headers.get('user-agent') || 'unknown';
     const referer = req.headers.get('referer') || null;
 
     // 记录下载统计到数据库
     try {
+      const db = await getDb();
       await db.insert(fileDownload).values({
         id: nanoid(),
         fileKey,
         fileName,
-        fileSize: fileBuffer.length,
+        fileSize: file.size,
         userId,
         userEmail,
         ipAddress,
@@ -133,22 +104,20 @@ export async function GET(req: NextRequest) {
         requireAuth,
         requirePremium,
       });
-      console.log(`✅ Download stats recorded for: ${fileName}`);
     } catch (dbError) {
       // 统计记录失败不影响下载
-      console.warn('⚠️ Failed to record download stats (database not configured):', dbError instanceof Error ? dbError.message : 'Unknown error');
+      console.warn('Failed to record download stats:', dbError instanceof Error ? dbError.name : 'Error');
     }
 
-    // 控制台日志
-    console.log(`File downloaded: ${fileName} by user: ${userEmail || 'anonymous'}`);
 
     // 返回文件
-    return new NextResponse(fileBuffer, {
+    return new NextResponse(Readable.toWeb(createReadStream(file.filePath)) as ReadableStream<Uint8Array>, {
       headers: {
         'Content-Type': contentType,
         'Content-Disposition': `attachment; filename="${encodeURIComponent(fileName)}"`,
-        'Content-Length': fileBuffer.length.toString(),
-        'Cache-Control': 'private, max-age=0',
+        'Content-Length': file.size.toString(),
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
 

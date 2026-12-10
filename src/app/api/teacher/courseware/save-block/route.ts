@@ -1,4 +1,5 @@
 import { savePromptBlockToDatabase } from '@/lib/edu-content';
+import { requireAdminRequest, readBoundedJson, bodyErrorResponse } from '@/lib/api-security';
 import { type NextRequest, NextResponse } from 'next/server';
 
 function readText(value: unknown, fallback = '') {
@@ -6,8 +7,10 @@ function readText(value: unknown, fallback = '') {
 }
 
 export async function POST(request: NextRequest) {
+  const access = await requireAdminRequest(request);
+  if ('response' in access) return access.response;
   try {
-    const body = await request.json();
+    const body = await readBoundedJson(request, 1_000_000) as Record<string, unknown>;
     const mdx = readText(body.mdx);
 
     if (!mdx) {
@@ -33,6 +36,8 @@ export async function POST(request: NextRequest) {
       saved,
     });
   } catch (error) {
+    const bodyError = bodyErrorResponse(error);
+    if (bodyError) return bodyError;
     return NextResponse.json(
       {
         success: false,

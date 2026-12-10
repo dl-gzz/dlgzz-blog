@@ -19,6 +19,13 @@ import {
 } from '../src/lib/miniapp-auth';
 import { POST as linkRoute } from '../src/app/api/mp/auth/link/route';
 import { extendMembershipExpiry } from '../src/lib/membership-expiry';
+import {
+  issueOneWorkDeviceCode,
+  decideOneWorkDeviceAuthorization,
+  pollOneWorkDeviceToken,
+  rotateOneWorkRefreshToken,
+} from '../src/lib/onework-oauth';
+
 
 const hash = (v) => createHash('sha256').update(v).digest('hex');
 const req = (token, body) =>
@@ -261,16 +268,50 @@ async function main() {
     assert.equal(unverified.status, 403);
     assert.equal((await unverified.json()).code, 'EMAIL_NOT_VERIFIED');
 
+    // Exercise the real OAuth SQL against this disposable database. The device
+    // connects normally, then an ordinary client retry receives the one pair
+    // already issued by the first refresh.
+    for (const name of [
+      '0011_api_key_platform',
+      '0012_onework_access',
+      '0021_onework_oauth_mcp',
+      '0026_onework_oauth_single_active_session',
+      '0031_reconcile_onework_oauth_multi_client_sessions',
+    ]) {
+      await pg.exec(fs.readFileSync(`src/db/migrations/${name}.sql`, 'utf8'));
+    }
+    await pg.exec(`
+      UPDATE "user" SET email_verified=true WHERE id='alice';
+      INSERT INTO onework_entitlement (id,user_id,knowledge_pack_id)
+      VALUES ('fixture-entitlement','alice','fixture-pack');
+    `);
+    const clientId = 'onework-official-device-client-v1';
+    const device = await issueOneWorkDeviceCode({ clientId, scope: 'onework:resolve' });
+    await decideOneWorkDeviceAuthorization({ userId: 'alice', userCode: device.user_code, decision: 'approve' });
+    const initial = await pollOneWorkDeviceToken({ clientId, deviceCode: device.device_code });
+    const args = { clientId, refreshToken: initial.refresh_token };
+    const [refresh, repeated] = await Promise.all([
+      rotateOneWorkRefreshToken(args),
+      rotateOneWorkRefreshToken(args),
+    ]);
+    assert.equal(repeated.access_token, refresh.access_token);
+    assert.equal(repeated.refresh_token, refresh.refresh_token);
+    assert.equal(repeated.scope, 'onework:resolve');
+    assert.equal((await pg.query('select count(*)::int n from onework_oauth_refresh_token')).rows[0].n, 2);
+    assert.equal((await pg.query('select count(*)::int n from onework_oauth_access_token')).rows[0].n, 2);
+    const next = await rotateOneWorkRefreshToken({ clientId, refreshToken: refresh.refresh_token });
+    assert.notEqual(next.refresh_token, refresh.refresh_token);
+
     const now = new Date('2026-09-05T00:00:00Z');
     assert.equal(
       extendMembershipExpiry(new Date('2020-01-01'), 1, now).toISOString(),
       '2026-09-06T00:00:00.000Z'
     );
-    for (const code of [
+    for (const code of process.env.MINIAPP_SOURCE_ROOT ? [
       'BINDING_REQUIRED',
       'SESSION_EXPIRED',
       'SESSION_REVOKED',
-    ]) {
+    ] : []) {
       const context = {
         module: { exports: {} },
         require: () => ({ baseUrl: 'https://example.test' }),
@@ -296,8 +337,9 @@ async function main() {
       );
     }
     console.log(
-      'PASS: real password verification, email verification, account ownership, WeChat authentication, conflict protection, one-use codes, shared membership, additive renewal, permanent membership, expired/banned sessions and client error recovery'
+      'PASS: real password verification, email verification, account ownership, WeChat authentication, conflict protection, one-use codes, shared membership, additive renewal, permanent membership and expired/banned sessions'
     );
+    if (!process.env.MINIAPP_SOURCE_ROOT) console.log('Mini-app client error recovery not run: MINIAPP_SOURCE_ROOT not set.');
     console.log(
       'Database verification used an isolated in-memory PostgreSQL engine; no production writes.'
     );

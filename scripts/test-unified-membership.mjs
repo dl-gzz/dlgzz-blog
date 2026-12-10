@@ -7,11 +7,9 @@ import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const deps = process.env.MEMBERSHIP_TEST_DEPS;
-if (!deps)
-  throw new Error(
-    'Set MEMBERSHIP_TEST_DEPS to a temporary npm prefix with @electric-sql/pglite installed'
-  );
-const pglite = require.resolve('@electric-sql/pglite', { paths: [deps] });
+const pglite = deps
+  ? require.resolve('@electric-sql/pglite', { paths: [deps] })
+  : createRequire(require.resolve('drizzle-orm')).resolve('@electric-sql/pglite');
 const result = await build({
   entryPoints: ['tests/unified-membership.test.mjs'],
   bundle: true,
@@ -34,13 +32,18 @@ const result = await build({
           { filter: /^(server-only|@\/db|@\/lib\/auth)$/ },
           ({ path }) => ({ path, namespace: 'test' })
         );
+        b.onResolve({ filter: /^\.\/server$/ }, ({ importer }) =>
+          importer.endsWith('/api-security.ts')
+            ? { path: 'fixture-session', namespace: 'test' }
+            : undefined
+        );
         b.onLoad({ filter: /.*/, namespace: 'test' }, ({ path }) => ({
           contents:
             path === '@/db'
               ? 'export async function getDb() { return globalThis.__membershipTestDb; }'
               : path === '@/lib/auth'
                 ? 'export const auth = { handler: (r) => globalThis.__membershipTestAuth(r) };'
-                : '',
+                : path === 'fixture-session' ? 'export const getSession = () => null;' : '',
           loader: 'js',
         }));
       },

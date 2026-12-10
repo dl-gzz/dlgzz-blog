@@ -4,6 +4,7 @@
  */
 
 import postgres from 'postgres';
+import { resolveDatabaseSsl } from '@/db/ssl';
 import { publicBlogEmbeddingIds } from './public-blog-index';
 import { blogSource } from './source';
 
@@ -32,7 +33,8 @@ async function getZhipuEmbedding(text: string): Promise<number[]> {
 }
 
 function getDb() {
-  return postgres(process.env.DATABASE_URL!, { ssl: 'require', max: 1 });
+  const url = process.env.DATABASE_URL!;
+  return postgres(url, { ssl: resolveDatabaseSsl(url), max: 1 });
 }
 
 /**

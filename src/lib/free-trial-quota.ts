@@ -5,6 +5,7 @@ import { getDb } from '@/db';
 import { apiUsageEvent } from '@/db/schema';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { nanoid } from 'nanoid';
+import { trustedClientAddress } from '@/lib/request-rate-limit';
 
 /**
  * 网页 AI 问答的「试吃」额度。
@@ -15,11 +16,9 @@ import { nanoid } from 'nanoid';
  * 会员不受限；免费用户按 用户ID / 访客IP哈希 计当日次数。
  */
 
-// ⚠️ 测试期临时放开为 100。正式上线前改回 3（或在 Zeabur 设
-//    AI_CHAT_FREE_DAILY_LIMIT=3）——每天 3 次才是"试吃→开会员"的转化钩子。
-export const FREE_DAILY_LIMIT = Number(
-  process.env.AI_CHAT_FREE_DAILY_LIMIT || 100
-);
+const configuredLimit = Number(process.env.AI_CHAT_FREE_DAILY_LIMIT || 3);
+export const FREE_DAILY_LIMIT = Number.isInteger(configuredLimit) && configuredLimit >= 1 && configuredLimit <= 100
+  ? configuredLimit : 3;
 
 export interface TrialQuotaState {
   allowed: boolean;
@@ -34,12 +33,7 @@ export interface TrialQuotaState {
 
 /** 把 IP 哈希成稳定短标识：不存明文 IP，够用来做当日限流。 */
 export function visitorIdFromRequest(request: Request): string {
-  const headers = request.headers;
-  const raw =
-    headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    headers.get('x-real-ip') ||
-    headers.get('cf-connecting-ip') ||
-    'unknown';
+  const raw = trustedClientAddress(request);
   const salt = process.env.BETTER_AUTH_SECRET || 'dlgzz';
   return createHash('sha256').update(`${salt}:${raw}`).digest('hex').slice(0, 32);
 }
@@ -82,14 +76,14 @@ export async function checkTrialQuota({
       ? eq(apiUsageEvent.visitorId, visitorId)
       : null;
 
-  // 拿不到任何身份时保守放行一次，避免把正常用户误伤
+  // Fail closed if the quota identity cannot be established.
   if (!identityFilter) {
     return {
-      allowed: true,
+      allowed: false,
       isMember: false,
       used: 0,
       limit: FREE_DAILY_LIMIT,
-      remaining: FREE_DAILY_LIMIT,
+      remaining: 0,
       userId,
       visitorId,
     };
@@ -111,8 +105,8 @@ export async function checkTrialQuota({
       );
     used = row?.count ?? 0;
   } catch {
-    // 计量表不可用时不阻断产品主流程
-    used = 0;
+    // A database outage must not turn a paid model into an unlimited public API.
+    used = FREE_DAILY_LIMIT;
   }
 
   const remaining = Math.max(0, FREE_DAILY_LIMIT - used);
@@ -157,7 +151,7 @@ export async function recordTrialUsage({
       latencyMs,
       status: 'ok',
     });
-  } catch (error) {
-    console.error('[free-trial-quota] 记录用量失败:', error);
+  } catch {
+    console.error('[free-trial-quota] 记录用量失败');
   }
 }

@@ -10,6 +10,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Card,
   CardContent,
@@ -35,6 +36,7 @@ export function DeleteAccountCard() {
   const t = useTranslations('Dashboard.settings.security.deleteAccount');
   const [isDeleting, setIsDeleting] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | undefined>('');
   const { data: session, refetch } = authClient.useSession();
   const router = useLocaleRouter();
@@ -48,7 +50,7 @@ export function DeleteAccountCard() {
   // Handle account deletion
   const handleDeleteAccount = async () => {
     await authClient.deleteUser(
-      {},
+      { password },
       {
         onRequest: () => {
           setIsDeleting(true);
@@ -57,6 +59,7 @@ export function DeleteAccountCard() {
         onResponse: () => {
           setIsDeleting(false);
           setShowConfirmation(false);
+          setPassword('');
         },
         onSuccess: () => {
           toast.success(t('success'));
@@ -113,6 +116,14 @@ export function DeleteAccountCard() {
               {t('confirmDescription')}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <Input
+            type="password"
+            aria-label="当前密码 / Current password"
+            placeholder="当前密码 / Current password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
           <AlertDialogFooter className="flex justify-end gap-3">
             <Button
               variant="outline"
@@ -124,7 +135,7 @@ export function DeleteAccountCard() {
             <Button
               variant="destructive"
               onClick={handleDeleteAccount}
-              disabled={isDeleting}
+              disabled={isDeleting || !password}
               className="cursor-pointer"
             >
               {isDeleting ? t('deleting') : t('confirm')}

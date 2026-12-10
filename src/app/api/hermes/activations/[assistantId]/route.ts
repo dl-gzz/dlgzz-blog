@@ -1,4 +1,6 @@
 import { getSession } from '@/lib/server';
+import { requireOwnedHermesAssistant } from '@/lib/hermes-assistant-access';
+import { requireRequestBudget } from '@/lib/request-rate-limit';
 import { type NextRequest, NextResponse } from 'next/server';
 
 interface RouteContext {
@@ -37,6 +39,15 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   }
 
   const { assistantId } = await context.params;
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(assistantId))
+    return NextResponse.json(
+      { success: false, code: 'ASSISTANT_NOT_FOUND' },
+      { status: 404 }
+    );
+  const limited = requireRequestBudget('hermes-status', userId, 120);
+  if (limited) return limited;
+  const denied = await requireOwnedHermesAssistant(assistantId, session.user);
+  if (denied) return denied;
   const bridgeUrl = getBridgeUrl();
 
   if (!bridgeUrl) {
@@ -55,14 +66,15 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     url.searchParams.set('assistantId', assistantId);
 
     const response = await fetch(url, {
+      redirect: 'error',
       method: 'GET',
       cache: 'no-store',
       signal: AbortSignal.timeout(getBridgeTimeoutMs()),
       headers: getBridgeHeaders(),
     });
-    const data = (await response.json().catch(() => null)) as
-      | BridgeActivationStatusResponse
-      | null;
+    const data = (await response
+      .json()
+      .catch(() => null)) as BridgeActivationStatusResponse | null;
 
     if (!response.ok || !data?.success) {
       return NextResponse.json(
@@ -71,7 +83,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
           assistantId,
           status: data?.status || null,
           code: data?.code || 'ACTIVATION_STATUS_FAILED',
-          error: data?.error || 'Hermes Bridge 查询激活状态失败',
+          error: 'Hermes Bridge 查询激活状态失败',
         },
         { status: response.ok ? 502 : response.status }
       );
@@ -87,7 +99,7 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       weixinAccountId: data.weixinAccountId || null,
       weixinUserId: data.weixinUserId || null,
       message: data.message || '等待微信扫码',
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch {
     return NextResponse.json(
       {
@@ -114,7 +126,7 @@ function getBridgeUrl() {
 
 function getBridgeHeaders(): Record<string, string> {
   const token = process.env.HERMES_BRIDGE_TOKEN?.trim();
-  if (!token) return {};
+  if (!token) throw new Error('Hermes Bridge authentication is not configured');
 
   return {
     Authorization: `Bearer ${token}`,
