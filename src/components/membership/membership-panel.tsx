@@ -17,7 +17,9 @@ import {
   Loader2Icon,
   RefreshCwIcon,
 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const REFRESH_INTERVAL_MS = 30_000;
 
 type MembershipStatus = {
   isMember: boolean;
@@ -42,7 +44,40 @@ function formatDate(value: string | null) {
 
 export function MembershipPanel() {
   const { data: session, isPending } = authClient.useSession();
+  if (isPending) return null;
+  if (session?.user?.id) return <MemberDetails key={session.user.id} />;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>统一会员</CardTitle>
+        <CardDescription>
+          公开文章无需会员。你可以在网站购买会员，或登录后兑换已有会员码并关联小程序。
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex gap-4">
+        <a
+          className="underline"
+          href="/auth/login?callbackUrl=%2Fsettings%2Fonework"
+        >
+          登录
+        </a>
+        <a
+          className="underline"
+          href="/auth/register?callbackUrl=%2Fsettings%2Fonework"
+        >
+          注册账号
+        </a>
+      </CardContent>
+    </Card>
+  );
+}
+
+function MemberDetails() {
   const [status, setStatus] = useState<MembershipStatus | null>(null);
+  const currentStatus = useRef<MembershipStatus | null>(null);
+  const pendingRead = useRef<AbortController | null>(null);
+  const [statusError, setStatusError] = useState('');
   const [code, setCode] = useState('');
   const [bindCode, setBindCode] = useState('');
   const [bindExpiresAt, setBindExpiresAt] = useState<string | null>(null);
@@ -52,25 +87,90 @@ export function MembershipPanel() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  const loadStatus = useCallback(async () => {
-    if (!session?.user?.id) return;
-    setLoading(true);
-    setError('');
-    try {
-      const response = await fetch('/api/membership/me', { cache: 'no-store' });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.success)
-        throw new Error(data.error || '读取会员状态失败');
-      setStatus(data);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '读取会员状态失败');
-    } finally {
-      setLoading(false);
-    }
-  }, [session?.user?.id]);
+  const applyStatus = useCallback(
+    (next: MembershipStatus, redeemed = false) => {
+      const previous = currentStatus.current;
+      currentStatus.current = next;
+      setStatus(next);
+      setStatusError('');
+      if (
+        redeemed ||
+        (previous &&
+          (previous.isMember !== next.isMember ||
+            previous.expiresAt !== next.expiresAt ||
+            previous.level !== next.level))
+      ) {
+        window.dispatchEvent(new Event('membership-updated'));
+      }
+    },
+    []
+  );
+
+  const loadStatus = useCallback(
+    async (silent = false) => {
+      if (pendingRead.current) return;
+      const controller = new AbortController();
+      pendingRead.current = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 15_000);
+      if (!silent) setLoading(true);
+      try {
+        const response = await fetch('/api/membership/me', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (pendingRead.current !== controller) return;
+        if (response.status === 401) {
+          currentStatus.current = null;
+          setStatus(null);
+        }
+        if (!response.ok || !data.success)
+          throw new Error(data.error || '读取会员状态失败');
+        applyStatus(data);
+      } catch (reason) {
+        if (pendingRead.current !== controller) return;
+        setStatusError(
+          controller.signal.aborted
+            ? '查询会员状态超时，请重试'
+            : reason instanceof Error
+              ? reason.message
+              : '读取会员状态失败'
+        );
+      } finally {
+        window.clearTimeout(timeout);
+        if (pendingRead.current === controller) {
+          pendingRead.current = null;
+          setLoading(false);
+        }
+      }
+    },
+    [applyStatus]
+  );
 
   useEffect(() => {
     void loadStatus();
+    // A tab switch can fire both visibilitychange and focus.
+    let resumeTimer: number | undefined;
+    const refresh = () => {
+      if (!document.hidden) void loadStatus(true);
+    };
+    const resume = () => {
+      window.clearTimeout(resumeTimer);
+      if (!document.hidden) resumeTimer = window.setTimeout(refresh, 100);
+    };
+    const timer = window.setInterval(refresh, REFRESH_INTERVAL_MS);
+    document.addEventListener('visibilitychange', resume);
+    window.addEventListener('focus', resume);
+    window.addEventListener('online', resume);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(resumeTimer);
+      document.removeEventListener('visibilitychange', resume);
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('online', resume);
+      pendingRead.current?.abort();
+      pendingRead.current = null;
+    };
   }, [loadStatus]);
 
   async function redeem() {
@@ -86,10 +186,13 @@ export function MembershipPanel() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success)
         throw new Error(data.error || '兑换失败');
-      setStatus(data);
+      // A read started before redemption must not replace the new expiry.
+      pendingRead.current?.abort();
+      pendingRead.current = null;
+      setLoading(false);
+      applyStatus(data, true);
       setCode('');
       setMessage('会员已开通，网站和小程序现在共享这份权益。');
-      window.dispatchEvent(new Event('membership-updated'));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '兑换失败');
     } finally {
@@ -131,33 +234,6 @@ export function MembershipPanel() {
     }
   }
 
-  if (isPending) return null;
-  if (!session?.user?.id)
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>统一会员</CardTitle>
-          <CardDescription>
-            公开文章无需会员。你可以在网站购买会员，或登录后兑换已有会员码并关联小程序。
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex gap-4">
-          <a
-            className="underline"
-            href="/auth/login?callbackUrl=%2Fsettings%2Fonework"
-          >
-            登录
-          </a>
-          <a
-            className="underline"
-            href="/auth/register?callbackUrl=%2Fsettings%2Fonework"
-          >
-            注册账号
-          </a>
-        </CardContent>
-      </Card>
-    );
-
   return (
     <Card>
       <CardHeader>
@@ -195,6 +271,11 @@ export function MembershipPanel() {
               有效期至：{formatDate(status.expiresAt)}
               {status.source ? ` · 来源：${status.source}` : ''}
             </p>
+          )}
+          {statusError && (
+            <output className="mt-2 block text-sm text-destructive">
+              {status ? '暂时无法刷新，当前显示上次查询结果。' : statusError}
+            </output>
           )}
         </div>
 
@@ -258,9 +339,7 @@ export function MembershipPanel() {
         </div>
 
         {message && (
-          <p role="status" className="text-sm text-emerald-600">
-            {message}
-          </p>
+          <output className="block text-sm text-emerald-600">{message}</output>
         )}
         {error && (
           <p role="alert" className="text-sm text-destructive">
