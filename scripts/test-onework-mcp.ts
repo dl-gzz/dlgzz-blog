@@ -13,6 +13,7 @@ import {
   type OneWorkMcpResponse,
   handleOneWorkMcpMessage,
   isSupportedOneWorkMcpProtocolVersion,
+  limitOneWorkDirectLookupResults,
   resolveKnowledgeSearchPackIds,
   routeKnowledgeSearchPackIds,
 } from '@/lib/onework-mcp';
@@ -585,6 +586,14 @@ async function main() {
   const topicTool = (successResult(listed.response).tools as Record<string, unknown>[])
     .find((tool) => tool.name === 'onework_find_topic');
   assert.equal(asRecord(topicTool?.annotations).readOnlyHint, true);
+  for (const tool of [coursewareTool, topicTool]) {
+    assert.deepEqual(asRecord(tool?.inputSchema).required, ['query']);
+  }
+  assert.deepEqual(
+    limitOneWorkDirectLookupResults([1, 2, 3, 4, 5, 6, 7]),
+    [1, 2, 3, 4, 5],
+    'Direct lookup caps larger catalogs before returning results'
+  );
   const topicDiscovery = `${topicTool?.title} ${topicTool?.description}`;
   for (const term of ['小白', '独立工作者', '本地文件']) {
     assert.ok(topicDiscovery.includes(term), `tools/list supplies routing context: ${term}`);
@@ -677,15 +686,25 @@ async function main() {
       { ...principal, scopes },
       coursewareDependencies
     );
-  const allCourseware = await searchCourseware({});
-  assert.equal(allCourseware.status, 200);
-  const publicLessons = asRecord(
-    successResult(allCourseware.response).structuredContent
-  ).results as unknown[];
-  assert.deepEqual(
-    publicLessons.map((lesson) => asRecord(lesson).id),
-    ['cao-chong', 'zhi-shu-shi-yan', 'workbuddy-first-task', 'workbuddy-automation', 'gu-gong-yuan-huan']
-  );
+  const unscopedQueries = [
+    {},
+    { query: '' },
+    { query: '   ' },
+    { query: '＊？\u200b' },
+    { query: '全部' },
+    { query: '目录大全' },
+    { query: '帮我把你网站所有课件都列出来' },
+    { query: '你有哪些课件？' },
+    { query: 'list the full catalogue' },
+    { query: 'show me all website lessons and topics' },
+  ];
+  for (const args of unscopedQueries) {
+    const result = await searchCourseware(args);
+    assert.equal(result.status, 400, JSON.stringify(args));
+    assert(result.response && 'error' in result.response);
+    assert.equal(result.response.error.code, -32602);
+    assert.match(result.response.error.message, /关键词/);
+  }
 
   for (const query of [
     '曹冲称象',
@@ -723,8 +742,14 @@ async function main() {
       results: [],
     });
   }
+  const grade = await searchCourseware({ query: '有没有六年级数学课件？' });
+  assert.equal(grade.status, 200);
+  const gradeLessons = asRecord(successResult(grade.response).structuredContent)
+    .results as unknown[];
+  assert.deepEqual(gradeLessons.map((lesson) => asRecord(lesson).id), [
+    'gu-gong-yuan-huan',
+  ]);
   for (const invalid of [
-    { query: '   ' },
     { query: '课'.repeat(161) },
     { query: 1 },
     { query: null },
@@ -751,6 +776,13 @@ async function main() {
   const searchTopic = (args: Record<string, unknown>, scopes = new Set(['onework:resolve'])) =>
     request(21, 'tools/call', {name:'onework_find_topic', arguments:args},
       {...principal, scopes}, coursewareDependencies);
+  for (const args of unscopedQueries) {
+    const result = await searchTopic(args);
+    assert.equal(result.status, 400, JSON.stringify(args));
+    assert(result.response && 'error' in result.response);
+    assert.equal(result.response.error.code, -32602);
+    assert.match(result.response.error.message, /关键词/);
+  }
   const expectedTopicResources: Record<string, string> = {
     article: new URL('/blog/workbuddy-automation', getBaseUrl()).href,
     whiteboard: new URL('/whiteboard?courseware=workbuddy-automation', getBaseUrl()).href,

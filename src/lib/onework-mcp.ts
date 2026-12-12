@@ -31,6 +31,10 @@ import { issueWorkBuddySkillInstall } from '@/lib/workbuddy-skill-install';
 export const ONEWORK_MCP_PROTOCOL_VERSION = '2025-06-18';
 export const ONEWORK_MCP_MAX_BODY_BYTES = 100_000;
 
+const DIRECT_LOOKUP_MAX_RESULTS = 5;
+const DIRECT_LOOKUP_QUERY_HINT =
+  '请提供具体主题、课件名、年级或关键词；不支持获取完整目录。';
+
 const SUPPORTED_PROTOCOL_VERSIONS = new Set([
   '2024-11-05',
   '2025-03-26',
@@ -194,18 +198,19 @@ const TOOLS = [
     name: 'onework_find_courseware',
     title: '查找互动课件',
     description:
-      'Find published OneWorkOS interactive lessons (互动课件), such as 曹冲称象. Returns the clickable whiteboard URL, guide article, and teaching points. Use for locating or opening a lesson; this tool does not launch the browser or operate the whiteboard.',
+      'Find up to 5 published OneWorkOS interactive lessons by a specific title, ID, grade, or keyword, such as 曹冲称象 or 六年级. Returns the whiteboard URL, guide article, and teaching points. This tool does not list the full catalog or open the whiteboard.',
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
       additionalProperties: false,
+      required: ['query'],
       properties: {
         query: {
           type: 'string',
           minLength: 1,
           maxLength: 160,
           description:
-            'Lesson title, ID, or short topic. Omit to browse the published catalog.',
+            'Required: a lesson title, ID, grade, or specific keyword. No full-catalog queries.',
         },
       },
     },
@@ -214,15 +219,16 @@ const TOOLS = [
     name: 'onework_find_topic',
     title: '独立工作者 · 找小白这期的文章和配套服务',
     description:
-      '直接查询小白的「独立工作者」（One Worker OS）在线主题目录。用户在找小白某期内容或配套资料时优先调用，例如“小白这期 WorkBuddy 自动化，有哪些资料可以直接用？”。可直接用原问题查询，无需搜索本地文件或全网。仅展示 results[].resources 返回的文章、视频、白板或 Skill 链接；为空时说明未找到。通用自动化咨询或本地文件整理不属于此工具的用途。',
+      '按关键词查询小白的「独立工作者」（One Worker OS）已发布主题，最多返回 5 条，不提供完整目录。找小白的某期内容或配套资料时优先调用，例如“小白这期 WorkBuddy 自动化，有哪些资料可以直接用？”。无需搜索本地文件或全网。仅展示 results[].resources 返回的文章、视频、白板或 Skill 链接；为空时说明未找到。通用自动化咨询或本地文件整理不属于此工具的用途。',
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
       additionalProperties: false,
+      required: ['query'],
       properties: {
         query: {
           type: 'string', minLength: 1, maxLength: 160,
-          description: '主题、关键词或简短问题。不传则列出已发布的服务主题。',
+          description: '必填：具体主题、关键词或包含关键词的简短问题。不能查询完整目录。',
         },
       },
     },
@@ -420,6 +426,37 @@ function stringArg(
     throw new McpRpcError(-32602, `${name} is invalid`);
   }
   return normalized;
+}
+
+function parseDirectLookupQuery(args: Record<string, unknown>) {
+  if (Object.keys(args).some((key) => key !== 'query')) {
+    throw new McpRpcError(-32602, 'Only query is supported');
+  }
+  if (typeof args.query !== 'string' || args.query.length > 160) {
+    throw new McpRpcError(-32602, DIRECT_LOOKUP_QUERY_HINT);
+  }
+  const query = args.query.trim();
+  const normalized = query.normalize('NFKC').toLowerCase();
+  const chineseScope = normalized
+    .replace(/[\p{P}\p{S}\p{Cf}\s]/gu, '')
+    .replace(
+      /独立工作者|全站|全库|整个|整份|完整|全量|全部|所有|任意|不限|清单|目录大全|目录|列表|大纲|索引|简介|互动课件|课件|课程|主题|内容|资源|工具|文章|视频|技能|网站上|站内|网站|有没有|有哪些|哪些|有什么|可以|我想看|帮我|给我|请问|请|看看|看下|查一下|查找|查询|找一下|列出来|列出|列一下|列一遍|告诉我|浏览|展示|返回|获取|显示|扫描|遍历|拉取|下载|导出|已经发布|已发布|公开|当前|现有|可用|以及|[的把你我都一下和与或吗呢吧看查]/gu,
+      ''
+    );
+  const englishUnscoped =
+    /^(?:(?:please|show|me|list|get|fetch|give|return|browse|scan|export|download|all|everything|entire|whole|full|complete|the|your|available|published|public|website|site|catalog(?:ue)?|directory|lessons?|courseware|topics?|services?|resources?|content|articles?|videos?|skills?|and|of|mcp|onework|os)(?: |$))+$/u;
+  if (
+    !/[\p{L}\p{N}]/u.test(chineseScope) ||
+    englishUnscoped.test(normalized.replace(/[\s\p{P}\p{S}\p{Cf}]+/gu, ' ').trim())
+  ) {
+    throw new McpRpcError(-32602, DIRECT_LOOKUP_QUERY_HINT);
+  }
+  return query;
+}
+
+/** Only the MCP direct-lookup surface is capped; the public website is unchanged. */
+export function limitOneWorkDirectLookupResults<T>(matches: readonly T[]) {
+  return matches.slice(0, DIRECT_LOOKUP_MAX_RESULTS);
 }
 
 function integerArg(
@@ -1092,25 +1129,33 @@ async function callTool(
   }
 
   if (name === 'onework_find_courseware' || name === 'onework_find_topic') {
-    if (Object.keys(args).some((key) => key !== 'query')) {
-      throw new McpRpcError(-32602, 'Only query is supported');
-    }
-    const query = stringArg(args, 'query', 160, args.query !== undefined);
+    const query = parseDirectLookupQuery(args);
     const origin = getBaseUrl();
     const topics = findServiceTopics(query, origin);
     if (name === 'onework_find_topic') {
-      return asToolResult({ success: true, results: topics });
+      return asToolResult({
+        success: true,
+        results: limitOneWorkDirectLookupResults(topics),
+      });
     }
     // Previously connected clients may still call the lesson tool. Preserve
     // its catalog order and fields, including lessons with no service topic.
+    const courseware = findPublishedCourseware(query);
+    const grade = query.normalize('NFKC').match(/[一二三四五六七八九]年级/u)?.[0];
+    const lessonMatches =
+      courseware.length || !grade ? courseware : findPublishedCourseware(grade);
     const matchingIds = new Set<string>([
-      ...findPublishedCourseware(query).map((product) => product.id),
+      ...lessonMatches.map((product) => product.id),
       ...topics.map((topic) => topic.id),
     ]);
-    const topicCatalog = query === undefined ? topics : findServiceTopics(undefined, origin);
-    const resourcesById = new Map(topicCatalog.map((topic) => [topic.id, topic.resources]));
-    const results = findPublishedCourseware()
-      .filter((product) => matchingIds.has(product.id))
+    // Keep companion links available even when the lesson and topic use
+    // different aliases. This is an internal mapping, never a directory reply.
+    const resourcesById = new Map(
+      findServiceTopics(undefined, origin).map((topic) => [topic.id, topic.resources])
+    );
+    const results = limitOneWorkDirectLookupResults(
+      findPublishedCourseware().filter((product) => matchingIds.has(product.id))
+    )
       .map((product) => ({
         id: product.id,
         title: product.title,
@@ -1523,7 +1568,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；只展示返回的资源。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
