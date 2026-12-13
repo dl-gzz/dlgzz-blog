@@ -194,7 +194,7 @@
     "login": {
       "title": "登录",
       "welcomeBack": "欢迎回到独立工作者",
-      "signUpHint": "还没有账号？用邮箱注册",
+      "signUpHint": "用邮箱注册",
       "signInWithGoogle": "使用Google登录",
       "loginWithGoogle": "使用 Google 登录独立沉思录",
       "or": "或者使用社交账号登录",

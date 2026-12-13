@@ -270,6 +270,10 @@ async function run() {
     const secondCookie = cookies(
       await send('sign-in/email', { email: secondEmail, password })
     );
+    const canBind = async (sessionCookie) =>
+      (await (await send(status, null, sessionCookie)).json()).canBind === true;
+    assert.equal(await canBind(cookie), true);
+    assert.equal(await canBind(secondCookie), true);
     await pg.query(
       "insert into membership_entitlement(id,user_id,level,expires_at) values ('paid',$1,'member', now()+interval '365 days')",
       [aid]
@@ -335,6 +339,8 @@ async function run() {
       (await (await send(status, null, cookie)).json()).linked,
       true
     );
+    assert.equal(await canBind(cookie), false);
+    assert.equal(await canBind(secondCookie), true);
     assert.equal(await receive(incoming('user-a', '绑定', 135)), null);
     assert.equal(
       (await send(bind, { code: binding, password }, secondCookie)).status,
@@ -377,6 +383,7 @@ async function run() {
     assert.deepEqual(await preview.json(), { needsConfirmation: true });
     const registered = await send(sign, { code: fresh, confirmNew: true });
     assert.equal(registered.status, 200);
+    assert.equal(await canBind(cookies(registered)), false);
     const newbie = (
       await (await send('get-session', null, cookies(registered))).json()
     ).user;

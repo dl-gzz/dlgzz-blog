@@ -81,12 +81,32 @@ export function wechatLogin(db: Awaited<ReturnType<typeof getDb>>) {
           if (!cfg) return ctx.json({ enabled: false });
           const current = await getAuthoritativeSessionFromCtx(ctx);
           const linked = current ? await isLinked(db, current.user.id) : false;
+          // An anonymous visitor is not an unlinked email account. Only offer
+          // binding to someone who can actually confirm their website password.
+          const canBind =
+            current &&
+            !linked &&
+            !isWechatPlaceholder(current.user.email) &&
+            (!ctx.context.options.emailAndPassword?.requireEmailVerification ||
+              current.user.emailVerified) &&
+            !(
+              'impersonatedBy' in current.session &&
+              current.session.impersonatedBy
+            ) &&
+            !('banned' in current.user && current.user.banned) &&
+            (
+              await ctx.context.internalAdapter.findAccounts(current.user.id)
+            ).some(
+              (account) =>
+                account.providerId === 'credential' && !!account.password
+            );
           const trusted =
             cfg.deviceOnly &&
             deviceUser(await ctx.getSignedCookie(deviceCookie, cfg.secret));
           return ctx.json({
             enabled: true,
             linked,
+            ...(canBind && { canBind: true }),
             qrPath: cfg.qrPath,
             ...(cfg.boundOnly && { boundOnly: true }),
             ...(cfg.deviceOnly && {
