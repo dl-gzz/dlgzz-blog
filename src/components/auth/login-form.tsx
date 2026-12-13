@@ -2,11 +2,13 @@
 
 import { AuthCard } from '@/components/auth/auth-card';
 import { DividerWithText } from '@/components/auth/divider-with-text';
+import { WechatLoginOption } from '@/components/auth/wechat-code';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { websiteConfig } from '@/config/website';
 import { authClient } from '@/lib/auth-client';
+import { safeLocalRedirect } from '@/lib/safe-redirect';
 import { cn } from '@/lib/utils';
 import { DEFAULT_LOGIN_REDIRECT, Routes } from '@/routes';
 import { Loader2Icon } from 'lucide-react';
@@ -29,8 +31,10 @@ export const LoginForm = ({
   const searchParams = useSearchParams();
   const paramCallbackUrl =
     searchParams.get('callbackUrl') || searchParams.get('callbackURL');
-  const callbackUrl =
-    propCallbackUrl || paramCallbackUrl || DEFAULT_LOGIN_REDIRECT;
+  const callbackUrl = safeLocalRedirect(
+    propCallbackUrl || paramCallbackUrl || DEFAULT_LOGIN_REDIRECT,
+    DEFAULT_LOGIN_REDIRECT
+  );
   const registerHref = `${Routes.Register}?callbackUrl=${encodeURIComponent(callbackUrl)}`;
 
   const [email, setEmail] = useState('');
@@ -91,58 +95,60 @@ export const LoginForm = ({
       className={cn('', className)}
     >
       <div className="space-y-6">
-        {showEmailLogin && (
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="email">{t('email') || '邮箱'}</Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder={t('emailPlaceholder') || '请输入邮箱'}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                disabled={isLoading}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">{t('password') || '密码'}</Label>
-              <Input
-                id="password"
-                type="password"
-                placeholder={t('passwordPlaceholder') || '请输入密码'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                disabled={isLoading}
-              />
-            </div>
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading && (
-                <Loader2Icon className="mr-2 size-4 animate-spin" />
-              )}
-              {t('signIn') || '登录'}
-            </Button>
-            <div className="text-center">
-              <a
-                href={Routes.ForgotPassword}
-                className="text-sm text-muted-foreground hover:text-primary underline underline-offset-4"
-              >
-                {t('forgotPassword') || '忘记密码？'}
-              </a>
-            </div>
-          </form>
-        )}
+        <WechatLoginOption callbackUrl={callbackUrl} disabled={isLoading}>
+          {showEmailLogin && (
+            <form onSubmit={onSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email">{t('email') || '邮箱'}</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder={t('emailPlaceholder') || '请输入邮箱'}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">{t('password') || '密码'}</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder={t('passwordPlaceholder') || '请输入密码'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  disabled={isLoading}
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={isLoading}>
+                {isLoading && (
+                  <Loader2Icon className="mr-2 size-4 animate-spin" />
+                )}
+                {t('signIn') || '登录'}
+              </Button>
+              <div className="text-center">
+                <a
+                  href={Routes.ForgotPassword}
+                  className="text-sm text-muted-foreground hover:text-primary underline underline-offset-4"
+                >
+                  {t('forgotPassword') || '忘记密码？'}
+                </a>
+              </div>
+            </form>
+          )}
 
-        {showEmailLogin && showSocialLogin && (
-          <DividerWithText text={t('orContinueWith') || '或'} />
-        )}
+          {showEmailLogin && showSocialLogin && (
+            <DividerWithText text={t('orContinueWith') || '或'} />
+          )}
 
-        {showSocialLogin && (
-          <div className="space-y-4">
-            <SocialLoginButton callbackUrl={callbackUrl} />
-          </div>
-        )}
+          {showSocialLogin && (
+            <div className="space-y-4">
+              <SocialLoginButton callbackUrl={callbackUrl} />
+            </div>
+          )}
+        </WechatLoginOption>
       </div>
     </AuthCard>
   );

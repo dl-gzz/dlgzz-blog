@@ -204,6 +204,13 @@
       "when": 1792308087295,
       "tag": "0031_reconcile_onework_oauth_multi_client_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797091200000,
+      "tag": "0032_wechat_login",
+      "breakpoints": true
     }
   ]
 }

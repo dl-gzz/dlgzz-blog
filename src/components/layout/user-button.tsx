@@ -11,6 +11,7 @@ import {
 import { getAvatarLinks } from '@/config/avatar-config';
 import { useLocaleRouter } from '@/i18n/navigation';
 import { authClient } from '@/lib/auth-client';
+import { loginLabel } from '@/lib/login-label';
 import { usePaymentStore } from '@/stores/payment-store';
 import type { User } from 'better-auth';
 import { LogOutIcon } from 'lucide-react';
@@ -59,7 +60,7 @@ export function UserButton({ user }: UserButtonProps) {
           <div className="flex flex-col space-y-1 leading-none">
             <p className="font-medium">{user.name}</p>
             <p className="w-[200px] truncate text-sm text-muted-foreground">
-              {user.email}
+              {loginLabel(user.email)}
             </p>
           </div>
         </div>

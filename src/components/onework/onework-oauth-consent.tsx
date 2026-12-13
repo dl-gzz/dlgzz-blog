@@ -3,6 +3,7 @@
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { loginLabel } from '@/lib/login-label';
 import {
   Card,
   CardContent,
@@ -202,7 +203,7 @@ export function OneWorkOAuthConsent() {
         <CardTitle className="text-2xl">连接 {data.client.name}</CardTitle>
         <CardDescription>
           使用{' '}
-          <span className="font-medium text-foreground">{data.user.email}</span>{' '}
+          <span className="font-medium text-foreground">{loginLabel(data.user.email)}</span>{' '}
           连接 OneWorkOS。你可以随时在账号中撤销授权。
         </CardDescription>
       </CardHeader>

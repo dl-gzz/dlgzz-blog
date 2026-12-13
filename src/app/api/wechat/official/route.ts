@@ -1,4 +1,6 @@
+import { getDb } from '@/db';
 import { readBoundedText } from '@/lib/api-security';
+import { issueCode } from '@/lib/wechat-official/codes';
 import {
   encryptedReply,
   officialAccountConfig,
@@ -21,14 +23,14 @@ function reply(text: string, status = 200, type = 'text/plain') {
 }
 
 export async function GET(request: Request) {
-  const config = officialAccountConfig();
+  const config = officialAccountConfig('callback');
   if (!config) return reply('', 404);
   const echo = verifyChallenge(new URL(request.url).searchParams, config);
   return echo ? reply(echo) : reply('', 403);
 }
 
 export async function POST(request: Request) {
-  const cfg = officialAccountConfig();
+  const cfg = officialAccountConfig('callback');
   if (!cfg) return reply('', 404);
   let message: ReturnType<typeof readMessage>;
   try {
@@ -39,7 +41,9 @@ export async function POST(request: Request) {
   }
   if (!message) return reply('success');
   try {
-    const text = '公众号消息接收测试成功，微信登录尚未开放，请先使用邮箱登录。';
+    const text = cfg.verificationOnly
+      ? '公众号消息接收测试成功，微信登录尚未开放，请先使用邮箱登录。'
+      : await issueCode(await getDb(), cfg, message);
     return reply(encryptedReply(message, text, cfg), 200, 'application/xml');
   } catch {
     // WeChat can retry the same MsgId. Never log the request or code.

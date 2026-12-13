@@ -193,8 +193,8 @@
   "AuthPage": {
     "login": {
       "title": "登录",
-      "welcomeBack": "欢迎回到独立沉思录",
-      "signUpHint": "初次使用独立沉思录？注册账号",
+      "welcomeBack": "欢迎回到独立工作者",
+      "signUpHint": "还没有账号？用邮箱注册",
       "signInWithGoogle": "使用Google登录",
       "loginWithGoogle": "使用 Google 登录独立沉思录",
       "or": "或者使用社交账号登录",
@@ -210,7 +210,7 @@
     },
     "register": {
       "title": "注册",
-      "createAccount": "创建您的独立沉思录账号",
+      "createAccount": "创建您的独立工作者账号",
       "signInHint": "已有账号？立即登录",
       "registerWithGoogle": "使用Google创建独立沉思录账号开始使用",
       "orContinueWith": "或",

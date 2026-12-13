@@ -3,10 +3,13 @@ import { getDb } from '@/db/index';
 import { defaultMessages } from '@/i18n/messages';
 import { LOCALE_COOKIE_NAME, routing } from '@/i18n/routing';
 import { getLocalClientOrigin } from '@/lib/local-client-origin';
+import { isWechatPlaceholder } from '@/lib/login-label';
+import { wechatLogin } from '@/lib/wechat-official/auth-plugin';
 import { sendEmail } from '@/mail';
 import { subscribe } from '@/newsletter';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
 import { admin } from 'better-auth/plugins';
 import { parse as parseCookies } from 'cookie';
 import type { Locale } from 'next-intl';
@@ -78,6 +81,7 @@ const socialProviders = {
 };
 
 const trustedSocialProviders = Object.keys(socialProviders);
+const authDb = await getDb();
 
 /**
  * Better Auth configuration
@@ -90,7 +94,7 @@ export const auth = betterAuth({
   baseURL: getBaseUrl(),
   trustedOrigins: getTrustedOrigins,
   appName: defaultMessages.Metadata.name,
-  database: drizzleAdapter(await getDb(), {
+  database: drizzleAdapter(authDb, {
     provider: 'pg', // or "mysql", "sqlite"
   }),
   session: {
@@ -113,6 +117,7 @@ export const auth = betterAuth({
     requireEmailVerification: isEmailVerificationRequired(),
     // https://www.better-auth.com/docs/authentication/email-password#forget-password
     async sendResetPassword({ user, url }, request) {
+      if (isWechatPlaceholder(user.email)) return;
       const locale = getLocaleFromRequest(request);
       const localizedUrl = getUrlWithLocaleInCallbackUrl(url, locale);
 
@@ -136,6 +141,7 @@ export const auth = betterAuth({
     autoSignInAfterVerification: true,
     // https://www.better-auth.com/docs/authentication/email-password#require-email-verification
     sendVerificationEmail: async ({ user, url, token }, request) => {
+      if (isWechatPlaceholder(user.email)) return;
       const locale = getLocaleFromRequest(request);
       const localizedUrl = getUrlWithLocaleInCallbackUrl(url, locale);
 
@@ -199,6 +205,7 @@ export const auth = betterAuth({
     },
   },
   plugins: [
+    wechatLogin(authDb),
     // https://www.better-auth.com/docs/plugins/admin
     // support user management, ban/unban user, manage user roles, etc.
     admin({
@@ -212,8 +219,8 @@ export const auth = betterAuth({
   onAPIError: {
     // https://www.better-auth.com/docs/reference/options#onapierror
     errorURL: '/auth/error',
-    onError: (error, ctx) => {
-      console.error('auth error:', error);
+    onError: (error) => {
+      console.error('auth error:', error instanceof APIError ? error.status : 'INTERNAL_ERROR');
     },
   },
 });

@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { authClient } from '@/lib/auth-client';
+import { isWechatPlaceholder } from '@/lib/login-label';
 import { cn } from '@/lib/utils';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -68,7 +69,7 @@ export function PasswordCardWrapper() {
 
   // If user doesn't have credential provider but has an email, show ResetPasswordCard
   // The forgot password flow requires an email address
-  if (session?.user?.email) {
+  if (session?.user?.email && !isWechatPlaceholder(session.user.email)) {
     return <ResetPasswordCard />;
   }
 

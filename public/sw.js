@@ -39,6 +39,9 @@ self.addEventListener('fetch', (event) => {
   // Skip chrome-extension and other non-http(s) schemes
   if (!url.protocol.startsWith('http')) return;
 
+  // Never cache an authentication response or replay another session's binding status.
+  if (url.pathname.startsWith('/api/auth/') || url.pathname.startsWith('/api/wechat/')) return;
+
   // API requests → Network First
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(

@@ -108,6 +108,25 @@ export const xorpayOrderSnapshot = pgTable("xorpay_order_snapshot", {
 	check('xorpay_order_snapshot_cny', sql`${table.currency} = 'CNY'`),
 ]);
 
+// Official accounts and mini programs have independent OpenID namespaces.
+export const wechatLoginIdentity = pgTable('wechat_login_identity', {
+	subject: text('subject').primaryKey(),
+	userId: text('user_id').notNull().unique().references(() => user.id, { onDelete: 'cascade' }),
+	createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}).enableRLS();
+
+export const wechatLoginCode = pgTable('wechat_login_code', {
+	subject: text('subject').primaryKey(),
+	purpose: text('purpose', { enum: ['login', 'bind'] }).notNull(),
+	digest: text('digest').notNull().unique(),
+	issuedAt: timestamp('issued_at', { withTimezone: true }).defaultNow().notNull(),
+	expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+	usedAt: timestamp('used_at', { withTimezone: true }),
+}, (table) => [
+	index('wechat_login_code_expiry').on(table.expiresAt),
+	check('wechat_login_code_purpose_check', sql`${table.purpose} IN ('login', 'bind')`),
+]).enableRLS();
+
 export const miniappAccount = pgTable("miniapp_account", {
 	id: text("id").primaryKey(),
 	openid: text('openid').notNull().unique(),

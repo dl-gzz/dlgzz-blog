@@ -8,23 +8,33 @@ import {
   timingSafeEqual,
 } from 'node:crypto';
 
-// Stage one: this deployment must never create accounts or issue login codes.
-export function officialAccountConfig() {
+export function officialAccountConfig(
+  scope: 'website' | 'callback' = 'website'
+) {
   const mode = process.env.WECHAT_OA_LOGIN_ENABLED;
   const appId = process.env.WECHAT_OA_APP_ID?.trim() || '';
   const token = process.env.WECHAT_OA_TOKEN?.trim() || '';
   const key = process.env.WECHAT_OA_ENCODING_AES_KEY?.trim() || '';
+  const secret = process.env.BETTER_AUTH_SECRET || '';
   if (
-    mode !== 'verify' ||
+    (mode !== '1' &&
+      mode !== 'device' &&
+      !(scope === 'callback' && mode === 'verify')) ||
     !/^wx[a-z0-9]{16}$/i.test(appId) ||
     !/^[A-Za-z0-9]{16,32}$/.test(token) ||
-    !/^[a-zA-Z0-9+/]{43}$/.test(key)
+    !/^[a-zA-Z0-9+/]{43}$/.test(key) ||
+    (mode !== 'verify' && secret.length < 32)
   )
     return null;
+  const qr = process.env.WECHAT_OA_QR_PATH || '';
   return {
+    verificationOnly: mode === 'verify',
+    deviceOnly: mode === 'device',
     appId,
     token,
+    secret,
     aesKey: Buffer.from(key + '=', 'base64'),
+    qrPath: /^\/images\/[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/.test(qr) ? qr : null,
   };
 }
 
