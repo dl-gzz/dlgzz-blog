@@ -54,7 +54,7 @@ export default function OneWorkOSHome() {
             <p className="mx-auto mt-7 max-w-3xl text-pretty text-base leading-8 text-slate-600 sm:text-lg">
               OneWorkerOS，呈现了“文章即服务”的理念。
             </p>
-            <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
+            <div className="mt-9 flex flex-col justify-center sm:flex-row">
               <Button
                 asChild
                 size="lg"
@@ -63,14 +63,6 @@ export default function OneWorkOSHome() {
                 <LocaleLink href="/onework">
                   连接 OneWorkOS <ArrowRight className="size-4" />
                 </LocaleLink>
-              </Button>
-              <Button
-                asChild
-                size="lg"
-                variant="outline"
-                className="h-12 rounded-xl border-slate-300 bg-white px-6 text-base text-slate-800 hover:bg-slate-50 hover:text-slate-950"
-              >
-                <a href="#workflow">查看它如何工作</a>
               </Button>
             </div>
           </div>
