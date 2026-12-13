@@ -20,6 +20,8 @@
 
 受保护试用：WECHAT_OA_LOGIN_ENABLED=device 只允许已登录的网站用户使用原密码和绑定码确认私人浏览器。退出后在同一浏览器可用公众号登录码登录同一账号，签名凭证 7 天失效。换设备、清理 Cookie 或到期后，用邮箱登录后在安全页重新确认。此模式不开放公众号创建新账号，不应在用户不知情时切换为 1。仍建议更换曾经暴露的回调凭据。
 
+跨设备登录（仅已绑定账号）：更换两端的 Token、EncodingAESKey，保留 AppID、BETTER_AUTH_SECRET 和原绑定记录。通过 verify 验收后，将 WECHAT_OA_LOGIN_ENABLED 改为 bound 并重载，不要改成 1（会同时开放新建账号）。检查 /api/auth/wechat/status 返回 enabled 和 boundOnly 为 true。旧码在切换模式或更换密钥后失效，请重新发「登录」。用无痕窗口确认同一会员可直接登录；未绑定微信即使确认注册也不能创建账号。旧浏览器确认凭证不参与此模式的身份判断。
+
 本地回归：node scripts/test-unified-membership.mjs --wechat（隔离数据库与临时测试密钥）。
 
 小程序与共享权益回归：MINIAPP_SOURCE_ROOT=/path/to/products/miniapp node scripts/test-unified-membership.mjs。使用实际小程序项目中含有 utils/request.js 的目录。

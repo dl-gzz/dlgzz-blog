@@ -20,9 +20,9 @@ import { wechatLogin } from '../src/lib/wechat-official/auth-plugin';
 
 const origin = 'https://login.example.test';
 const endpoint = origin + '/api/wechat/official';
-const token = randomBytes(16).toString('hex');
+let token = randomBytes(16).toString('hex');
 const appId = 'wx0123456789abcdef';
-const key = randomBytes(32);
+let key = randomBytes(32);
 const hash = (...parts) =>
   createHash('sha1').update(parts.sort().join('')).digest('hex');
 const now = Math.floor(Date.now() / 1000);
@@ -82,7 +82,7 @@ function incoming(
     timestamp: String(now),
     nonce: '123',
     encrypt_type: 'aes',
-    signature,
+    signature: hash(token, String(now), '123'),
     msg_signature: hash(token, String(now), '123', value),
   });
   return new Request(endpoint + '?' + params, {
@@ -439,6 +439,77 @@ async function run() {
     console.log(
       'PASS: trusted browser survives sign-out, no new user, wrong device or account blocked, existing member restored'
     );
+    const secondId = (await bob.json()).user.id;
+    const trialBinding = await receive(incoming('wx-bob', '绑定', 200));
+    const enrolled = await send(
+      bind,
+      { code: trialBinding, password },
+      secondCookie
+    );
+    assert.equal(enrolled.status, 200);
+    const trialLogin = await receive(incoming('wx-bob', '登录', 155));
+    assert.match(trialLogin, /^\d{10}$/);
+    process.env.WECHAT_OA_LOGIN_ENABLED = 'bound';
+    assert.deepEqual(await (await send(status)).json(), {
+      enabled: true,
+      linked: false,
+      boundOnly: true,
+      qrPath: qr,
+    });
+    assert.equal((await send(sign, { code: trialLogin })).status, 400);
+
+    const oldLogin = await receive(incoming('wx-bob', '登录', 115));
+    const oldBind = await receive(incoming('rotate-test', '绑定', 100));
+    const oldRequest = incoming('wx-bob', '登录', 75);
+    assert.match(oldLogin, /^\d{10}$/);
+    assert.match(oldBind, /^\d{10}$/);
+    token = randomBytes(16).toString('hex');
+    key = randomBytes(32);
+    process.env.WECHAT_OA_TOKEN = token;
+    process.env.WECHAT_OA_ENCODING_AES_KEY = key
+      .toString('base64')
+      .slice(0, 43);
+    assert.equal((await POST(oldRequest)).status, 403);
+    assert.equal((await GET(new Request(challenge))).status, 403);
+    assert.equal((await send(sign, { code: oldLogin })).status, 400);
+    assert.equal(
+      (await send(bind, { code: oldBind, password }, secondCookie)).status,
+      400
+    );
+    const userCount = async () =>
+      (await pg.query('select count(*) from "user"')).rows[0].count;
+    const countBefore = await userCount();
+    for (const confirmNew of [false, true]) {
+      const code = await receive(
+        incoming('unlinked-' + String(confirmNew), '登录')
+      );
+      const response = await send(sign, { code, confirmNew });
+      assert.equal(response.status, 403);
+      assert.equal((await response.json()).code, 'OA_UNLINKED');
+      assert.equal(cookies(response), '');
+      assert.equal((await send(sign, { code })).status, 400);
+    }
+    assert.equal(await userCount(), countBefore);
+    const signInAs = async (who, age, expectedId, browser = '') => {
+      const code = await receive(incoming(who, '登录', age));
+      const response = await send(sign, { code }, browser);
+      assert.equal(response.status, 200);
+      assert.doesNotMatch(cookies(response), /__Host-oa-device/);
+      const signedIn = await (
+        await send('get-session', null, cookies(response))
+      ).json();
+      assert.equal(signedIn.user.id, expectedId);
+      assert.equal((await send(sign, { code })).status, 400);
+    };
+    await signInAs('wx-bob', 75, secondId);
+    await signInAs('wx-bob', 35, secondId, trust);
+    await signInAs('user-a', 2, aid);
+    assert.deepEqual(await membership(), before);
+    assert.equal(await userCount(), countBefore);
+    console.log(
+      'PASS: bound accounts on a new browser, prior browser proof ignored, no signup, key rotation invalidates only old codes, membership unchanged'
+    );
+    await receive(incoming('user-a', '绑定', 1));
     process.env.WECHAT_OA_LOGIN_ENABLED = '1';
     const expired = await receive(incoming('user-d', '登录'));
     await pg.exec(

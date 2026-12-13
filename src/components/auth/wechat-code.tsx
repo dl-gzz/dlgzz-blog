@@ -13,6 +13,7 @@ type Status = {
   linked: boolean;
   qrPath: string | null;
   deviceOnly?: boolean;
+  boundOnly?: boolean;
   trusted?: boolean;
 };
 
@@ -80,6 +81,10 @@ function WechatCodeForm({ status, ...mode }: { status: Status } & Mode) {
           setError('请先完成原账号的邮箱验证，会员权益不变。');
         else if (result?.code === 'OA_PASSWORD')
           setError('请检查网站账号的登录密码。');
+        else if (result?.code === 'OA_UNLINKED')
+          setError(
+            '这个微信还没有绑定账号。请用邮箱登录后，在「设置 → 安全」绑定微信。'
+          );
         else if (result?.code === 'OA_DEVICE')
           setError(
             '请先用邮箱登录，在「设置 → 安全」绑定微信或重新确认本浏览器。'
@@ -170,9 +175,11 @@ function WechatCodeForm({ status, ...mode }: { status: Status } & Mode) {
               这个微信还没有关联网站账号。新建账号不会继承已有会员权益。
             </p>
           )}
-          {status.deviceOnly
-            ? '试用期间仅限已绑定的浏览器。首次使用或更换浏览器，请先'
-            : '已有账号还没绑定微信？请先'}
+          {status.boundOnly
+            ? '已绑定微信？换电脑也能直接用验证码登录。首次绑定请先'
+            : status.deviceOnly
+              ? '试用期间仅限已绑定的浏览器。首次使用或更换浏览器，请先'
+              : '已有账号还没绑定微信？请先'}
           <button
             type="button"
             className="text-primary underline underline-offset-4"
@@ -181,7 +188,8 @@ function WechatCodeForm({ status, ...mode }: { status: Status } & Mode) {
           >
             用邮箱登录
           </button>
-          ，再到「设置 → 安全」绑定或确认，原会员权益不变。
+          ，再到「设置 → 安全」{status.deviceOnly ? '绑定或确认' : '绑定微信'}
+          ，原会员权益不变。
         </div>
       )}
       {error && (
@@ -271,6 +279,7 @@ export function WechatBindingCard() {
           <p aria-live="polite" className="flex gap-2 text-sm">
             <CheckCircle2 className="size-5 shrink-0 text-emerald-600" />
             {bound ? '绑定成功。' : '已绑定微信。'}
+            {status.boundOnly && '换电脑或浏览器也能直接用微信登录。'}
             在公众号发送「登录」即可获取验证码，会员权益和到期时间不变。
             {status.deviceOnly &&
               '本浏览器确认有效期为 7 天，到期后请用邮箱登录并重新确认。'}

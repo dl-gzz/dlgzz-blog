@@ -88,6 +88,7 @@ export function wechatLogin(db: Awaited<ReturnType<typeof getDb>>) {
             enabled: true,
             linked,
             qrPath: cfg.qrPath,
+            ...(cfg.boundOnly && { boundOnly: true }),
             ...(cfg.deviceOnly && {
               deviceOnly: true,
               trusted: !!trusted && (!current || trusted === current.user.id),
@@ -116,6 +117,12 @@ export function wechatLogin(db: Awaited<ReturnType<typeof getDb>>) {
             throw new APIError('FORBIDDEN', {
               code: 'OA_DEVICE',
               message: '请先用邮箱登录，在「设置 → 安全」确认本浏览器。',
+            });
+          if (result.state === 'unlinked')
+            throw new APIError('FORBIDDEN', {
+              code: 'OA_UNLINKED',
+              message:
+                '此微信尚未绑定。请先用邮箱登录，在「设置 → 安全」绑定微信。',
             });
           if (result.state === 'confirm')
             return ctx.json({ needsConfirmation: true });

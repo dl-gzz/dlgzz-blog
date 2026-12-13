@@ -13,8 +13,20 @@ import type { OfficialConfig, Purpose, readMessage } from './protocol';
 type DB = Awaited<ReturnType<typeof getDb>>;
 type Message = NonNullable<ReturnType<typeof readMessage>>;
 
-function digest(cfg: OfficialConfig, purpose: Purpose, code: string) {
+// Keep the identity stable, but never promote an outstanding trial code to
+// a cross-device credential, or accept a code from before key rotation.
+function codeKey(cfg: OfficialConfig) {
   return createHmac('sha256', cfg.secret)
+    .update('wechat-oa:codes:v2:')
+    .update(cfg.deviceOnly ? 'device' : cfg.boundOnly ? 'bound' : 'signup')
+    .update(':')
+    .update(cfg.token)
+    .update(cfg.aesKey)
+    .digest();
+}
+
+function digest(cfg: OfficialConfig, purpose: Purpose, code: string) {
+  return createHmac('sha256', codeKey(cfg))
     .update(['wechat-oa:verify', cfg.appId, purpose, code].join(':'))
     .digest('hex');
 }
@@ -25,7 +37,7 @@ export async function issueCode(db: DB, cfg: OfficialConfig, msg: Message) {
     .digest('hex');
   const { purpose, messageId } = msg;
   // The same WeChat delivery retry receives the same reply, never a fresh login.
-  const raw = createHmac('sha256', cfg.secret)
+  const raw = createHmac('sha256', codeKey(cfg))
     .update(
       ['wechat-oa:issue', subject, purpose, messageId, msg.created].join(':')
     )
@@ -92,7 +104,7 @@ type Action =
   | { purpose: 'login'; confirmNew: boolean; trustedUserId?: string }
   | { purpose: 'bind'; userId: string };
 type Result =
-  | { state: 'invalid' | 'confirm' | 'conflict' | 'untrusted' }
+  | { state: 'invalid' | 'confirm' | 'conflict' | 'untrusted' | 'unlinked' }
   | { state: 'ok'; userId: string };
 
 export function redeemCode(
@@ -128,7 +140,12 @@ export function redeemCode(
     ) {
       return { state: 'untrusted' };
     }
-    if (action.purpose === 'login' && !existing && !action.confirmNew) {
+    if (
+      action.purpose === 'login' &&
+      !existing &&
+      !cfg.boundOnly &&
+      !action.confirmNew
+    ) {
       return { state: 'confirm' };
     }
     await tx
@@ -149,6 +166,8 @@ export function redeemCode(
         : { state: 'conflict' };
     }
     if (existing) return { state: 'ok', userId: existing.userId };
+    // Even an explicit confirmNew from an older client cannot opt into signup.
+    if (cfg.boundOnly) return { state: 'unlinked' };
 
     // The schema requires a unique email. Never infer or mark a real address verified.
     const userId = randomUUID();

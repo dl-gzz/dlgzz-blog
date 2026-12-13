@@ -18,6 +18,7 @@ export function officialAccountConfig(
   const secret = process.env.BETTER_AUTH_SECRET || '';
   if (
     (mode !== '1' &&
+      mode !== 'bound' &&
       mode !== 'device' &&
       !(scope === 'callback' && mode === 'verify')) ||
     !/^wx[a-z0-9]{16}$/i.test(appId) ||
@@ -30,6 +31,7 @@ export function officialAccountConfig(
   return {
     verificationOnly: mode === 'verify',
     deviceOnly: mode === 'device',
+    boundOnly: mode === 'bound',
     appId,
     token,
     secret,
