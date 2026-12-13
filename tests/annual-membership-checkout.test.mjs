@@ -11,7 +11,7 @@ const { PGlite } = createRequire(require.resolve('drizzle-orm'))(
   '@electric-sql/pglite'
 );
 
-test('XorPay sends the annual amount and grants one year once, without changing the monthly plan', async (t) => {
+test('XorPay only sells annual membership and honors prior monthly orders', async (t) => {
   const pg = new PGlite();
   t.after(() => pg.close());
   for (const name of [
@@ -126,11 +126,15 @@ test('XorPay sends the annual amount and grants one year once, without changing 
       userId,
       customerEmail: email,
     });
+  await assert.rejects(
+    checkout('xorpay_pro_monthly'),
+    /Checkout price is unavailable/
+  );
+  assert.equal(callLog.length, 0, 'monthly checkout must not reach XorPay');
   const annual = await checkout('xorpay_pro_yearly_365');
-  await checkout('xorpay_pro_monthly');
   assert.deepEqual(
     callLog.map((call) => call.get('price')),
-    ['365.00', '19.90']
+    ['365.00']
   );
   const {
     rows: [saved],
@@ -188,14 +192,22 @@ test('XorPay sends the annual amount and grants one year once, without changing 
     await t.test(
       `early annual renewal with ${kind} monthly membership keeps the exact previous expiry`,
       async () => {
-        const id = `reader-${kind}`,
-          email = `${kind}@example.test`;
+        const id = `reader-${kind}`;
+        const email = `${kind}@example.test`;
         await pg.query(
           `INSERT INTO "user" (id,name,email,email_verified,created_at,updated_at,customer_id)
          VALUES ($1,$1,$2,true,now(),now(),$1)`,
           [id, email]
         );
-        const monthly = await checkout('xorpay_pro_monthly', id, email);
+        // An order created before the monthly option was retired.
+        const monthly = { id: `historical-${kind}` };
+        await pg.query(
+          `INSERT INTO payment
+           (id,user_id,price_id,type,interval,customer_id,subscription_id,status,period_start,period_end)
+           VALUES ($1,$2,'xorpay_pro_monthly','subscription','month',$2,$1,'processing',
+                   $3::timestamp,$3::timestamp + interval '30 days')`,
+          [monthly.id, id, new Date().toISOString()]
+        );
         const db = drizzle(pg);
         assert.deepEqual(
           await getActiveOneWorkOrderPeriods(db, id),
@@ -206,10 +218,18 @@ test('XorPay sends the annual amount and grants one year once, without changing 
           'a pending order must not qualify'
         );
         if (kind === 'synced') {
-          assert.equal(
-            await (await notify(monthly, callLog.at(-1))).text(),
-            'ok'
+          const orderId = `order-${monthly.id}`;
+          await pg.query(
+            `INSERT INTO xorpay_order_snapshot
+             (payment_id,provider_order_id,amount_minor,currency)
+             VALUES ($1,$2,1990,'CNY')`,
+            [monthly.id, orderId]
           );
+          const log = new URLSearchParams({
+            order_id: orderId,
+            price: '19.90',
+          });
+          assert.equal(await (await notify(monthly, log)).text(), 'ok');
         } else {
           // Older paid monthly order; deliberately no club or MCP grants.
           await pg.query(

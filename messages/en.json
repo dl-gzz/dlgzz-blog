@@ -40,9 +40,9 @@
     "results": "{count} results found"
   },
   "PricingPage": {
-    "title": "Pricing",
-    "description": "Choose the membership plan that works for you",
-    "subtitle": "Choose the membership plan that works for you",
+    "title": "OneWorkOS Annual Membership",
+    "description": "Get a year of access to all OneWorkOS knowledge bases.",
+    "subtitle": "One payment for one year. No automatic renewal.",
     "monthly": "Monthly",
     "yearly": "Yearly",
     "PricingCard": {

@@ -54,7 +54,7 @@ export default async function OneWorkPage({
               : '查看 WorkBuddy 接入教程'}
           </LocaleLink>
         </div>
-        <MembershipPanel />
+        <MembershipPanel hideGuest />
         <OneWorkAccessPanel showRedeem={false} />
       </div>
     </Container>

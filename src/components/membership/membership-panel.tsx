@@ -42,10 +42,13 @@ function formatDate(value: string | null) {
   );
 }
 
-export function MembershipPanel() {
+export function MembershipPanel({
+  hideGuest = false,
+}: { hideGuest?: boolean }) {
   const { data: session, isPending } = authClient.useSession();
   if (isPending) return null;
   if (session?.user?.id) return <MemberDetails key={session.user.id} />;
+  if (hideGuest) return null;
 
   return (
     <Card>

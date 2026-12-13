@@ -40,9 +40,9 @@
     "results": "找到 {count} 个结果"
   },
   "PricingPage": {
-    "title": "价格方案",
-    "description": "选择最适合您的会员方案",
-    "subtitle": "选择最适合您的会员方案",
+    "title": "OneWorkOS 会员年卡",
+    "description": "开通年卡，使用全部 OneWorkOS 知识库。",
+    "subtitle": "一次付费，有效期一年，到期不自动续费。",
     "monthly": "月付",
     "yearly": "年付",
     "PricingCard": {

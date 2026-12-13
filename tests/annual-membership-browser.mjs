@@ -6,7 +6,7 @@ import test from 'node:test';
 const base = process.env.PRICING_BASE_URL;
 
 test(
-  'homepage leads to annual checkout selection; monthly is still offered',
+  'homepage, membership page and legacy monthly links only offer annual checkout',
   { skip: !base, timeout: 45000 },
   async () => {
     const { chromium } = createRequire(import.meta.url)(
@@ -32,31 +32,23 @@ test(
           0
         );
       }
-    await page.getByRole('link', { name: '立即购买' }).click();
+      const pricing = `${base}${english ? '/en' : ''}/pricing`;
+      const assertAnnualOnly = async (target) => {
+        await target
+          .getByText(/[¥￥]365(?:\.00)?$/)
+          .first()
+          .waitFor();
+        assert.equal(
+          await target.getByText(/^(?:月付|Monthly)$|[¥￥]19\.9/i).count(),
+          0
+        );
+      };
+      assert.equal(await page.getByText(/也可按月开通|[¥￥]19\.9/).count(), 0);
+      await page.getByRole('link', { name: '立即购买' }).click();
       await page.waitForURL('**/pricing?interval=year');
-      const annual = page
-        .getByRole('radio', { name: /年付|Yearly/i })
-        .or(page.getByRole('button', { name: /年付|Yearly/i }));
-      const monthly = page
-        .getByRole('radio', { name: /月付|Monthly/i })
-        .or(page.getByRole('button', { name: /月付|Monthly/i }));
-      await annual.waitFor();
-      assert.equal(await annual.getAttribute('data-state'), 'on');
-      await page
-        .getByText(/¥365(?:\.00)?$/, { exact: false })
-        .first()
-        .waitFor();
-      await monthly.click();
-      assert.equal(await monthly.getAttribute('data-state'), 'on');
-      await page
-        .getByText(/¥19\.9(?:0)?$/, { exact: false })
-        .first()
-        .waitFor();
-      await annual.click();
-      await page
-        .getByText(/¥365(?:\.00)?$/, { exact: false })
-        .first()
-        .waitFor();
+      await assertAnnualOnly(page);
+      assert.ok((await page.goto(pricing + '?interval=month')).ok());
+      await assertAnnualOnly(page);
       // Only open the anonymous sign-in dialog; never submit credentials or create an order.
       await page
         .getByRole('button', { name: /立即购买|Buy now/i })
@@ -89,16 +81,8 @@ test(
           },
         })
       );
-      const pricing = `${base}${english ? '/en' : ''}/pricing`;
       assert.ok((await member.goto(pricing)).ok());
-      const current = member.getByRole('button', {
-        name: /您的当前方案|Your Current Plan/i,
-      });
-      await current.waitFor();
-      assert.ok(await current.isDisabled());
-      await member
-        .getByText(english ? 'Yearly' : '年付', { exact: true })
-        .click();
+      await assertAnnualOnly(member);
       const renewal = member.getByRole('button', {
         name: /续费一年|Renew for one year/i,
       });

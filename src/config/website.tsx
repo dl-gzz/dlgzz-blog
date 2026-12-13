@@ -108,7 +108,7 @@ export const websiteConfig: WebsiteConfig = {
         // 保留免费方案标识，避免影响现有用户权限；不在会员页提供免费体验入口。
         disabled: true,
       },
-      // XorPay 采用单次扣款。保留旧年付价格 ID（不可新购）以识别历史订单。
+      // 仅 365 元年卡可新购。保留月卡和旧年卡 ID，用于历史订单、回调与续期。
       pro: {
         id: 'pro',
         name: 'OneWorkOS 会员',
@@ -123,6 +123,7 @@ export const websiteConfig: WebsiteConfig = {
             ),
             currency: 'CNY',
             interval: PlanIntervals.MONTH,
+            disabled: true,
           },
           {
             type: PaymentTypes.SUBSCRIPTION,
