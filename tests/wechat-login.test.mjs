@@ -440,14 +440,14 @@ async function run() {
       'PASS: trusted browser survives sign-out, no new user, wrong device or account blocked, existing member restored'
     );
     const secondId = (await bob.json()).user.id;
-    const trialBinding = await receive(incoming('wx-bob', '绑定', 200));
+    const trialBinding = await receive(incoming('wx-bob', '绑定', 240));
     const enrolled = await send(
       bind,
       { code: trialBinding, password },
       secondCookie
     );
     assert.equal(enrolled.status, 200);
-    const trialLogin = await receive(incoming('wx-bob', '登录', 155));
+    const trialLogin = await receive(incoming('wx-bob', '登录', 205));
     assert.match(trialLogin, /^\d{10}$/);
     process.env.WECHAT_OA_LOGIN_ENABLED = 'bound';
     assert.deepEqual(await (await send(status)).json(), {
@@ -457,6 +457,18 @@ async function run() {
       qrPath: qr,
     });
     assert.equal((await send(sign, { code: trialLogin })).status, 400);
+
+    // Keep the same callback credentials and discard all browser cookies.
+    const otherComputer = await receive(incoming('wx-bob', '登录', 165));
+    const cleanLogin = await send(sign, { code: otherComputer });
+    assert.equal(cleanLogin.status, 200);
+    const cleanSession = await send('get-session', null, cookies(cleanLogin));
+    assert.equal((await cleanSession.json()).user.id, secondId);
+    assert.equal((await send(sign, { code: otherComputer })).status, 400);
+    assert.deepEqual(await membership(), before);
+    console.log(
+      'PASS: same callback keys, fresh browser, existing identity, no login code reuse'
+    );
 
     const oldLogin = await receive(incoming('wx-bob', '登录', 115));
     const oldBind = await receive(incoming('rotate-test', '绑定', 100));
