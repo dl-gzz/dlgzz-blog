@@ -1,23 +1,26 @@
-import { MembershipPanel } from '@/components/membership/membership-panel';
 import { Button } from '@/components/ui/button';
 import { LocaleLink } from '@/i18n/navigation';
 import { Routes } from '@/routes';
 
-/** Display shared membership, never infer it from payment history. */
 export function SubscriptionStatusCard() {
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">我的会员与阅读</h1>
-      <p className="text-sm text-muted-foreground">
-        文章全部公开。兑换一次会员码，网站和已关联的小程序共享会员身份。
-      </p>
-      <MembershipPanel />
+    <div className="theme-blue mx-auto max-w-4xl space-y-6 py-6">
+      <h1 className="text-2xl font-semibold">我的工作台</h1>
+      <div className="rounded-2xl border bg-card p-6">
+        <h2 className="text-xl font-semibold">在你的智能体里使用 OneWorkOS</h2>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          选择 WorkBuddy、豆包、OpenClaw 或其他智能体，添加或管理连接。
+        </p>
+        <Button className="mt-5" asChild>
+          <LocaleLink href={Routes.OneWork}>连接智能体</LocaleLink>
+        </Button>
+      </div>
       <div className="flex flex-wrap gap-3">
-        <Button asChild>
-          <LocaleLink href={Routes.Blog}>开始阅读</LocaleLink>
+        <Button variant="outline" asChild>
+          <LocaleLink href={Routes.SettingsOneWork}>我的会员</LocaleLink>
         </Button>
         <Button variant="outline" asChild>
-          <LocaleLink href={Routes.SettingsOneWork}>连接 AI 客户端</LocaleLink>
+          <LocaleLink href={Routes.Blog}>开始阅读</LocaleLink>
         </Button>
         <Button variant="outline" asChild>
           <LocaleLink href={Routes.SettingsBilling}>查看支付记录</LocaleLink>

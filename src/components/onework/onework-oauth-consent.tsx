@@ -239,7 +239,7 @@ export function OneWorkOAuthConsent() {
           <AlertTitle>各客户端分别保持连接</AlertTitle>
           <AlertDescription>
             本次授权不会断开其他客户端。同一注册客户端重新授权成功后，它原来的连接会失效。
-            你可以在会员页面分别断开连接；网站登录和会员权益不受影响。
+            你可以在「连接智能体」页面分别断开连接；网站登录和会员权益不受影响。
           </AlertDescription>
         </Alert>
 

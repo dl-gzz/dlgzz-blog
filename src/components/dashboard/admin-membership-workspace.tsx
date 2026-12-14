@@ -176,7 +176,7 @@ export function AdminMembershipWorkspace({
               },
               {
                 href: Routes.SettingsOneWork,
-                title: '我自己的会员与连接',
+                title: '我的会员',
                 detail: '个人权益，与给其他用户发码分开',
                 icon: SmartphoneIcon,
               },

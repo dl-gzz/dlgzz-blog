@@ -1,9 +1,9 @@
 import Container from '@/components/layout/container';
-import { MembershipPanel } from '@/components/membership/membership-panel';
 import { OneWorkAccessPanel } from '@/components/onework/onework-access-panel';
 import { LocaleLink } from '@/i18n/navigation';
 import { constructMetadata } from '@/lib/metadata';
 import { getUrlWithLocale } from '@/lib/urls/urls';
+import { Routes } from '@/routes';
 import type { Metadata } from 'next';
 import type { Locale } from 'next-intl';
 
@@ -16,47 +16,39 @@ export async function generateMetadata({
   return constructMetadata({
     title:
       locale === 'en'
-        ? 'OneWorkOS membership and MCP setup'
-        : 'OneWorkOS 会员与 WorkBuddy 连接',
+        ? 'Connect an agent to OneWorkOS'
+        : '连接智能体 · OneWorkOS',
     description:
       locale === 'en'
         ? 'Check your account access, copy the WorkBuddy setup prompt and authorize it in your browser.'
-        : '确认账号权益，复制 WorkBuddy 接入提示，从客户端发起网页授权，无需 API Key。',
+        : '选择智能体，按提示添加 OneWorkOS、确认授权并测试连接。',
     canonicalUrl: getUrlWithLocale('/onework', locale),
   });
 }
 
 export default async function OneWorkPage({
   params,
-}: { params: Promise<{ locale: Locale }> }) {
+  searchParams,
+}: {
+  params: Promise<{ locale: Locale }>;
+  searchParams: Promise<{ client?: string }>;
+}) {
   const english = (await params).locale === 'en';
+  const { client } = await searchParams;
   return (
-    <Container className="px-4 py-12 sm:py-16">
-      <div className="mx-auto max-w-6xl space-y-8">
-        <div className="space-y-3">
-          <p className="text-sm font-medium text-primary">OneWorkOS</p>
-          <h1 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
-            {english
-              ? 'Connect your AI client to OneWorkOS'
-              : '连接你的 AI 客户端到 OneWorkOS'}
-          </h1>
-          <p className="max-w-3xl text-lg leading-8 text-muted-foreground">
-            {english
-              ? 'With an active membership or search credits, select your AI client and approve the connection in your browser.'
-              : '会员有效或次数包有余额，就可以选择你的智能体客户端，从客户端发起网页授权。不需要下载 ZIP，也不用复制 API Key。'}
-          </p>
-          <LocaleLink
-            className="text-primary underline"
-            href="/docs/workbuddy-connection"
-          >
-            {english
-              ? 'Read the WorkBuddy setup guide'
-              : '查看 WorkBuddy 接入教程'}
-          </LocaleLink>
-        </div>
-        <MembershipPanel hideGuest />
-        <OneWorkAccessPanel showRedeem={false} />
-      </div>
+    <Container className="theme-blue max-w-4xl space-y-7 px-4 py-10 sm:py-14">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
+          {english ? 'Connect an agent' : '连接智能体'}
+        </h1>
+        <LocaleLink
+          href={Routes.SettingsOneWork}
+          className="text-sm font-medium text-primary hover:underline"
+        >
+          {english ? 'My membership' : '我的会员'} →
+        </LocaleLink>
+      </header>
+      <OneWorkAccessPanel initialClient={client} />
     </Container>
   );
 }

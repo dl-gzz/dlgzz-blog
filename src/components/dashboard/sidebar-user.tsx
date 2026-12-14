@@ -18,8 +18,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from '@/components/ui/sidebar';
+import { getAvatarLinks } from '@/config/avatar-config';
 import { websiteConfig } from '@/config/website';
-import { useLocalePathname, useLocaleRouter } from '@/i18n/navigation';
+import {
+  LocaleLink,
+  useLocalePathname,
+  useLocaleRouter,
+} from '@/i18n/navigation';
 import { LOCALES, routing } from '@/i18n/routing';
 import { authClient } from '@/lib/auth-client';
 import { loginLabel } from '@/lib/login-label';
@@ -59,6 +64,7 @@ export function SidebarUser({ user, className }: SidebarUserProps) {
   const { resetState } = usePaymentStore();
   const [, startTransition] = useTransition();
   const t = useTranslations();
+  const avatarLinks = getAvatarLinks();
 
   const setLocale = (nextLocale: Locale) => {
     setCurrentLocale(nextLocale);
@@ -110,7 +116,9 @@ export function SidebarUser({ user, className }: SidebarUserProps) {
 
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-semibold">{user.name}</span>
-                <span className="truncate text-xs">{loginLabel(user.email)}</span>
+                <span className="truncate text-xs">
+                  {loginLabel(user.email)}
+                </span>
               </div>
               <ChevronsUpDown className="ml-auto size-4" />
             </SidebarMenuButton>
@@ -130,11 +138,22 @@ export function SidebarUser({ user, className }: SidebarUserProps) {
                 />
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-semibold">{user.name}</span>
-                  <span className="truncate text-xs">{loginLabel(user.email)}</span>
+                  <span className="truncate text-xs">
+                    {loginLabel(user.email)}
+                  </span>
                 </div>
               </div>
             </DropdownMenuLabel>
 
+            <DropdownMenuSeparator />
+            {avatarLinks.map((item) => (
+              <DropdownMenuItem asChild key={item.title}>
+                <LocaleLink href={item.href || '#'}>
+                  {item.icon}
+                  {item.title}
+                </LocaleLink>
+              </DropdownMenuItem>
+            ))}
             {(showModeSwitch || showLocaleSwitch) && <DropdownMenuSeparator />}
 
             {showModeSwitch && (

@@ -456,9 +456,11 @@
       }
     },
     "avatar": {
+      "connect": "连接智能体",
+      "membership": "我的会员",
       "dashboard": "工作台",
       "billing": "账单",
-      "settings": "设置"
+      "settings": "个人设置"
     }
   },
   "Dashboard": {

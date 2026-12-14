@@ -240,14 +240,19 @@ function MemberDetails() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>统一会员</CardTitle>
-        <CardDescription>
-          可以在
-          <LocaleLink className="underline" href="/pricing">
-            会员方案页
-          </LocaleLink>
-          购买；如果已从知识星球等渠道收到管理员发的会员码，在下方兑换即可。网站与关联的小程序账号共享会员身份。
-        </CardDescription>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <CardTitle>会员状态</CardTitle>
+          <div className="flex items-center gap-4 text-sm">
+            <LocaleLink className="hover:underline" href="/settings/billing">
+              支付记录
+            </LocaleLink>
+            <Button asChild>
+              <LocaleLink href="/pricing?interval=year">
+                {status?.isMember ? '查看续费方案' : '开通会员'}
+              </LocaleLink>
+            </Button>
+          </div>
+        </div>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="rounded-lg border bg-muted/30 p-4">
@@ -305,11 +310,10 @@ function MemberDetails() {
           </div>
         </div>
 
-        <div className="space-y-3 rounded-lg border border-dashed p-4">
-          <div className="flex items-center gap-2 text-sm font-medium">
-            <RefreshCwIcon className="size-4" />
+        <details className="space-y-3 rounded-lg border border-dashed p-4">
+          <summary className="cursor-pointer text-sm font-medium">
             绑定微信小程序
-          </div>
+          </summary>
           <p className="text-sm leading-6 text-muted-foreground">
             在小程序“我的”页面完成微信登录，再用网站邮箱和密码关联账号即可同步会员身份。也可使用下方绑定码作为备用方式。
           </p>
@@ -339,7 +343,7 @@ function MemberDetails() {
               </p>
             </div>
           )}
-        </div>
+        </details>
 
         {message && (
           <output className="block text-sm text-emerald-600">{message}</output>

@@ -10,6 +10,7 @@ import {
   LayoutDashboardIcon,
   LockKeyholeIcon,
   NetworkIcon,
+  PlugIcon,
   Settings2Icon,
   SettingsIcon,
   UsersRoundIcon,
@@ -29,7 +30,21 @@ import { useTranslations } from 'next-intl';
 export function getSidebarLinks(isAdmin = false): NestedMenuItem[] {
   const t = useTranslations('Dashboard');
 
+  const account = useTranslations('Marketing.avatar');
+
   return [
+    {
+      title: account('connect'),
+      icon: <PlugIcon className="size-4 shrink-0" />,
+      href: Routes.OneWork,
+      external: false,
+    },
+    {
+      title: account('membership'),
+      icon: <CreditCardIcon className="size-4 shrink-0" />,
+      href: Routes.SettingsOneWork,
+      external: false,
+    },
     {
       title: isAdmin ? '管理工作台' : t('dashboard.title'),
       icon: <LayoutDashboardIcon className="size-4 shrink-0" />,
@@ -89,12 +104,6 @@ export function getSidebarLinks(isAdmin = false): NestedMenuItem[] {
           title: t('settings.notification.title'),
           icon: <BellIcon className="size-4 shrink-0" />,
           href: Routes.SettingsNotifications,
-          external: false,
-        },
-        {
-          title: '会员与 OneWorkOS 连接',
-          icon: <NetworkIcon className="size-4 shrink-0" />,
-          href: Routes.SettingsOneWork,
           external: false,
         },
       ],

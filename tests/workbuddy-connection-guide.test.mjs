@@ -48,7 +48,7 @@ for (const locale of ['zh', 'en']) {
         : '用 WorkBuddy 连接 OneWorkOS'
     );
     const html = renderToStaticMarkup(createElement(page.data.body));
-    for (const href of ['/settings/onework', '/pricing']) {
+    for (const href of ['/onework', '/settings/onework', '/pricing']) {
       assert.ok(html.includes(`href="${prefix}${href}"`), href);
     }
     assert.match(html, /https:\/\/www\.dlgzz\.com\/mcp/);

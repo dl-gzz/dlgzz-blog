@@ -5,6 +5,7 @@ import type { MenuItem } from '@/types';
 import {
   CreditCardIcon,
   LayoutDashboardIcon,
+  PlugIcon,
   Settings2Icon,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -24,14 +25,19 @@ export function getAvatarLinks(): MenuItem[] {
 
   return [
     {
+      title: t('connect'),
+      href: Routes.OneWork,
+      icon: <PlugIcon className="size-4 shrink-0" />,
+    },
+    {
+      title: t('membership'),
+      href: Routes.SettingsOneWork,
+      icon: <CreditCardIcon className="size-4 shrink-0" />,
+    },
+    {
       title: t('dashboard'),
       href: Routes.Dashboard,
       icon: <LayoutDashboardIcon className="size-4 shrink-0" />,
-    },
-    {
-      title: t('billing'),
-      href: Routes.SettingsBilling,
-      icon: <CreditCardIcon className="size-4 shrink-0" />,
     },
     {
       title: t('settings'),

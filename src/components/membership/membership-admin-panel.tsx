@@ -97,7 +97,7 @@ export function MembershipAdminPanel({
           '1. 打开 ' +
             window.location.origin +
             '/auth/register 注册网站账号（已有账号直接登录）。',
-          '2. 在网站「设置 → 会员与 OneWorkOS 连接」兑换；也可以在小程序「我的」登录微信、关联网站账号后兑换。',
+          '2. 在网站「头像 → 我的会员」兑换；也可以在小程序「我的」登录微信、关联网站账号后兑换。',
           '同一个码只兑换一次，网站和小程序共享会员身份。所有文章公开阅读。',
         ].join('\n')
       : issued.code;

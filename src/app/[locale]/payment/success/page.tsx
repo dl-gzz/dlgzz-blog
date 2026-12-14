@@ -120,9 +120,14 @@ export default function PaymentSuccessPage() {
         )}
         <div className="flex flex-wrap gap-4 text-sm">
           {state === 'success' && (
-            <a className="underline" href="/settings/onework">
-              查看会员 / 关联小程序
-            </a>
+            <>
+              <a className="font-medium text-blue-600" href="/onework">
+                连接智能体
+              </a>
+              <a className="underline" href="/settings/onework">
+                我的会员
+              </a>
+            </>
           )}
           <a className="underline" href="/blog">
             公开阅读文章
