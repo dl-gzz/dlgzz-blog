@@ -574,6 +574,7 @@ async function main() {
     'onework_list_knowledge_catalog',
     'onework_search_knowledge',
     'onework_get_knowledge_source',
+    'onework_format_article',
     'onework_query_analytics',
     'onework_get_entitlements',
     'onework_get_usage',
@@ -833,6 +834,54 @@ async function main() {
     assert(invalidTopic.response && 'error' in invalidTopic.response);
     assert.equal(invalidTopic.response.error.code, -32602);
   }
+
+  const beforeFormat = calls.reservations;
+  const layout = {
+    name: 'onework_format_article',
+    arguments: {
+      markdown:
+        '# 文章\n## 章节\n第一步，核对 **原文**。\n![演示](private.gif)\n<script>test</script>',
+    },
+  };
+  const formatted = await request(201, 'tools/call', layout);
+  const article = asRecord(successResult(formatted.response).structuredContent);
+  assert.equal(article.title, '文章');
+  assert.equal(article.chargedCalls, 0);
+  assert.deepEqual(article.images, [{ marker: '〔配图 1〕', alt: '演示' }]);
+  assert.match(
+    String(article.html),
+    /第一步.*原文.*〔配图 1〕.*&lt;script&gt;/
+  );
+  assert.doesNotMatch(String(article.html), /private.gif|<script>|独立工作者/);
+  const denied = await request(202, 'tools/call', layout, {
+    ...principal,
+    scopes: new Set(['onework:account']),
+  });
+  assert.equal(denied.status, 403);
+  for (const state of ['missing', 'expired', 'future']) {
+    const result = await request(203, 'tools/call', layout, principal, {
+      ...dependencies,
+      async getAccountAccess() {
+        const user = accountAccess(state === 'missing' ? [] : ['test']);
+        if (state === 'future')
+          user.entitlements[0].startsAt = new Date(Date.now() + 60000);
+        if (state === 'expired')
+          return {
+            ...user,
+            entitlements: user.entitlements.map((e) => ({
+              ...e,
+              expiresAt: new Date(0),
+            })),
+          };
+        return user;
+      },
+    });
+    assert.equal(
+      asRecord(successResult(result.response).structuredContent).code,
+      'MEMBERSHIP_REQUIRED'
+    );
+  }
+  assert.equal(calls.reservations, beforeFormat);
 
   const resolved = await request(3, 'tools/call', {
     name: 'onework_resolve_capability',

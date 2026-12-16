@@ -42,8 +42,8 @@ const SCOPE_LABELS: Record<string, { title: string; description: string }> = {
     description: '判断你想做什么，并选择合适的 OneWorkOS 路径。',
   },
   'onework:knowledge': {
-    title: '检索 OneWorkOS 知识库',
-    description: '查找 WorkBuddy、小红书等图文教程、官方出处与视频资源。',
+    title: '检索知识库与文章排版',
+    description: '查找图文教程、出处与视频资源，或排版你提供的文章。排版不扣次数，不会发布。',
   },
   'onework:analytics': {
     title: '查询受控数据指标',

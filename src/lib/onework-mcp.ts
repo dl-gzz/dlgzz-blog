@@ -26,6 +26,7 @@ import {
 } from '@/lib/semantic-layer';
 import { findServiceTopics } from '@/lib/service-topic-catalog';
 import { getBaseUrl } from '@/lib/urls/urls';
+import { renderWorkerMono } from '@/lib/worker-mono';
 import { issueWorkBuddySkillInstall } from '@/lib/workbuddy-skill-install';
 
 export const ONEWORK_MCP_PROTOCOL_VERSION = '2025-06-18';
@@ -53,6 +54,7 @@ const TOOL_SCOPES = {
   onework_list_knowledge_catalog: 'onework:knowledge',
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
+  onework_format_article: 'onework:knowledge',
   onework_query_analytics: 'onework:analytics',
   onework_get_entitlements: 'onework:account',
   onework_get_usage: 'onework:account',
@@ -321,6 +323,32 @@ const TOOLS = [
           pattern: '^[a-f0-9]{40}$',
           description:
             'Optional hash returned by search. The read fails closed if the source changed.',
+        },
+      },
+    },
+  },
+  {
+    name: 'onework_format_article',
+    title: '公众号排版 · 独立工作者黑白极简',
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false},
+    description:
+      '把会员提供的 Markdown 排成独立工作者·黑白极简公众号正文 HTML。标题单列，单独一行的 Markdown 图片按序留位。只做排版，不读文件，不发送，不发布。',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['markdown'],
+      properties: {
+        markdown: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 16000,
+          description:
+            '首行可用 # 标题，## 分章，**重点**，> 引用。正文不超过 500 行。',
+        },
+        signature: {
+          type: 'string',
+          maxLength: 32,
+          description: '可选的本人署名，省略时隐藏字标。',
         },
       },
     },
@@ -1391,6 +1419,75 @@ async function callTool(
     }
   }
 
+  if (name === 'onework_format_article') {
+    if (Object.keys(args).some((k) => !['markdown', 'signature'].includes(k))) {
+      throw new McpRpcError(
+        -32602,
+        'Only markdown and signature are supported'
+      );
+    }
+    const markdown = stringArg(args, 'markdown', 16000, true)!;
+    const signature = stringArg(args, 'signature', 32) || '';
+    if (
+      /\r|\n/.test(signature) ||
+      /〔配图 \d+〕|^\s*!media:/m.test(markdown + '\n' + signature)
+    ) {
+      throw new McpRpcError(
+        -32602,
+        'Invalid signature or reserved image marker'
+      );
+    }
+    const access = await dependencies.getAccountAccess(principal.userId);
+    const now = Date.now();
+    if (
+      !access.entitlements.some(
+        (e) =>
+          e.status === 'active' &&
+          (!e.startsAt || e.startsAt.getTime() <= now) &&
+          (!e.expiresAt || e.expiresAt.getTime() > now)
+      )
+    ) {
+      throw new McpToolError('MEMBERSHIP_REQUIRED', '排版需要有效会员权益');
+    }
+    const lines = markdown.split(/\r\n?|\n/);
+    const title = lines[0].match(/^#\s+(.+)$/)?.[1] || '';
+    if (title) lines.shift();
+    if (!lines.some((line) => line.trim()) || lines.length > 500) {
+      throw new McpRpcError(
+        -32602,
+        'Supply article body with at most 500 lines'
+      );
+    }
+    const images: { marker: string; alt: string }[] = [];
+    let fenced = false;
+    const body = lines.map((line) => {
+      if (line.trim().startsWith('```')) fenced = !fenced;
+      if (fenced) return line;
+      const match = line.trim().match(/^!\[([^\]]*)\]\((.+)\)$/);
+      if (!match) return line;
+      images.push({ marker: `〔配图 ${images.length + 1}〕`, alt: match[1] });
+      return /\.gif>?(?:[?#].*)?$/i.test(match[2])
+        ? '!media:slot.gif'
+        : '!media:slot';
+    });
+    const html = renderWorkerMono(body, { signature });
+    if (html.length >= 20000 || images.length > 60) {
+      throw new McpToolError(
+        'ARTICLE_TOO_LONG',
+        '排版结果过长，请按章节拆分后重试'
+      );
+    }
+    return asToolResult({
+      success: true,
+      title,
+      theme: '独立工作者·黑白极简',
+      html,
+      images,
+      chargedCalls: 0,
+      note: '正文 HTML 已排版。图片按原文顺序留位，未读取、上传图片或提交公众号。',
+    });
+  }
+
   if (name === 'onework_query_analytics') {
     const startedAt = Date.now();
     if (!isRecord(args.semanticQuery)) {
@@ -1568,7 +1665,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户提供正文并要求公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
