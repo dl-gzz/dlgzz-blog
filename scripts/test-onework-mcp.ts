@@ -844,6 +844,9 @@ async function main() {
       const result=await request(204,'tools/call',{name:'onework_local_mono',arguments:{mode}});
       const data=asRecord(successResult(result.response).structuredContent);
       assert.equal(data.mode,mode);
+      assert.equal(data.skillName,'onework-mono');
+      assert.equal(String(data.instructions).includes('已帮你安装'),mode==='skill');
+      if(mode==='skill') assert.match(String(data.instructions),/已有可用技能.*跳过下载/);
       assert.equal(data.chargedCalls,0);
       assert.match(String(data.sha256),/^[a-f0-9]{64}$/);
     }

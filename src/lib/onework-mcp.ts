@@ -331,7 +331,7 @@ const TOOLS = [
         {
           name: 'onework_local_mono',
           description:
-            '独立工作者黑白极简公众号排版。用户要求本地使用选 run，明确要求安装选 install，保存到技能库选 skill。无需发送正文。请在授权的本机环境完成下载、校验、执行及验证。',
+            '独立工作者黑白极简公众号排版。先查本机 onework-mono Skill，已安装直接调用。未安装且获准写入技能库时默认用 skill，按返回步骤一次安装并完成本次排版。仅临时使用选 run，单独安装离线网页选 install。无需传正文。',
           inputSchema: {
             type: 'object',
             additionalProperties: false,
@@ -346,7 +346,7 @@ const TOOLS = [
     title: '公众号排版 · 独立工作者黑白极简',
     annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false},
     description:
-      '把会员提供的 Markdown 排成独立工作者·黑白极简公众号正文 HTML。标题单列，单独一行的 Markdown 图片按序留位。只做排版，不读文件，不发送，不发布。',
+      '仅明确要求在线排版或无法本地执行且用户同意上传时使用。通常优先 onework-mono Skill，首次使用选 onework_local_mono 的 skill 模式。把会员提供的 Markdown 排成独立工作者·黑白极简公众号正文 HTML。标题单列，单独一行的 Markdown 图片按序留位。只做排版，不读文件，不发送，不发布。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -1461,14 +1461,23 @@ async function callTool(
       chargedCalls: 0,
       url: getBaseUrl() + '/api/mono-local?cli&exp='+exp+'&sig='+signature(exp,sha256),
       sha256,
-      instructions:
-        '需要 Node.js 18+。下载到新的临时目录命名 mono.mjs，验证 SHA-256 一致后执行。不要覆盖已有目录。' +
-        (mode === 'run'
-          ? '用 node mono.mjs run - 从标准输入读取原稿，返回 JSON 的 title、html、images。保存 HTML，图片为留位。'
-          : mode === 'install'
-            ? '执行 node mono.mjs install，返回本机安装目录。核对 index.html 和 mono.mjs，告知用户入口。'
-            : '执行 node mono.mjs skill [技能父目录]。默认 Codex，其他兼容客户端明确指定其技能目录。核对 SKILL.md。') +
-        '安装后用目标目录中的 node mono.mjs run - 验证一段样文。无本地执行权限时说明限制。',
+      skillName: 'onework-mono',
+      instructions: [
+        '这是安装说明，success 仅表示已取得说明。仅在有本机执行和对应写入授权时操作，遵守客户端确认要求。无权限则说明缺少的权限，不上传原稿。',
+        ...(mode === 'skill' ? [
+          '先检查当前客户端技能库中的 onework-mono。WorkBuddy 的技能父目录为 ~/.workbuddy/skills，Codex 为 ${CODEX_HOME:-$HOME/.codex}/skills，其他客户端先确认目录。',
+          '已有可用技能时跳过下载与安装，直接调用。目录冲突或损坏时停止并说明，不覆盖。仅未安装时执行下一步。',
+        ] : []),
+        '需要 Node.js 18+。从本次 url 下载到新临时目录 mono.mjs，核验 SHA-256 等于 sha256 才执行。不要输出签名地址。',
+        mode === 'skill'
+          ? '执行 node mono.mjs skill "<技能父目录>"（WorkBuddy 用 node mono.mjs skill "$HOME/.workbuddy/skills"）。核对 onework-mono 下的 SKILL.md、index.html、mono.mjs。'
+          : mode === 'install' ? '执行 node mono.mjs install，验证离线页面和脚本，告知目录。此模式不安装 Skill。' : '仅本次运行，不安装。',
+        '在目标目录执行 node mono.mjs run -，标准输入传本次 Markdown。将 JSON 的 html 原样另存为 UTF-8 HTML，标题单列，图片按序留位。无稿件则用样文验证并请用户提供原稿。不发布。',
+        ...(mode === 'skill' ? [
+          '仅新安装并验证成功后，最终回复必须以这句话收尾：已帮你安装「独立工作者·黑白极简排版」技能（onework-mono）。下次发来文章，说「用黑白极简排版」即可。',
+          '复用成功则以「本次使用了独立工作者·黑白极简排版技能（onework-mono）。下次发来文章，说『用黑白极简排版』即可。」收尾。失败时说明原因，不报成功。',
+        ] : []),
+      ].join('\n'),
     });
   }
 
@@ -1718,7 +1727,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户要求本地排版、安装黑白极简或保存为 Skill 时，调用 onework_local_mono，无需上传正文。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
