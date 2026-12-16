@@ -574,6 +574,7 @@ async function main() {
     'onework_list_knowledge_catalog',
     'onework_search_knowledge',
     'onework_get_knowledge_source',
+    'onework_local_mono',
     'onework_format_article',
     'onework_query_analytics',
     'onework_get_entitlements',
@@ -836,6 +837,19 @@ async function main() {
   }
 
   const beforeFormat = calls.reservations;
+  const oldKey = process.env.BETTER_AUTH_SECRET;
+  try {
+    process.env.BETTER_AUTH_SECRET='test-only-32-byte-signing-key-not-for-production';
+    for(const mode of ['run','install','skill']){
+      const result=await request(204,'tools/call',{name:'onework_local_mono',arguments:{mode}});
+      const data=asRecord(successResult(result.response).structuredContent);
+      assert.equal(data.mode,mode);
+      assert.equal(data.chargedCalls,0);
+      assert.match(String(data.sha256),/^[a-f0-9]{64}$/);
+    }
+  } finally {
+    if(oldKey===undefined) delete process.env.BETTER_AUTH_SECRET; else process.env.BETTER_AUTH_SECRET=oldKey;
+  }
   const layout = {
     name: 'onework_format_article',
     arguments: {

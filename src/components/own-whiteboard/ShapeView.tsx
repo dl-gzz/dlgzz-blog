@@ -331,6 +331,10 @@ export default function ShapeView(
           config={shape.props.coursewareConfig}
           onActivate={props.onActivateCourseware}
         />
+      ) : type === 'embed' && courseware?.id === 'mono-local' ? (
+        <PlantingLessonDisplay title={courseware.title} articleHref={courseware.articleHref} onActivate={props.onActivateCourseware}>
+          <iframe title={courseware.title} src={courseware.entryHref} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{width:'100%',height:'100%',border:0}} />
+        </PlantingLessonDisplay>
       ) : type === 'embed' && courseware?.id === 'workbuddy-automation' ? (
         <PlantingLessonDisplay title={courseware.title} articleHref={courseware.articleHref} onActivate={props.onActivateCourseware}>
           <WorkBuddyAutomationFrame title={courseware.title} />

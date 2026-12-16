@@ -12,7 +12,10 @@ type Topic = {
 
 // A topic is a public, authored episode, NOT a search across private files or a
 // list of everything branded WorkBuddy. Add video/skill links only after release.
-const topics: readonly Topic[] = [workbuddyAutomation];
+const topics: readonly Topic[] = [workbuddyAutomation, {
+ id:'mono-local',title:'独立工作者 · 黑白极简',aliases:['黑白极简','公众号排版'],keywords:['排版'],context:['公众号','独立工作者'],
+ article:{title:'独立工作者 · 黑白极简',href:'/blog/mono-local'},coursewareId:'mono-local'
+}];
 
 const normalize = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]+/gu, '');
 

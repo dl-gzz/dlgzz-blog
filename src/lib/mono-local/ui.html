@@ -1,0 +1,86 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>黑白极简 · 独立工作者</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;font:14px/1.5 system-ui;color:#171717;background:white}
+header,footer,summary{display:flex;align-items:center;gap:14px;padding:0 22px}
+header{height:62px;border-bottom:1px solid #e9e9e9}b{font-size:17px;margin-right:auto;white-space:nowrap}
+input,button{font:inherit}#sig{width:132px;border:0;background:#f5f5f5;padding:7px 10px;border-radius:7px}
+button{background:#171717;color:white;border:0;cursor:pointer;border-radius:7px;padding:8px 14px;white-space:nowrap}button:hover{background:#383838}button:disabled{opacity:.4}
+main{display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:0}
+section.pane{min-height:0;display:flex;flex-direction:column}
+.pane:first-child{background:#f7f7f6;border-right:1px solid #eee}
+summary{height:44px;flex:none;color:#606060;font-size:12px;font-weight:550;letter-spacing:.4px;justify-content:space-between}
+summary span{font-weight:400;color:#787878}
+textarea,article{width:100%;min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:8px 22px 24px;scrollbar-width:thin;scrollbar-color:#bdbdbd transparent}
+textarea{font:15px/1.9 system-ui;background:transparent;resize:none;border:0;color:#333;outline-offset:-2px}
+article{padding:8px clamp(22px,3vw,54px) 24px;touch-action:pan-y}
+article>section{max-width:610px;margin:auto}article>section>section:first-child{margin-top:0!important}
+article pre{white-space:pre-wrap;overflow-wrap:anywhere}
+footer{min-height:38px;color:#666;font-size:12px;border-top:1px solid #eee;justify-content:space-between}
+output{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+label{white-space:nowrap;display:flex;align-items:center;gap:5px;cursor:pointer}input{accent-color:black}
+@media(max-width:600px){header,footer,summary{padding:0 12px;gap:7px}#sig{width:80px}b{font-size:14px}button{padding:7px;font-size:12px}textarea,article{padding:6px 12px 18px}summary span{display:none}main{grid-template-columns:1fr 1fr}}
+</style>
+<header><b>黑白极简</b><input id="sig" aria-label="署名" placeholder="添加署名" maxlength="32"><button>复制排版正文</button></header>
+<main><section class="pane"><summary>Markdown 原稿<span id="count"></span></summary><textarea aria-label="Markdown 原稿" id="md" maxlength="16000" spellcheck="false">## 把时间留给判断
+
+用 AI 节省了三小时，你想拿它做什么？
+
+**我想先选对一件事。**
+
+> 做得更快之前，先想清楚为什么做。</textarea></section>
+<section class="pane"><summary>公众号预览<span>实时排版</span></summary><article tabindex="0" id="preview"></article></section></main>
+<footer><output aria-live="polite"></output><label><input type="checkbox" id="sync" checked>同步滚动</label></footer>
+<script>
+/*ENGINE*/
+const el=s=>document.querySelector(s),statusLine=el('output'),preview=el('article'),button=el('button');
+const md=el('#md');
+const targets=new WeakMap();
+function follow(from,to){
+ if(!el('#sync').checked)return;
+ const distance=from.scrollHeight-from.clientHeight;
+ const next=distance>0?from.scrollTop/distance*(to.scrollHeight-to.clientHeight):0;
+ if(Math.abs(to.scrollTop-next)>0.5){to.scrollTop=next;targets.set(to,to.scrollTop)}
+}
+for(const [from,to] of [[md,preview],[preview,md]]){
+ from.onscroll=()=>{const last=targets.get(from);targets.delete(from);if(from.scrollTop!==last)follow(from,to)}
+}
+el('#sync').onchange=()=>follow(md,preview);
+let drag;
+preview.onpointerdown=e=>{
+ if(e.pointerType!=='mouse'||e.button||e.shiftKey||e.target.closest('a')||e.offsetX>=preview.clientWidth)return;
+ drag={y:e.clientY,top:preview.scrollTop}
+};
+preview.onpointermove=e=>{
+ if(!drag||!e.buttons)return;
+ if(Math.abs(e.clientY-drag.y)>5){
+ preview.setPointerCapture(e.pointerId);getSelection().removeAllRanges();
+ preview.scrollTop=drag.top+drag.y-e.clientY
+ }
+};
+preview.onpointerup=preview.onpointercancel=()=>drag=null;
+preview.onpointerleave=()=>{if(!preview.matches(':active'))drag=null};
+function update(){
+ el('#count').textContent=md.value.length+' 字';
+ try{
+ const a=prepareMono(el('#md').value,el('#sig').value);
+ preview.innerHTML=a.html;
+ statusLine.textContent=a.title?'标题 · '+a.title:'本机排版 · 图片按顺序留位';
+ button.disabled=false;
+ }catch(e){statusLine.textContent=e.message;preview.replaceChildren();button.disabled=true}
+}
+md.oninput=()=>{update();if(!md.scrollTop)preview.scrollTop=0};
+el('#sig').oninput=update;update();
+button.onclick=async()=>{
+ try{
+ await navigator.clipboard.write([new ClipboardItem(Object.fromEntries([['text/html',preview.innerHTML],['text/plain',preview.innerText]].map(([type,data])=>[type,new Blob([data],{type})])))]);
+ statusLine.textContent='已复制排版正文';
+ }catch{const selection=getSelection();
+ selection.selectAllChildren(preview);
+ let copied=false;
+ try{copied=document.execCommand('copy')}catch{}
+ if(copied)selection.removeAllRanges();
+ statusLine.textContent=copied?'已复制排版正文':'已选中正文，请按 ⌘C 或 Ctrl+C'}
+};
+</script></html>

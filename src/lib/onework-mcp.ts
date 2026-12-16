@@ -54,6 +54,7 @@ const TOOL_SCOPES = {
   onework_list_knowledge_catalog: 'onework:knowledge',
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
+  onework_local_mono: 'onework:knowledge',
   onework_format_article: 'onework:knowledge',
   onework_query_analytics: 'onework:analytics',
   onework_get_entitlements: 'onework:account',
@@ -327,6 +328,19 @@ const TOOLS = [
       },
     },
   },
+        {
+          name: 'onework_local_mono',
+          description:
+            '独立工作者黑白极简公众号排版。用户要求本地使用选 run，明确要求安装选 install，保存到技能库选 skill。无需发送正文。请在授权的本机环境完成下载、校验、执行及验证。',
+          inputSchema: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['mode'],
+            properties: {
+              mode: { type: 'string', enum: ['run', 'install', 'skill'] },
+            },
+          },
+        },
   {
     name: 'onework_format_article',
     title: '公众号排版 · 独立工作者黑白极简',
@@ -1419,6 +1433,45 @@ async function callTool(
     }
   }
 
+  if (name === 'onework_local_mono') {
+    const mode = stringArg(args, 'mode', 10, true)!;
+    if (
+      Object.keys(args).length !== 1 ||
+      !['run', 'install', 'skill'].includes(mode)
+    )
+      throw new McpRpcError(-32602, 'Expected only run, install or skill');
+    const access = await dependencies.getAccountAccess(principal.userId);
+    const now = Date.now();
+    if (
+      !access.entitlements.some(
+        (e) =>
+          e.status === 'active' &&
+          (!e.startsAt || e.startsAt.getTime() <= now) &&
+          (!e.expiresAt || e.expiresAt.getTime() > now)
+      )
+    ) {
+      throw new McpToolError('MEMBERSHIP_REQUIRED', '排版需要有效会员权益');
+    }
+    const { monoPackage, signature } = await import('@/lib/mono-local/package');
+    const exp = Math.min(now+300000,principal.expiresAt.getTime());
+    const {sha256}=monoPackage();
+    return asToolResult({
+      success: true,
+      mode,
+      chargedCalls: 0,
+      url: getBaseUrl() + '/api/mono-local?cli&exp='+exp+'&sig='+signature(exp,sha256),
+      sha256,
+      instructions:
+        '需要 Node.js 18+。下载到新的临时目录命名 mono.mjs，验证 SHA-256 一致后执行。不要覆盖已有目录。' +
+        (mode === 'run'
+          ? '用 node mono.mjs run - 从标准输入读取原稿，返回 JSON 的 title、html、images。保存 HTML，图片为留位。'
+          : mode === 'install'
+            ? '执行 node mono.mjs install，返回本机安装目录。核对 index.html 和 mono.mjs，告知用户入口。'
+            : '执行 node mono.mjs skill [技能父目录]。默认 Codex，其他兼容客户端明确指定其技能目录。核对 SKILL.md。') +
+        '安装后用目标目录中的 node mono.mjs run - 验证一段样文。无本地执行权限时说明限制。',
+    });
+  }
+
   if (name === 'onework_format_article') {
     if (Object.keys(args).some((k) => !['markdown', 'signature'].includes(k))) {
       throw new McpRpcError(
@@ -1665,7 +1718,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户提供正文并要求公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户要求本地排版、安装黑白极简或保存为 Skill 时，调用 onework_local_mono，无需上传正文。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };

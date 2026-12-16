@@ -64,6 +64,13 @@ const PUBLIC_COURSEWARE = [
       '用错法打假叠加对比 π(R − r)²，拖动玉孔偏心验证面积守恒。',
     ],
   },
+  {
+    id: 'mono-local', title: '黑白极简 · 公众号排版',
+    articleHref: '/blog/mono-local', entryHref: '/api/mono-local',
+    description: '粘贴 Markdown，预览并复制公众号富文本。',
+    searchTerms: ['黑白极简','公众号排版','Markdown','独立工作者黑白极简排版'],
+    teachingPoints: ['粘贴 Markdown，核对预览，再复制排版正文。'],
+  },
 ] as const;
 
 export type CoursewareProduct = (typeof PUBLIC_COURSEWARE)[number];

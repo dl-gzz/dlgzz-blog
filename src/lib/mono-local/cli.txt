@@ -1,0 +1,28 @@
+import { readFile, mkdir, writeFile, rm } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+const [mode,arg,signature]=process.argv.slice(2);
+if(mode==='run'){
+ const input=arg&&arg!=='-'? await readFile(arg,'utf8'):await new Promise((ok,fail)=>{
+ let text='';process.stdin.setEncoding('utf8').on('data',c=>text+=c).on('end',()=>ok(text)).on('error',fail)
+ });
+ console.log(JSON.stringify(prepareMono(input,signature)));
+}else if(mode==='install'||mode==='skill'){
+ const root=resolve(arg||(mode==='skill'?join(process.env.CODEX_HOME||join(homedir(),'.codex'),'skills'):join(homedir(),'OneWork')));
+ await mkdir(root,{recursive:true});
+ const dir=join(root,'onework-mono');
+ await mkdir(dir);
+ try{
+ await writeFile(join(dir,'mono.mjs'),await readFile(new URL(import.meta.url)),{flag:'wx'});
+ await writeFile(join(dir,'index.html'),offlinePage,{flag:'wx'});
+ if(mode==='skill')await writeFile(join(dir,'SKILL.md'),`---
+name: onework-mono
+description: 将 Markdown 文章在本机排成独立工作者黑白极简公众号富文本，适用于公众号排版、预览和导出。
+---
+
+需要 Node.js 18+。在本技能目录执行 node mono.mjs run "稿件绝对路径" "可选署名"。只处理用户指定的文件，省略署名参数即可隐藏署名。也可用标准输入代替文件路径。
+读取输出 JSON 的 title、html 和 images。将 html 原样保存为新的 UTF-8 HTML 文件，告知用户标题单列和图片留位情况。需要交互时打开同目录 index.html。不要上传或发布。
+`,{flag:'wx'});
+ console.log(dir);
+ }catch(e){await rm(dir,{recursive:true,force:true});throw e}
+}else throw Error('run <markdown file or -> [signature] | install [parent] | skill [skills parent]');
