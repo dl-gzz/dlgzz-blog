@@ -1,0 +1,103 @@
+<view class="page intro-page">
+  <view class="brand-row">
+    <view class="brand-mark">{{shop.mark}}</view>
+    <view>
+      <view class="brand-name">{{shop.brand}}</view>
+      <view class="brand-caption">面向客户的批发报价入口</view>
+    </view>
+    <view class="status-tag">{{live ? '实时报价' : '示例报价'}}</view>
+  </view>
+
+  <view class="hero-card">
+    <view class="eyebrow">更快了解 · 更快决策</view>
+    <view class="hero-title">
+      <text class="hero-title-line">看产品</text>
+      <text class="hero-title-line hero-title-emphasis">快速报价</text>
+    </view>
+    <button class="hero-button" bindtap="goQuote">开始报价 <text class="button-arrow">→</text></button>
+    <view class="hero-note">价格来自{{live ? '实时价格库' : '本地示例价格库'}}，金额由系统精确计算</view>
+  </view>
+
+  <view class="section-heading">
+    <view class="section-title">产品系列</view>
+    <view class="section-note">{{filteredProducts.length}} 个产品</view>
+  </view>
+
+  <view class="search-box">
+    <text class="search-icon">⌕</text>
+    <input class="search-input" value="{{keyword}}" placeholder="搜索产品名称，或关键词" confirm-type="search" bindinput="onSearchInput" />
+    <text wx:if="{{keyword}}" class="search-clear" bindtap="clearSearch">×</text>
+  </view>
+
+  <view wx:if="{{filteredProducts.length}}" class="product-list">
+    <view class="waterfall-column">
+      <view wx:for="{{leftProducts}}" wx:key="id" class="product-card" data-id="{{item.id}}" bindtap="openProduct">
+        <view class="product-visual">
+          <image wx:if="{{item.imageUrl}}" class="product-image" src="{{item.imageUrl}}" mode="aspectFill" data-id="{{item.id}}" binderror="onImageError" />
+          <view wx:else class="product-image product-placeholder">
+            <text class="placeholder-mark">{{shop.mark}}</text>
+            <text class="placeholder-label">商品图</text>
+          </view>
+        </view>
+        <view class="product-content">
+          <view class="product-topline">
+            <view class="product-icon">{{item.icon}}</view>
+          </view>
+          <view class="product-name"><text>{{item.displayName}}</text><text wx:if="{{item.grade}}" class="product-grade"> · {{item.grade}}</text></view>
+          <view class="product-description">{{item.description}}</view>
+          <view class="product-price-row">
+            <view>
+              <view class="product-price-label">批发价</view>
+              <view class="product-box-price">¥{{item.boxPriceText}}<text>/{{item.boxUnit}}</text></view>
+            </view>
+            <view wx:if="{{item.priceText}}" class="product-unit-price">折合 ¥{{item.priceText}}/斤</view>
+          </view>
+          <view class="product-bottomline"><view class="product-more">详情 →</view></view>
+        </view>
+      </view>
+    </view>
+    <view class="waterfall-column">
+      <view wx:for="{{rightProducts}}" wx:key="id" class="product-card" data-id="{{item.id}}" bindtap="openProduct">
+        <view class="product-visual">
+          <image wx:if="{{item.imageUrl}}" class="product-image" src="{{item.imageUrl}}" mode="aspectFill" data-id="{{item.id}}" binderror="onImageError" />
+          <view wx:else class="product-image product-placeholder">
+            <text class="placeholder-mark">{{shop.mark}}</text>
+            <text class="placeholder-label">商品图</text>
+          </view>
+        </view>
+        <view class="product-content">
+          <view class="product-topline">
+            <view class="product-icon">{{item.icon}}</view>
+          </view>
+          <view class="product-name"><text>{{item.displayName}}</text><text wx:if="{{item.grade}}" class="product-grade"> · {{item.grade}}</text></view>
+          <view class="product-description">{{item.description}}</view>
+          <view class="product-price-row">
+            <view>
+              <view class="product-price-label">批发价</view>
+              <view class="product-box-price">¥{{item.boxPriceText}}<text>/{{item.boxUnit}}</text></view>
+            </view>
+            <view wx:if="{{item.priceText}}" class="product-unit-price">折合 ¥{{item.priceText}}/斤</view>
+          </view>
+          <view class="product-bottomline"><view class="product-more">详情 →</view></view>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:else class="empty-products">
+    <view class="empty-title">没有找到这个产品</view>
+    <view class="empty-copy">可以换个关键词，或直接点击“开始报价”选择产品和数量。</view>
+    <button class="empty-button" bindtap="clearSearch">清空搜索</button>
+  </view>
+
+  <view class="how-card">
+    <view class="section-title">报价很简单</view>
+    <view class="how-row">
+      <view class="how-step"><view class="step-number">1</view><view><view class="step-title">选产品</view><view class="step-copy">选择产品和需要的数量</view></view></view>
+      <view class="how-step"><view class="step-number">2</view><view><view class="step-title">自动查价</view><view class="step-copy">按价格库匹配最新单价</view></view></view>
+      <view class="how-step"><view class="step-number">3</view><view><view class="step-title">制作图片</view><view class="step-copy">填写微信名字，生成报价图片</view></view></view>
+    </view>
+  </view>
+
+  <view class="footer">产品信息和价格以实际业务资料为准</view>
+</view>

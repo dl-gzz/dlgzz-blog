@@ -1,0 +1,83 @@
+// Only explicit project files are distributed. Never walk a merchant's directory.
+import { fileURLToPath } from 'node:url';
+import { existsSync, realpathSync } from 'node:fs';
+import { relative, isAbsolute, sep } from 'node:path';
+const skillRoot=dirname(fileURLToPath(import.meta.url));
+function outsideSkill(target) {
+  if(!existsSync(join(skillRoot,'SKILL.md')) || !existsSync(join(skillRoot,'examples.json'))) return;
+  let path=resolve(target);
+  while(!existsSync(path))path=dirname(path);
+  const rel=relative(realpathSync(skillRoot),realpathSync(path));
+  if(!isAbsolute(rel) && rel!=='..' && !rel.startsWith('..'+sep)) throw Error('请将新副本和预览放在技能目录外');
+}
+function sourceProject() {
+  const ref=assets.reference;
+  return storefrontFiles(ref, 'reference', engine.quote(ref,ref.sample));
+}
+function localFile(root, name, max=2500000) {
+  const path=join(root,name);
+  const rel=relative(realpathSync(root), realpathSync(path));
+  const st=lstatSync(path);
+  if (!rel || rel==='..' || rel.startsWith('..'+sep) || isAbsolute(rel) ||
+      !st.isFile() || st.size>max) throw Error('请核对工程内的普通文件 '+name);
+  return readFileSync(path);
+}
+function readMaster() {
+  const expected=sourceProject();
+  const root=join(skillRoot,'source');
+  // A standalone verified download can materialize its own reference without installing.
+  if (!existsSync(join(skillRoot,'SKILL.md')) || !existsSync(join(skillRoot,'examples.json'))) return expected;
+  if(!lstatSync(root).isDirectory())throw Error('技能源码目录异常，请保留原件并检查安装位置');
+  for (const [name,canonical] of Object.entries(expected)) {
+    const actual=localFile(root,name);
+    if(!actual.equals(Buffer.from(canonical))) throw Error('源码母版发生变化，请先保留用户修改，核对 '+name);
+    expected[name]=Buffer.isBuffer(canonical)?actual:actual.toString('utf8');
+  }
+  return expected;
+}
+function forkStore(config, input, result) {
+  const base=readMaster();
+  const files=storefrontFiles(config, input, result);
+  for(const name of Object.keys(assets.storefront)) {
+    if(name!=='miniprogram/pages/intro/intro.json') files[name]=base[name];
+  }
+  return files;
+}
+// Build the local preview from the edited copy. Do not execute its JS in Node,
+// or include cloud implementation files, credentials or private project settings.
+function previewCopy(project,target) {
+  const root=resolve(project);
+  const text=name=>localFile(root,name).toString('utf8');
+  const readData=name=>{
+    const raw=text('miniprogram/data/'+name+'.js').trim();
+    if(!/^module\.exports\s*=/.test(raw)) throw Error('数据模块需要纯 JSON 赋值');
+    return JSON.parse(raw.replace(/^module\.exports\s*=\s*/, '').replace(/;$/,''));
+  };
+  const config=JSON.parse(text('industry.json'));
+  if(config.mode!=='fixed') throw Error('源码预览仅适用于三页批发版');
+  const shop=readData('store'),catalog=readData('catalog');
+  if(shop.cloudEnvId || !Array.isArray(catalog) || catalog.length!==config.items.length)
+    throw Error('仅预览离线工程，请检查本地商品与配置');
+  const files={},images={};
+  for(const name of Object.keys(assets.storefront)) {
+    if(/^miniprogram\/(app\.wxss|data\/product\.js|pages\/.*\.(js|wxml|wxss))$/.test(name)) files[name]=text(name);
+  }
+  let bytes=0;
+  for(const {imageUrl:url} of catalog){
+    if(!url || Object.hasOwn(images,url))continue;
+    if(!/^\/assets\/[^/\\:]+\.(jpe?g|png)$/i.test(url)) throw Error('预览请使用工程 assets 下的本地商品图');
+    const photo=localFile(root,'miniprogram'+url,800000);
+    const ext=photo.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'png':
+      photo.subarray(0,3).toString('hex')==='ffd8ff'?'jpeg':'';
+    if(!ext || (bytes+=photo.length)>1500000)throw Error('商品图格式或总大小不符');
+    images[url]='data:image/'+ext+';base64,'+photo.toString('base64');
+  }
+  const result=JSON.parse(text('sample.json'));
+  if(!Array.isArray(result.lines) || !Array.isArray(config.sample?.quantities) ||
+     config.sample.quantities.length!==catalog.length) throw Error('请核对副本中的试算样例');
+  const output=resolve(target);
+  if(!/\.html$/i.test(output))throw Error('请使用新的 .html 文件名');
+  const html=storePreview(shop,catalog,images,config.sample,result,files);
+  writeFileSync(output,html,{flag:'wx',mode:0o600});
+  emit({preview:output,version,source:root,notice:'已读取副本的三页代码。请核对交互结果与 sample.json，新增原生能力需用微信开发者工具验收。'});
+}

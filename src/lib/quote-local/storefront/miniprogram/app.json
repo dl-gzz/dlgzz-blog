@@ -1,0 +1,17 @@
+{
+  "pages": [
+    "pages/intro/intro",
+    "pages/index/index",
+    "pages/product/product"
+  ],
+  "window": {
+    "navigationBarTitleText": "批发报价",
+    "navigationBarBackgroundColor": "#f6f8fc",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f6f8fc",
+    "backgroundTextStyle": "light"
+  },
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

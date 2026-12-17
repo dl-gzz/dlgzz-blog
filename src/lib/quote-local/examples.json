@@ -1,0 +1,109 @@
+{
+  "wholesale": {
+    "title": "干果批发",
+    "mode": "fixed",
+    "items": [
+      {
+        "name": "红枣 · 5 公斤",
+        "unit": "箱",
+        "cents": 8600,
+        "kg": 5
+      },
+      {
+        "name": "葡萄干 · 4 公斤",
+        "unit": "箱",
+        "cents": 12550,
+        "kg": 4
+      },
+      {
+        "name": "核桃 · 5 公斤",
+        "unit": "箱",
+        "cents": 15800,
+        "kg": 5
+      }
+    ],
+    "fields": [
+      "交货日期",
+      "配送要求"
+    ],
+    "sample": {
+      "quantities": [
+        5,
+        3,
+        0
+      ],
+      "answers": [
+        "周五",
+        "自提"
+      ]
+    },
+    "brand": "果品批发"
+  },
+  "rental": {
+    "title": "婚庆设备租赁",
+    "mode": "daily",
+    "items": [
+      {
+        "name": "折叠椅",
+        "unit": "把",
+        "cents": 800
+      },
+      {
+        "name": "圆桌",
+        "unit": "张",
+        "cents": 4500
+      },
+      {
+        "name": "舞台灯",
+        "unit": "盏",
+        "cents": 6000
+      }
+    ],
+    "fields": [
+      "使用日期",
+      "布置地点"
+    ],
+    "sample": {
+      "quantities": [
+        10,
+        1,
+        0
+      ],
+      "days": 2,
+      "answers": [
+        "周六起",
+        "宴会厅"
+      ]
+    }
+  },
+  "custom": {
+    "title": "包装定制",
+    "mode": "inquiry",
+    "items": [
+      {
+        "name": "三层瓦楞纸箱",
+        "unit": "个"
+      },
+      {
+        "name": "五层瓦楞纸箱",
+        "unit": "个"
+      }
+    ],
+    "fields": [
+      "长宽高（厘米）",
+      "印刷要求",
+      "交货日期"
+    ],
+    "sample": {
+      "quantities": [
+        5000,
+        0
+      ],
+      "answers": [
+        "40 × 30 × 20",
+        "单色印刷",
+        "9 月交货"
+      ]
+    }
+  }
+}

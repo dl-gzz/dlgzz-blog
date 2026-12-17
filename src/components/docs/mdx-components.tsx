@@ -19,6 +19,7 @@ import type { ComponentProps, FC } from 'react';
  * Enhanced MDX Content component that includes commonly used MDX components
  * It can be used for blog posts, documentation, and custom pages
  */
+import { QuoteDownload } from '@/components/blog/quote-download';
 import { MonoLocal } from '@/components/blog/mono-local';
 export function getMDXComponents(components?: MDXComponents): MDXComponents {
   // Start with default components
@@ -48,6 +49,7 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
   };
 
   return {
+    QuoteDownload,
     MonoLocal,
     ...baseComponents,
     ...components,

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { verifyQuoteRelease } from './test-quote-local';
 import { createHash } from 'node:crypto';
 import automationTopic from '../content/service-topics/workbuddy-automation.json';
 import {
@@ -574,6 +575,7 @@ async function main() {
     'onework_list_knowledge_catalog',
     'onework_search_knowledge',
     'onework_get_knowledge_source',
+    'onework_local_quote',
     'onework_local_mono',
     'onework_format_article',
     'onework_query_analytics',
@@ -825,6 +827,20 @@ async function main() {
     const emptyTopic = await searchTopic({query});
     assert.deepEqual(successResult(emptyTopic.response).structuredContent, {success:true, results:[]}, query);
   }
+  for (const query of ['D001', '独立工作者的报价小程序']) {
+    const data = asRecord(successResult((await searchTopic({query})).response).structuredContent);
+    const items = (data.results as unknown[]).map(asRecord);
+    assert.equal(items.length, 1);
+    assert.equal(items[0].code, 'D001');
+    assert.equal(items[0].tool, 'onework_local_quote');
+    const { quoteTask } = await import('@/lib/quote-local/spec');
+    assert.equal(items[0].task, quoteTask);
+    assert.match(quoteTask, /报价小程序.*D001/);
+    assert.doesNotMatch(JSON.stringify(data), /[?&]sig=/);
+  }
+  for (const query of ['D999', 'D0010', '水果批发客户总是改数量需要重算']) {
+    assert.deepEqual(successResult((await searchTopic({query})).response).structuredContent, {success:true, results:[]});
+  }
   const noTopicScope = await searchTopic({query:'WorkBuddy 自动化'}, new Set(['onework:knowledge']));
   assert.equal(noTopicScope.status, 403);
   assert(noTopicScope.response && 'error' in noTopicScope.response);
@@ -840,6 +856,42 @@ async function main() {
   const oldKey = process.env.BETTER_AUTH_SECRET;
   try {
     process.env.BETTER_AUTH_SECRET='test-only-32-byte-signing-key-not-for-production';
+    const quote = { name: 'onework_local_quote', arguments: {} };
+    const denied = await request(205, 'tools/call', quote);
+    assert.equal(asRecord(successResult(denied.response).structuredContent).code, 'MEMBERSHIP_REQUIRED');
+    const invalid = await request(206, 'tools/call', { ...quote, arguments: { prices: [] } });
+    assert.equal(invalid.status, 400);
+    const member = { ...dependencies, isQuoteMember: async (id: string) => id === principal.userId };
+    const getQuote = async (args: Record<string,unknown>) => asRecord(successResult(
+      (await request(207, 'tools/call', {...quote,arguments:args},principal, member)).response
+    ).structuredContent);
+    const { GET: downloadQuote } = await import('@/app/api/quote-local/route');
+    assert.deepEqual(await getQuote({query:'报价小程序开发要多少钱？'}), {success:true, results:[]});
+    const zip = await getQuote({query:'下载 D001',mode:'download'});
+    assert.equal(zip.mode,'download');
+    assert.equal(zip.chargedCalls,0);
+    assert.ok(!('task' in zip || 'confirmation' in zip || 'skillName' in zip));
+    for (const query of ['帮我下载独立工作者的报价小程序','Ｄ００１','d1']) {
+      assert.equal((await getQuote({query})).sha256,zip.sha256);
+    }
+    for (const query of ['D0010','D999 报价小程序','AD001','D001 D002','黑白极简']) {
+      assert.equal((await getQuote({query})).code,'TOPIC_NOT_FOUND');
+    }
+    const link = new URL(String(zip.url));
+    const response = await downloadQuote(new Request(link));
+    assert.equal(response.headers.get('content-type'),'application/zip');
+    assert.equal(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex'),zip.sha256);
+    link.searchParams.delete('archive');
+    link.searchParams.set('cli','');
+    assert.equal((await downloadQuote(new Request(link))).status,403);
+    const prompt = await getQuote({mode:'install',query:'D001'});
+    assert.equal(prompt.requiresConfirmation,true);
+    assert.match(String(prompt.prompt),/D001.*报价小程序.*确认/);
+    assert.ok(!('url' in prompt));
+    assert.equal((await getQuote({mode:'skill'})).requiresConfirmation,true);
+    assert.equal((await getQuote({mode:'install',confirmation:'yes'})).code,'CONFIRMATION_INVALID');
+    const release = await getQuote({mode:'install',query:'D001',confirmation:prompt.confirmation});
+    await verifyQuoteRelease(release);
     for(const mode of ['run','install','skill']){
       const result=await request(204,'tools/call',{name:'onework_local_mono',arguments:{mode}});
       const data=asRecord(successResult(result.response).structuredContent);

@@ -1,0 +1,12 @@
+{
+  "name": "quotation",
+  "version": "1.0.0",
+  "description": "商户批发报价云函数",
+  "main": "index.js",
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "wx-server-sdk": "4.0.2"
+  }
+}

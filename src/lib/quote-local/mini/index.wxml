@@ -1,0 +1,32 @@
+<view class="page">
+  <view class="title">{{title}}</view>
+  <view class="subtitle">本地试算 · 不会自动发送给商家</view>
+  <view class="card">
+    <view class="card-title">选择项目和数量</view>
+    <view class="picker-item" wx:for="{{rows}}" wx:key="name">
+      <view>{{item.name}}<view class="picker-product-price">{{item.price}}</view></view>
+      <view class="quantity-control">
+        <view class="quantity-button" data-i="{{index}}" data-step="-1" bindtap="adjust">−</view>
+        <input class="quantity-value" type="number" maxlength="6" data-i="{{index}}" value="{{quantities[index]}}" bindinput="quantity"/>
+        <view class="quantity-button" data-i="{{index}}" data-step="1" bindtap="adjust">+</view>
+      </view>
+    </view>
+    <view wx:if="{{daily}}">租期（天）<input class="field" type="number" maxlength="3" value="{{days}}" bindinput="duration"/></view>
+  </view>
+  <view class="card" wx:if="{{fields.length}}">
+    <view class="card-title">补充需求 · {{required ? '必填' : '选填'}}</view>
+    <view wx:for="{{fields}}" wx:key="*this">
+      <input class="field" placeholder="{{item}}" maxlength="100" value="{{answers[index]}}" data-i="{{index}}" bindinput="answer"/>
+    </view>
+  </view>
+  <view class="card">
+    <view class="result">{{result.text || error}}</view>
+    <button disabled="{{!ready}}" bindtap="copyOrder">复制{{required ? '需求单' : '报价单'}}</button>
+    <button class="secondary" disabled="{{!ready || drawing}}" loading="{{drawing}}" bindtap="drawOrder">生成清单图片</button>
+    <view wx:if="{{image}}">
+      <view class="subtitle">点击预览，长按可转发</view>
+      <image class="picture" src="{{image}}" mode="widthFix" bindtap="previewOrder" show-menu-by-longpress="{{true}}"/>
+    </view>
+    <canvas canvas-id="quoteCanvas" class="sheet" style="height: {{canvasHeight}}px;"/>
+  </view>
+</view>

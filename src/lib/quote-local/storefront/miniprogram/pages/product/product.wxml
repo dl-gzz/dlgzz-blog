@@ -1,0 +1,48 @@
+<view wx:if="{{product}}" class="page product-detail-page">
+  <view class="detail-topbar">
+    <view class="back-link" bindtap="goBack">‹ 返回产品列表</view>
+    <view class="topbar-label">产品详情</view>
+  </view>
+
+  <view class="product-hero">
+    <view class="detail-visual">
+      <image wx:if="{{product.imageUrl}}" class="detail-image" src="{{product.imageUrl}}" mode="aspectFill" binderror="onImageError" />
+      <view wx:else class="detail-image detail-placeholder">
+        <text class="detail-mark">{{shop.mark}}</text>
+        <text class="detail-placeholder-label">产品图片</text>
+      </view>
+    </view>
+    <view class="product-hero-body">
+      <view class="detail-tag">批发报价 · {{live ? '当前实时价格' : '本地示例价格'}}</view>
+      <view class="detail-name"><text>{{product.displayName}}</text><text wx:if="{{product.grade}}" class="detail-grade"> · {{product.grade}}</text></view>
+      <view class="detail-price-panel">
+        <view class="detail-price">¥{{product.boxPriceText}}<text>/{{product.boxUnit}}</text></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="info-card">
+    <view class="info-title">产品信息</view>
+    <view class="intro-copy">{{product.intro}}</view>
+    <view class="info-grid">
+      <view class="info-item"><text class="info-label">每斤价格</text><text class="info-value">{{product.priceText ? '¥' + product.priceText + '/斤' : '未提供'}}</text></view>
+      <view class="info-item"><text class="info-label">包装规格</text><text class="info-value">{{product.boxKg ? product.boxKg + ' 公斤/' + product.boxUnit : '以实际资料为准'}}</text></view>
+    </view>
+  </view>
+
+  <view class="notice-card">
+    <view class="notice-icon">✦</view>
+    <view>
+      <view class="notice-title">需要这个产品？</view>
+      <view class="notice-copy">产品页查看每斤参考价和包装价；点击开始报价后按包装选择，系统会按当前价格库计算批发报价。</view>
+    </view>
+  </view>
+
+  <button class="primary" bindtap="startQuote">开始询价 <text>→</text></button>
+  <view class="service-note">价格以提交询价时的{{live ? '实时价格库' : '本地示例价格库'}}为准</view>
+</view>
+
+<view wx:else class="page loading-page">
+  <view wx:if="{{loading}}" class="loading-text">正在加载产品详情…</view>
+  <view wx:else class="loading-text">暂未找到该产品</view>
+</view>

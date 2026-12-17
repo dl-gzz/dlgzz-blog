@@ -1,0 +1,114 @@
+// Only fixed-price quotes use the storefront. Other pricing modes keep their original forms.
+function storefrontFiles(c, source, result) {
+  const files = { ...assets.storefront };
+  const brand = c.brand || c.title.split(/[·｜|]/)[0].trim() || c.title;
+  const shop = {brand, mark:Array.from(brand)[0], fields:c.fields, cloudEnvId:''};
+  const images = {};
+  let bytes = 0;
+  const catalog = c.items.map((item,i)=>{
+    const id = 'p'+(i+1);
+    const kg = item.kg || null;
+    let photo;
+    if (item.photo) {
+      if (!/^[^/\\:]+\.(jpe?g|png)$/i.test(item.photo)||Object.hasOwn(examples,source))
+        throw Error('商品图须与配置文件同目录，使用 JPG 或 PNG 文件名');
+      const file = join(dirname(resolve(source)),item.photo);
+      const stat = lstatSync(file);
+      if (!stat.isFile() || stat.size>800000) throw Error('商品图须为普通文件且不超过 800 KB');
+      photo = readFileSync(file);
+    } else {
+      const key = [['开心果','pistachio'],['腰果','cashew'],['葡萄干','raisin']].find(([label])=>item.name.includes(label));
+      if(key) photo=Buffer.from(assets.photos[key[1]],'base64');
+    }
+    let imageUrl='';
+    if(photo){
+      const ext=photo.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'png':
+        photo.subarray(0,3).toString('hex')==='ffd8ff'?'jpg':'';
+      if (!ext) throw Error('仅支持真实 JPG 或 PNG 图片');
+      if ((bytes+=photo.length)>1500000) throw Error('商品图片合计超过 1.5 MB，请先压缩');
+      imageUrl='/assets/'+id+'.'+ext;
+      files['miniprogram'+imageUrl]=photo;
+      images[imageUrl]='data:image/'+(ext==='jpg'?'jpeg':'png')+';base64,'+photo.toString('base64');
+    }
+    return {id,name:item.name,quoteUnit:item.unit,boxKg:kg,price:kg?item.cents/(200*kg):null,
+      boxPrice:item.cents/100,currency:'CNY',active:true,imageUrl,
+      description:item.description || (kg?kg+' 公斤/'+item.unit:'按'+item.unit+'计价'),
+      intro:item.intro || (item.name+'按'+item.unit+'批发。可在报价页选择数量，填写提货要求或留言。')};
+  });
+  const asModule = obj=>'module.exports = '+JSON.stringify(obj,null,2)+';\n';
+  files['miniprogram/data/store.js']=asModule(shop);
+  files['miniprogram/data/catalog.js']=asModule(catalog);
+  files['cloudfunctions/quotation/catalog.js']=asModule(catalog);
+  files['miniprogram/pages/intro/intro.json']=JSON.stringify({navigationBarTitleText:brand},null,2);
+  files['miniprogram/assets/quote-received.jpg']=Buffer.from(assets.photos.received,'base64');
+  files['project.config.json']=JSON.stringify({appid:'touristappid',projectname:'onework-quote',compileType:'miniprogram',
+    miniprogramRoot:'miniprogram/',cloudfunctionRoot:'cloudfunctions/',setting:{es6:true}},null,2);
+  files['sample.json']=JSON.stringify(result,null,2);
+  files['industry.json']=JSON.stringify({...c,items:c.items.map((x,i)=>{
+    if(!x.photo)return x;
+    const photo='product-'+(i+1)+'.'+catalog[i].imageUrl.split('.').pop();
+    files[photo]=files['miniprogram'+catalog[i].imageUrl];
+    return {...x,photo};
+  })},null,2);
+  files['README.md']=assets.storeGuide;
+  files['preview.html']=storePreview(shop,catalog,images,c.sample,result);
+  return files;
+}
+
+// Use the same trusted page modules, styles and markup as the mini program.
+// Merchant data is inserted as escaped JSON only, never as code or markup.
+function storePreview(shop,catalog,images,sample,result,files=assets.storefront) {
+  const views={};
+  const modules=[];
+  const expressions=new Set();
+  for(const key of ['intro','product','index']){
+    const prefix='miniprogram/pages/'+key+'/'+key;
+    const markup=files[prefix+'.wxml'];
+    for(const m of markup.matchAll(/{{(.*?)}}/g))expressions.add(m[1]);
+    views[key]={markup,css:files['miniprogram/app.wxss']+'\n'+files[prefix+'.wxss']};
+    modules.push(key+':function(wx,require,Page){\n'+files[prefix+'.js']+'\n}');
+  }
+  const bindings='shop,live,item,index,product,loading,keyword,leftProducts,rightProducts,filteredProducts,catalog,selectedCount,selectedTotalText,canQuote,message,result,customerName,inquiryError,inquirySubmitted,inquiryNumber,imageGenerating,quoteImagePath,quoteCanvasHeight,answers';
+  const getters=Array.from(expressions,expr=>JSON.stringify(expr)+':({'+bindings+'})=>('+expr+')');
+  const code='const modules={'+modules.join(',')+'}, getters={'+getters.join(',')+'};\n'+
+    'const productTools=(()=>{const module={};\n'+files['miniprogram/data/product.js']+'\nreturn module.exports})();';
+  const firstCss=views.intro.css.replace(/^page\s*\{/m,'main {')
+    .replace(/(-?[0-9.]+)rpx/g,(_,n)=>'min('+(Number(n)*100/750)+'vw,'+(Number(n)*420/750)+'px)');
+  return assets.storePreview.replace('/*FIRST_CSS*/',()=>firstCss)
+    .replace('/*PAGES*/',()=>code).replace('/*MODEL*/',()=>
+      JSON.stringify({shop,catalog,sample,views}).replace(/</g,'\\u003c'))
+    .replace('<!--SNAPSHOT-->',()=>snapshot(shop,catalog,images,sample,result));
+}
+
+// Render real data into the document before scripts load. Read-only viewers can
+// still show both the catalog and the verified sample, without running JavaScript.
+function snapshot(shop, catalog, images, sample, result) {
+  const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money=n=>Number(n.toFixed(2)).toString();
+  const cols=[[],[]];
+  catalog.forEach((p,i)=>{
+    const photo=p.imageUrl?'<img class="product-image" data-photo="'+esc(p.imageUrl)+'" alt="'+esc(p.name)+'" src="'+images[p.imageUrl]+'">':
+      '<div class="product-image product-placeholder">'+esc(shop.mark)+'</div>';
+    cols[i%2].push('<details class="product-card"><summary><div class="product-visual">'+photo+'</div>'+
+      '<div class="product-content"><div class="product-icon">'+String(i+1).padStart(2,'0')+'</div>'+
+      '<div class="product-name">'+esc(p.name)+'</div><div class="product-description">'+esc(p.description)+'</div>'+
+      '<div class="product-price-row"><div><div class="product-price-label">批发价</div><div class="product-box-price">¥'+money(p.boxPrice)+'<text>/'+esc(p.quoteUnit)+'</text></div></div>'+
+      (p.price==null?'':'<div class="product-unit-price">折合 ¥'+money(p.price)+'/斤</div>')+'</div>'+
+      '<div class="product-bottomline"><div class="product-more">详情 ↓</div></div></div></summary><div class="extra">'+esc(p.intro)+'</div></details>');
+  });
+  const fields=shop.fields.map((f,i)=>sample.answers[i]?esc(f)+' · '+esc(sample.answers[i]):'').filter(Boolean);
+  const lines=result.lines.map(line=>{
+    const cut=line.lastIndexOf(' = ');
+    return '<div class="bill"><span>'+esc(cut<0?line:line.slice(0,cut))+'</span><b>'+esc(cut<0?'':line.slice(cut+3))+'</b></div>';
+  });
+  return '<div id="catalog-snapshot" class="page intro-page">'+
+    '<div class="brand-row"><div class="brand-mark">'+esc(shop.mark)+'</div><div><div class="brand-name">'+esc(shop.brand)+'</div>'+
+    '<div class="brand-caption">面向客户的批发报价入口</div></div><div class="status-tag">示例报价</div></div>'+
+    '<div class="hero-card"><div class="eyebrow">更快了解 · 更快决策</div><div class="hero-title"><span>看产品</span><span class="hero-title-emphasis">快速报价</span></div>'+
+    '<div class="hero-note">点击商品查看详情，下方附试算清单</div></div>'+
+    '<div class="section-heading"><div class="section-title">产品系列</div><span class="section-note">'+catalog.length+' 个产品</span></div>'+
+    '<div class="product-list">'+cols.map(col=>'<div class="waterfall-column">'+col.join('')+'</div>').join('')+'</div>'+
+    '<section class="sample"><div class="section-title">试算示例</div>'+lines.join('')+
+    '<div class="help">'+fields.join('　')+'</div><div class="total">合计 '+esc(result.summary)+'</div></section>'+
+    '<div class="help">当前为只读预览。用浏览器打开 preview.html 可搜索、修改数量和制作报价图片。示例不会提交给商家。</div></div>';
+}

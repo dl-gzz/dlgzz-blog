@@ -24,6 +24,7 @@ import {
   type SemanticQueryMode,
   executeSemanticQuery,
 } from '@/lib/semantic-layer';
+import { quoteCode, quoteTitle, quoteTask, instructions as quoteInstructions, version as quoteVersion } from '@/lib/quote-local/spec';
 import { findServiceTopics } from '@/lib/service-topic-catalog';
 import { getBaseUrl } from '@/lib/urls/urls';
 import { renderWorkerMono } from '@/lib/worker-mono';
@@ -54,6 +55,7 @@ const TOOL_SCOPES = {
   onework_list_knowledge_catalog: 'onework:knowledge',
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
+  onework_local_quote: 'onework:knowledge',
   onework_local_mono: 'onework:knowledge',
   onework_format_article: 'onework:knowledge',
   onework_query_analytics: 'onework:analytics',
@@ -126,6 +128,7 @@ export interface OneWorkMcpDependencies {
   listKnowledgeCatalog: typeof listKnowledgeCatalog;
   getKnowledgeSource: typeof getKnowledgeSource;
   queryAnalytics: typeof executeSemanticQuery;
+  isQuoteMember?: (userId:string) => Promise<boolean>;
   getAccountAccess: typeof listOneWorkAccess;
   reserveUsage: typeof reserveOneWorkUserUsage;
   completeUsage: typeof completeApiKeyUsage;
@@ -137,6 +140,7 @@ const DEFAULT_DEPENDENCIES: OneWorkMcpDependencies = {
   listKnowledgeCatalog,
   getKnowledgeSource,
   queryAnalytics: executeSemanticQuery,
+  isQuoteMember: async (id) => (await import('@/lib/premium-access')).userHasPaidBlogAccess(id),
   getAccountAccess: listOneWorkAccess,
   reserveUsage: reserveOneWorkUserUsage,
   completeUsage: completeApiKeyUsage,
@@ -220,9 +224,9 @@ const TOOLS = [
   },
   {
     name: 'onework_find_topic',
-    title: '独立工作者 · 找小白这期的文章和配套服务',
+    title: '独立工作者 · 按编号或名称查找文章和工具',
     description:
-      '按关键词查询小白的「独立工作者」（One Worker OS）已发布主题，最多返回 5 条，不提供完整目录。找小白的某期内容或配套资料时优先调用，例如“小白这期 WorkBuddy 自动化，有哪些资料可以直接用？”。无需搜索本地文件或全网。仅展示 results[].resources 返回的文章、视频、白板或 Skill 链接；为空时说明未找到。通用自动化咨询或本地文件整理不属于此工具的用途。',
+      '按完整视频编号、名称或具体关键词查询小白的独立工作者（One Worker OS）的文章、视频、白板和 Skill。例如 D001、报价小程序、WorkBuddy 自动化。最多返回 5 条，无需搜索本地文件。仅展示 results[].resources 中的资源。空结果时不要猜测编号，不提供完整目录。若只查询，不下载或安装。',
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: {
       type: 'object',
@@ -231,7 +235,7 @@ const TOOLS = [
       properties: {
         query: {
           type: 'string', minLength: 1, maxLength: 160,
-          description: '必填：具体主题、关键词或包含关键词的简短问题。不能查询完整目录。',
+          description: '必填，提供编号、名称或具体关键词。不能查询完整目录。',
         },
       },
     },
@@ -325,6 +329,19 @@ const TOOLS = [
           description:
             'Optional hash returned by search. The read fails closed if the source changed.',
         },
+      },
+    },
+  },
+  {
+    name: 'onework_local_quote',
+    title: `${quoteCode} · ${quoteTitle} · 下载或安装`,
+    description: `用户说下载 ${quoteCode} 或下载独立工作者的报价小程序时，直接调用 mode=download，query 传用户给的原编号或名称，只保存原版 ZIP。用户说安装时调用 mode=install，先展示工具名并等待用户下一条明确确认。不要将下载解释为安装或定制。`,
+    inputSchema: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        mode:{type:'string',enum:['download','install','skill','run'],default:'download'},
+        query:{type:'string',minLength:1,maxLength:160,description:'用户原话中的视频编号或工具名称'},
+        confirmation:{type:'string',description:'首次安装请求必须省略。仅在用户看到名称并明确确认后原样回传。'},
       },
     },
   },
@@ -1177,7 +1194,9 @@ async function callTool(
     if (name === 'onework_find_topic') {
       return asToolResult({
         success: true,
-        results: limitOneWorkDirectLookupResults(topics),
+        results: limitOneWorkDirectLookupResults(topics).map(topic =>
+          topic.id === 'quote-local' ? {...topic,tool:'onework_local_quote',
+            ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_quote，query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
       });
     }
     // Previously connected clients may still call the lesson tool. Preserve
@@ -1431,6 +1450,49 @@ async function callTool(
       });
       throw error;
     }
+  }
+
+  if (name === 'onework_local_quote') {
+    // A natural-language question is not an instruction to fetch the product.
+    if (args.mode === undefined && typeof args.query === 'string' && !/下载|安装/.test(args.query)) {
+      const query = parseDirectLookupQuery(args);
+      if (/怎么|为什么|如何|能否|能不能|有办法|有没有|可以吗|是否|[？?]|不要|不需要/.test(query)) {
+        return asToolResult({success:true, results:[]});
+      }
+    }
+    const mode = args.mode ?? 'download';
+    const install = mode === 'install' || mode === 'skill';
+    if (Object.keys(args).some(k => !['mode','query','confirmation'].includes(k)) ||
+        (!install && mode !== 'download' && mode !== 'run') ||
+        (args.confirmation !== undefined && (!install || typeof args.confirmation !== 'string')))
+      throw new McpRpcError(-32602, 'Expected download, install or run');
+    const origin = getBaseUrl();
+    const query = parseDirectLookupQuery({query:args.query ?? quoteCode});
+    const found = findServiceTopics(query, origin);
+    if (found.length !== 1 || found[0].id !== 'quote-local')
+      throw new McpToolError('TOPIC_NOT_FOUND', '未匹配到唯一的报价小程序，请核对编号或名称。');
+    if (!await dependencies.isQuoteMember?.(principal.userId))
+      throw new McpToolError('MEMBERSHIP_REQUIRED','报价模板需要有效网站会员权益');
+    const {issueQuote,archiveName,installChallenge,verifyChallenge} = await import('@/lib/quote-local/package');
+    const info = {success:true,code:quoteCode,title:quoteTitle,version:quoteVersion,chargedCalls:0};
+    if (install && !args.confirmation) {
+      const confirmation = installChallenge(principal.userId, principal.expiresAt);
+      if (!confirmation) throw new McpToolError('INSTALL_UNAVAILABLE','暂时无法准备安装。');
+      return asToolResult({...info, mode:'install',requiresConfirmation:true,confirmation,
+        prompt:`即将安装 ${quoteCode}「${quoteTitle}」技能（v${quoteVersion}，含源码和离线预览），确认安装吗？`,
+        instructions:'只向用户显示 prompt，结束本轮。用户明确回复确认后，才可用同一 query、mode=install 和本次 confirmation 再次调用。不得自行确认、提前下载、运行或安装。取消或超时即停止。'});
+    }
+    if (install && !verifyChallenge(principal.userId, principal.expiresAt, String(args.confirmation)))
+      throw new McpToolError('CONFIRMATION_INVALID','确认已失效，请重新展示名称并等待用户确认。');
+    const ticket = issueQuote(origin, principal.expiresAt, mode === 'download' ? 'archive' : 'cli');
+    if (!ticket) throw new McpToolError('INSTALL_UNAVAILABLE','暂时不能签发下载地址');
+    if (mode === 'download') return asToolResult({...info,mode,...ticket,filename:archiveName,
+      instructions:'只将 url 下载到用户指定位置或下载文件夹，保留已有同名文件，校验 SHA-256 与 sha256 一致后只报告文件名和保存位置。不要展示签名地址、解压、安装、预览、运行或修改。'});
+    return asToolResult({...info,mode:install?'install':'run',...ticket,
+      skillName:'onework-quote',sourceDirectory:'source/',dependencies:['Node.js 18+'],
+      guides:['业务逻辑.md','修改指南.md','接口说明.md','验收标准.md'],
+      instructions:install ? quoteInstructions :
+        '仅临时试用，不安装技能。需 Node.js 18+ 和本机执行许可。下载到新临时目录 quote.mjs，核对 SHA-256 与 sha256 一致后执行 node quote.mjs fork "<全新目录>"，核对 sample.json 和 preview.html。不要展示签名地址或上传数据。'});
   }
 
   if (name === 'onework_local_mono') {
@@ -1727,7 +1789,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };

@@ -1,0 +1,15 @@
+page {
+  background: #f4f1ea;
+  color: #1f1f1d;
+  font-family: -apple-system-font, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+button::after {
+  border: 0;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 32rpx 30rpx 70rpx;
+  box-sizing: border-box;
+}

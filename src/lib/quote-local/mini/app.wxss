@@ -1,0 +1,83 @@
+page {
+  background: #f4f1ea;
+  color: #1f1f1d;
+  font-family: -apple-system-font, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+button::after {
+  border: 0;
+}
+
+.page {
+  min-height: 100vh;
+  padding: 32rpx 30rpx 70rpx;
+  box-sizing: border-box;
+}
+.title {
+  font-size: 52rpx;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -1rpx;
+}
+.subtitle {
+  margin-top: 10rpx;
+  color: #6b7280;
+  font-size: 27rpx;
+}
+.card {
+  margin-bottom: 22rpx;
+  padding: 30rpx;
+  border: 1rpx solid #e5e7eb;
+  border-radius: 24rpx;
+  background: #ffffff;
+  box-shadow: 0 10rpx 40rpx rgba(25, 43, 80, .05);
+}
+.card-title {
+  font-size: 32rpx;
+  font-weight: 650;
+}
+.picker-item {
+  min-height: 92rpx;
+  padding: 16rpx 0;
+  border-bottom: 1rpx solid #eef0f4;
+}
+.picker-product-price {
+  margin-top: 6rpx;
+  color: #a43b2d;
+  font-size: 26rpx;
+  font-weight: 700;
+}
+.quantity-control {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.quantity-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 14rpx;
+  background: #eff4ff;
+  color: #2357d9;
+  font-size: 34rpx;
+  line-height: 1;
+}
+.quantity-value {
+  min-width: 48rpx;
+  color: #172033;
+  font-size: 27rpx;
+  text-align: center;
+}
+.picker-item{display:flex;align-items:center;justify-content:space-between;gap:16rpx}
+.picker-item>view:first-child{flex:1;min-width:0;word-break:break-all}
+.subtitle{margin-bottom:26rpx}
+.quantity-value{width:110rpx}
+.field{border-bottom:1rpx solid #eee;padding:20rpx 0;margin:10rpx 0}
+.result{white-space:pre-wrap;word-break:break-all;line-height:1.8;font-size:27rpx}
+button{background:#1d4ed8;color:#fff;margin-top:24rpx;font-size:30rpx}
+button[disabled]{background:#eee}
+button.secondary{background:#eef3ff;color:#184aca}
+.picture{width:100%}
+.sheet{position:fixed;left:-9999px;top:0;width:720px}

@@ -4,6 +4,7 @@ import { ArticleChat } from '@/components/blog/article-chat';
 import BlogGrid from '@/components/blog/blog-grid';
 import { PremiumArticlePreview } from '@/components/blog/premium-content-guard';
 import { CopyArticleButton } from '@/components/blog/copy-article-button';
+import { quoteTask } from '@/lib/quote-local/spec';
 import { buildArticleCopy } from '@/lib/article-copy';
 import { readBlogMarkdown } from '@/lib/blog-markdown';
 import { getMDXComponents } from '@/components/docs/mdx-components';
@@ -163,7 +164,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
   let copyText: string | null = null;
   if (post.data.published) {
     try {
-      copyText = buildArticleCopy({
+      copyText = slugSegments.join('/') === 'quote-local' ? quoteTask : buildArticleCopy({
         title,
         description,
         body: await readBlogMarkdown(locale, slugSegments.join('/')),

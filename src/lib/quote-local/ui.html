@@ -1,0 +1,81 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>独立工作者 · 自助报价</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4f0;color:#202521;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:1080px;margin:auto;padding:clamp(14px,3vw,36px)}
+header,nav,.row,.step,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row{justify-content:space-between}header{margin-bottom:22px}
+h1{letter-spacing:-1px;font-size:28px;margin:0}h2{font-size:16px;margin:0 0 10px}small,p,label{color:#626966;font-size:13px}p{margin:4px 0 0}nav{gap:4px}
+button,input{font:inherit;color:inherit;background:#fff;border:1px solid #dbdfda;border-radius:9px;padding:9px 12px;min-width:0}
+button{cursor:pointer;font-weight:550;font-size:14px}button:hover{border-color:#325bc9}
+button[aria-pressed=true],#save{background:#184aca;color:white;border-color:transparent}
+section{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;align-items:start}
+article,aside{background:#fff;padding:clamp(16px,2.4vw,26px);border-radius:16px}
+.row{padding:15px 0;border-bottom:1px solid #e7eae7;gap:6px}
+.row strong{display:block;overflow-wrap:anywhere}.row>div:first-child{flex:1;min-width:110px}
+.step{gap:4px}.step input{width:76px;text-align:center;padding:7px 1px;appearance:textfield}
+input::-webkit-inner-spin-button{appearance:none}.step button{width:34px;height:36px;padding:0;background:#f1f5ff;color:#1744b2;border:0;font-size:19px}
+label{display:block;margin-top:14px}label input{display:block;margin-top:4px;width:100%;font-size:15px;color:#242a25}
+aside{border-top:4px solid #184aca;position:sticky;top:8px}
+#summary{display:block;font-size:clamp(22px,3vw,34px);color:#184aca;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;line-height:1.95;border-top:1px dashed #caced5;padding-top:15px;user-select:text}
+.tools{margin-top:18px}button:disabled{opacity:.45;cursor:default}
+@media(max-width:690px){section{display:block}aside{position:static;margin-top:12px}nav button{font-size:13px;padding:8px}header{margin-bottom:14px}}
+</style>
+<main><header><div><h1>自助报价</h1><p>独立工作者　/　示例数据 · 仅在本机计算</p></div><nav></nav></header>
+<section><article><h2 id="heading"></h2><div id="items"></div><div id="fields"></div>
+<div class="tools"><button id="reset">清空</button><button id="sample">填入示例</button></div>
+</article><aside><h2 id="kind"></h2><strong id="summary" aria-live="polite"></strong><pre id="order"></pre>
+<button id="save">导出清单 TXT</button><p>仅生成清单，不会自动发给商家。</p></aside></section></main>
+<script>
+/*ENGINE*/
+const engine=quoteEngine(), templates=/*DATA*/;
+const $=s=>document.querySelector(s);
+function add(parent,tag,text){
+ const el=document.createElement(tag);el.textContent=text||'';parent.append(el);return el;
+}
+let current,quantities,answers,days;
+function refresh(){
+ try{
+  const data={quantities:quantities.map(i=>i.valueAsNumber),answers:answers.map(i=>i.value.trim())};
+  if(days)data.days=days.valueAsNumber;
+  const result=engine.quote(current,data);
+  $('#summary').textContent=result.summary;$('#order').textContent=result.text;
+  $('#save').disabled=!!result.missing.length;
+ }catch(e){
+  $('#summary').textContent=e.message;$('#order').textContent='';$('#save').disabled=true;
+ }
+}
+function load(c,example){
+ current=c;const data=example?c.sample:null;
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.textContent===c.title)));
+ $('#heading').textContent=c.title+' · 选择数量';
+ $('#kind').textContent=c.mode==='inquiry'?'需求单':'预估合计';
+ $('#items').replaceChildren();$('#fields').replaceChildren();
+ quantities=c.items.map((item,i)=>{
+  const row=add($('#items'),'div');row.className='row';
+  const description=add(row,'div');add(description,'strong',item.name);add(description,'small',engine.price(c,item));
+  const step=add(row,'div');step.className='step';
+  const minus=add(step,'button','−'),input=add(step,'input'),plus=add(step,'button','+');
+  minus.setAttribute('aria-label','减少'+item.name);plus.setAttribute('aria-label','增加'+item.name);
+  input.type='number';input.min=0;input.max=999999;input.value=data?data.quantities[i]:0;
+  input.setAttribute('aria-label',item.name+'数量');input.oninput=refresh;
+  minus.onclick=()=>{input.stepDown();refresh()};plus.onclick=()=>{input.stepUp();refresh()};
+  return input;
+ });
+ function field(name,value){
+  const input=add(add($('#fields'),'label',name),'input');input.value=value;input.maxLength=100;input.oninput=refresh;return input;
+ }
+ days=null;
+ if(c.mode==='daily'){days=field('租期（天）',data?data.days:1);days.type='number';days.min=1;days.max=365}
+ answers=c.fields.map((f,i)=>field(f+(c.mode==='inquiry'?' · 必填':' · 选填'),data?data.answers[i]:''));
+ refresh();
+}
+$('#reset').onclick=()=>load(current,false);$('#sample').onclick=()=>load(current,true);
+$('#save').onclick=()=>{
+ const url=URL.createObjectURL(new Blob([$('#order').textContent],{type:'text/plain;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='quote.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+for(const c of templates)add($('nav'),'button',c.title).onclick=()=>load(c,true);
+load(templates[0],true);
+</script></html>

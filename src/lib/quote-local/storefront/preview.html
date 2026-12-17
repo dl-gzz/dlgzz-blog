@@ -1,0 +1,152 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; object-src 'none'; frame-src 'none'; media-src 'none'; font-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; form-action 'none'">
+<title>自助报价 · 本地预览</title>
+<style>
+html{background:#eae8e3;font:15px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;color:#1f1f1d}
+body{margin:0}button,input,textarea{font:inherit;color:inherit;border:0;background:none;box-sizing:border-box;margin:0;padding:0}
+button,[data-tap]{cursor:pointer}button:disabled{cursor:default;opacity:.55}
+view{display:block}img{object-fit:cover}textarea{resize:vertical}main{display:block;min-height:100vh}
+#device{margin:auto;max-width:420px;background:#f4f1ea;box-shadow:0 0 40px #51453311}
+header:not([hidden]){display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:50;padding:8px 14px;background:#f6f8fcfa;border-bottom:1px solid #0001;font-size:14px;font-weight:600}
+header button{padding:6px 2px;font-size:13px;color:#864134}
+#notice{position:fixed;z-index:80;left:50%;bottom:30px;transform:translateX(-50%);background:#171715df;color:white;padding:12px 16px;border-radius:10px;width:max-content;max-width:80%}
+dialog{max-width:min(94vw,600px);max-height:88vh;padding:0;border:0;background:#fff;cursor:pointer}dialog img{display:block;width:100%}
+dialog::backdrop{background:#0009}#main .quote-image{height:auto}
+#catalog-snapshot summary{list-style:none;cursor:pointer}
+#catalog-snapshot summary::-webkit-details-marker{display:none}
+#catalog-snapshot .product-image{display:block}
+#catalog-snapshot details[open] .product-more{display:none}
+#catalog-snapshot .extra{font-size:13px;line-height:1.65;margin:0 12px 14px;overflow-wrap:anywhere}
+#catalog-snapshot .sample{margin:12px 0 20px;padding:16px;border:1px solid #d5d0c7;background:#fffdf9;border-radius:5px}
+#catalog-snapshot .bill{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dashed #ddd4c9;padding:10px 0;font-size:14px}
+#catalog-snapshot .bill b{white-space:nowrap}
+#catalog-snapshot .total{font-weight:700;text-align:right;color:#a43b2d;margin-top:16px;font-size:22px}
+#catalog-snapshot .help{margin-top:10px;font-size:13px;color:#6d665e;line-height:1.65}
+</style><style id="skin">/*FIRST_CSS*/</style></head><body>
+<div id="device"><header hidden><button id="home">商品首页</button><strong id="caption"></strong><button id="example">试算示例</button></header><main id="main"><!--SNAPSHOT--></main></div>
+<div id="notice" hidden></div><dialog id="picture"><img alt="报价单大图"></dialog>
+<script>
+(function(){
+'use strict';
+const {shop,catalog,sample,views}=/*MODEL*/;
+const images=Object.fromEntries(Array.from(document.querySelectorAll('#catalog-snapshot img[data-photo]'),img=>[img.dataset.photo,img.getAttribute('src')]));
+/*PAGES*/
+const $=s=>document.querySelector(s), main=$('#main');
+const stack=[];
+let active,timeout,paint,canvas;
+function notify(title){
+  clearTimeout(timeout);
+  $('#notice').textContent=title; $('#notice').hidden=false;
+  timeout=setTimeout(()=>$('#notice').hidden=true,2300);
+}
+const wx={
+  navigateTo({url}){
+    const [path,q]=url.split('?');
+    const opts=Object.fromEntries(new URLSearchParams(q));
+    for(const k in opts)opts[k]=encodeURIComponent(opts[k]);
+    active.y=scrollY; stack.push(active);
+    openPage(path.split('/').pop(),opts);
+  },
+  navigateBack(){
+    if(!stack.length)return home();
+    active=stack.pop();render();scrollTo(0,active.y);
+  },
+  showToast({title}){notify(title)},
+  createCanvasContext(id,page){
+    canvas=document.createElement('canvas');
+    canvas.width=1500;canvas.height=page.data.quoteCanvasHeight*2;
+    const ctx=canvas.getContext('2d');ctx.scale(2,2);
+    return {setFillStyle:v=>ctx.fillStyle=v,setFontSize:v=>ctx.font=v+'px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif',
+      fillText:(...a)=>ctx.fillText(...a),fillRect:(...a)=>ctx.fillRect(...a),measureText:t=>ctx.measureText(t),draw:(_,done)=>done()};
+  },
+  canvasToTempFilePath(o){o.success({tempFilePath:canvas.toDataURL('image/png')})},
+  previewImage({current}){$('#picture img').src=current;$('#picture').showModal()},
+  showShareImageMenu(){notify('请保存图片，微信内可选择好友分享')},
+  saveImageToPhotosAlbum({filePath}){const a=document.createElement('a');a.href=filePath;a.download='批发报价单.png';a.click()}
+};
+function openPage(name,opts={}){
+  const require=k=>({'../../data/store':shop,'../../data/catalog':catalog,'../../data/product':productTools})[k];
+  modules[name](wx,require,p=>{
+    const screen={name,p};active=screen;
+    p.setData=(patch,cb)=>{
+      Object.assign(p.data,patch);
+      if(active===screen)queuePaint();
+      if(cb)cb();
+    };
+    p.onLoad?.(opts);
+    p.onShow?.();
+    render();scrollTo(0,0);
+  });
+}
+function queuePaint(){
+  cancelAnimationFrame(paint);
+  paint=requestAnimationFrame(render);
+}
+function render(){
+  const {name,p}=active;
+  const {css,markup}=views[name];
+  $('#caption').textContent=name==='intro'?shop.brand:name==='index'?'批发报价':'产品详情';
+  $('#skin').textContent=css.replace(/^page\s*\{/m,'main {').replace(/(-?[0-9.]+)rpx/g,(_,n)=>Number(n)*$('#device').clientWidth/750+'px');
+  const tpl=document.createElement('template');
+  tpl.innerHTML=markup.replace(/<image\b/g,'<img');
+  const focus=main.contains(document.activeElement)?document.activeElement:null;
+  const mark=focus?.dataset.field,pos=focus?.selectionStart;
+  let n=0;
+  function build(node,parent,scope){
+    const evalAttr=v=>getters[v.slice(2,-2)](scope);
+    const fill=v=>v.replace(/{{(.*?)}}/g,(_,key)=>getters[key](scope)??'');
+    let lastIf=false;
+    for(const child of node.childNodes){
+      if(child.nodeType===3){if(child.textContent.trim())parent.append(document.createTextNode(fill(child.textContent)));continue}
+      if(child.nodeType!==1)continue;
+      const get=k=>child.getAttribute(k);
+      if(get('wx:if')){lastIf=!!evalAttr(get('wx:if'));if(!lastIf)continue}
+      else if(child.hasAttribute('wx:else')&&lastIf)continue;
+      if(get('wx:for')){
+        const row=child.cloneNode(true);row.removeAttribute('wx:for');
+        const tmp=document.createElement('template');tmp.content.append(row);
+        evalAttr(get('wx:for')).forEach((item,index)=>build(tmp.content,parent,{...scope,item,index}));continue;
+      }
+      const el=document.createElement(child.localName);
+      for(const {name:key,value} of child.attributes){
+        if(key==='disabled'){el.disabled=!!evalAttr(value);continue}
+        if(key==='value'){el.value=fill(value);continue}
+        if(key==='src'){
+          const src=fill(value);
+          if(images[src]||src.startsWith('data:image/png;base64,'))el.src=images[src]||src;
+          continue;
+        }
+        if(key==='bindtap'){el.dataset.tap=value;el.onclick=()=>p[value]({currentTarget:el});continue}
+        if(key==='bindinput'){
+          el.dataset.field=String(n++);
+          el.oninput=e=>{if(!e.isComposing)p[value]({detail:{value:el.value},currentTarget:el})};
+          continue;
+        }
+        if(/^(class|style|placeholder|maxlength|data-.*)$/.test(key))el.setAttribute(key,fill(value));
+      }
+      parent.append(el);build(child,el,scope);
+    }
+  }
+  const frag=document.createDocumentFragment();
+  build(tpl.content,frag,p.data);main.replaceChildren(frag);
+  if(mark!==undefined){
+    const target=main.querySelector('[data-field="'+mark+'"]');
+    if(target){target.focus({preventScroll:true});target.setSelectionRange(pos,pos)}
+  }
+}
+function home(){stack.length=0;openPage('intro')}
+$('#home').onclick=home;
+$('#example').onclick=()=>{
+  home();active.p.goQuote();const p=active.p;
+  const rows=p.data.catalog.map((r,i)=>({...r,selectedQuantity:sample.quantities[i]}));
+  p.setData({...p.refreshSelection(rows),answers:sample.answers.slice()});p.createQuote();
+  requestAnimationFrame(()=>main.querySelector('.result-card')?.scrollIntoView({block:'center'}));
+};
+$('#picture').onclick=()=>$('#picture').close();
+window.addEventListener('resize',queuePaint);
+document.title=shop.brand+' · 自助报价';
+home();
+document.querySelector('#device header').hidden=false;
+})();
+</script></body></html>

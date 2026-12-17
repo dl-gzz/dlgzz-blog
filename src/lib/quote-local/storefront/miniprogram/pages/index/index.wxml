@@ -1,0 +1,104 @@
+<view class="page">
+  <view class="back-link" bindtap="backToIntro">‹ 产品介绍</view>
+  <view class="hero">
+    <view>
+      <view class="title">批发报价</view>
+      <view class="subtitle">说出你要什么，系统自动查价并计算</view>
+    </view>
+    <view class="tag">批发报价</view>
+  </view>
+
+  <view class="card picker-card">
+    <view class="picker-head">
+      <view>
+        <view class="card-title">选择产品和数量</view>
+        <view class="picker-subtitle">像购物车一样选择，{{live ? '价格来自飞书实时价格库' : '本地示例价格'}}</view>
+      </view>
+      <view wx:if="{{selectedCount}}" class="selected-count">已选 {{selectedCount}} 种</view>
+    </view>
+    <view class="picker-list">
+      <view wx:for="{{catalog}}" wx:key="id" class="picker-item">
+        <view class="picker-product">
+          <image wx:if="{{item.imageUrl}}" class="picker-image" src="{{item.imageUrl}}" mode="aspectFill" />
+          <view wx:else class="picker-image picker-placeholder">{{shop.mark}}</view>
+          <view class="picker-product-copy">
+            <view class="picker-product-name"><text>{{item.displayName}}</text><text wx:if="{{item.grade}}" class="picker-grade"> · {{item.grade}}</text></view>
+            <view class="picker-product-price">¥{{item.boxPriceText}}/{{item.boxUnit}}<text wx:if="{{item.boxKg}}"> · {{item.boxKg}}公斤/{{item.boxUnit}}</text></view>
+          </view>
+        </view>
+        <view class="quantity-control">
+          <view class="quantity-button" data-id="{{item.id}}" data-delta="-1" bindtap="changeQuantity">−</view>
+          <view class="quantity-value">{{item.selectedQuantity}}</view>
+          <view class="quantity-button" data-id="{{item.id}}" data-delta="1" bindtap="changeQuantity">＋</view>
+        </view>
+      </view>
+    </view>
+    <view wx:if="{{selectedCount}}" class="picker-total-row">
+      <view class="picker-total-label">当前预估合计</view>
+      <view class="picker-total">¥{{selectedTotalText}}</view>
+    </view>
+  </view>
+
+  <view class="card input-card">
+    <view class="card-title">快速计算报价</view>
+    <view class="input-tip">请选择产品和数量，系统按当前价格库计算批发价。</view>
+    <input disabled="{{imageGenerating}}" wx:for="{{shop.fields}}" wx:key="*this" class="form-input" maxlength="100" data-index="{{index}}" placeholder="{{item}}" value="{{answers[index]}}" bindinput="onFieldInput" />
+    <view class="message-label">留言（可选）</view>
+    <textarea disabled="{{imageGenerating}}" class="input message-input" maxlength="500" auto-height placeholder="可以留言说明等级、包装、交期等要求" value="{{message}}" bindinput="onMessageInput"></textarea>
+    <button class="primary" loading="{{loading}}" disabled="{{loading || !canQuote}}" bindtap="createQuote">{{loading ? '计算中…' : '计算报价'}}</button>
+    <view class="flow">
+      <view class="flow-item"><view class="flow-number">1</view><view>选择产品</view></view>
+      <view class="flow-arrow">→</view>
+      <view class="flow-item"><view class="flow-number">2</view><view>实时查价</view></view>
+      <view class="flow-arrow">→</view>
+      <view class="flow-item"><view class="flow-number">3</view><view>制作图片</view></view>
+    </view>
+  </view>
+
+  <view wx:if="{{result}}" class="card result-card">
+    <view class="result-head">
+      <view class="card-title">报价结果</view>
+      <view class="total">¥{{result.totalText}}</view>
+    </view>
+    <view class="summary">{{result.customerReply}}</view>
+    <view wx:for="{{result.quoteItems}}" wx:key="productName" class="quote-row">
+      <view class="quote-main">
+        <view class="product-name"><text>{{item.productDisplayName}}</text><text wx:if="{{item.productGrade}}" class="product-grade"> · {{item.productGrade}}</text></view>
+        <view class="product-meta">{{item.quantity}} {{item.unit}} × ¥{{item.unitPriceText}}/{{item.unit}}</view>
+      </view>
+      <view class="amount">¥{{item.amountText}}</view>
+    </view>
+    <view wx:if="{{!result.quoteItems.length}}" class="empty">没有可报价的产品</view>
+    <view wx:for="{{result.warnings}}" wx:key="*this" class="warning">{{item}}</view>
+    <view class="calculation">✓ 报价根据当前价格库自动计算</view>
+  </view>
+
+  <view wx:if="{{result && result.quoteItems.length && !inquirySubmitted}}" class="inquiry-entry">
+    <view class="inquiry-entry-title">制作报价图片</view>
+    <view class="inquiry-entry-copy">填写微信名字后制作，{{live ? '图片使用最新价格生成，报价信息会自动留存。' : '演示请用虚构昵称，仅生成本地图片。'}}</view>
+    <input disabled="{{imageGenerating}}" class="form-input" maxlength="40" placeholder="微信名字（必填）" value="{{customerName}}" bindinput="onCustomerNameInput" />
+    <view wx:if="{{inquiryError}}" class="inquiry-error">{{inquiryError}}</view>
+    <button class="primary quote-image-submit" loading="{{imageGenerating}}" disabled="{{imageGenerating}}" bindtap="makeQuoteImage">{{imageGenerating ? '制作中…' : '制作报价图片'}}</button>
+  </view>
+
+  <view wx:if="{{inquirySubmitted}}" class="card quote-received-card">
+    <image class="quote-received-image" wx:if="{{live}}" src="/assets/quote-received.jpg" mode="widthFix" />
+    <view class="quote-received-copy">{{live ? '报价信息已自动留存，下面是本次报价明细。' : '报价图片已生成，演示未提交询盘。'}}</view>
+    <view wx:if="{{inquiryNumber}}" class="success-number">编号：{{inquiryNumber}}</view>
+    <view wx:if="{{inquiryError}}" class="inquiry-error">{{inquiryError}}</view>
+  </view>
+
+  <view wx:if="{{quoteImagePath}}" class="card quote-image-card">
+    <view class="card-title">报价图片</view>
+    <view class="image-tip">点击图片可预览；分享时需要你在微信联系人列表中选择接收人。</view>
+    <image class="quote-image" src="{{quoteImagePath}}" mode="widthFix" bindtap="previewQuoteImage" />
+    <view class="image-actions">
+      <button class="secondary image-action" bindtap="shareQuoteImage">分享给微信好友</button>
+      <button class="ghost image-action" bindtap="saveQuoteImage">保存到相册</button>
+    </view>
+  </view>
+
+  <canvas canvas-id="quoteCanvas" class="quote-canvas" style="height: {{quoteCanvasHeight}}px;"></canvas>
+
+  <view class="footer">价格来自{{live ? '实时价格库' : '本地示例价格库'}}，金额由系统自动计算</view>
+</view>

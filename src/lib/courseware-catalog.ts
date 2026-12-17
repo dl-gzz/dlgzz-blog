@@ -65,6 +65,13 @@ const PUBLIC_COURSEWARE = [
     ],
   },
   {
+    id: 'quote-local', title: 'D001 · 独立工作者报价小程序',
+    articleHref: '/blog/quote-local', entryHref: '/api/quote-local',
+    description: '选商品、改数量，试算价格。也可以生成定制需求单。',
+    searchTerms: ['报价小程序','自助报价','询盘','批发报价','租赁估价','定制报价'],
+    teachingPoints: ['对照样例，核对报价、租期与定制需求。'],
+  },
+  {
     id: 'mono-local', title: '黑白极简 · 公众号排版',
     articleHref: '/blog/mono-local', entryHref: '/api/mono-local',
     description: '粘贴 Markdown，预览并复制公众号富文本。',

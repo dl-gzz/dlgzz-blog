@@ -1,0 +1,113 @@
+import { lstatSync, readFileSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { resolve, join, dirname } from 'node:path';
+const engine = quoteEngine();
+function emit(value) {
+  console.log(JSON.stringify(value, null, 2));
+}
+function writeNew(root, files) {
+  // Never merge into existing directories, including symlinks.
+  mkdirSync(root, { mode: 0o700 });
+  try {
+    for (const [name, value] of Object.entries(files)) {
+      const path = join(root, name);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, value, { flag: 'wx', mode: 0o600 });
+    }
+  } catch (e) {
+    rmSync(root, { recursive: true, force: true });
+    throw e;
+  }
+}
+function run() {
+  if (Number(process.versions.node.split('.')[0]) < 18)
+    throw Error('需要 Node.js 18+');
+  const [mode, source, target, ...extra] = process.argv.slice(2);
+  if (extra.length) throw Error('参数过多');
+  if (mode === 'list') return emit(examples);
+  const output=mode==='fork' ? source : mode==='skill' && source ? join(source,'onework-quote') : target;
+  if(output) outsideSkill(output);
+  if (mode === 'skill' && source && !target) {
+    const root = join(resolve(source), 'onework-quote');
+    mkdirSync(dirname(root), { recursive: true });
+    const project=sourceProject();
+    writeNew(root, {
+      ...assets.docs,
+      ...Object.fromEntries(Object.entries(project).map(([path,file])=>['source/'+path,file])),
+      'SKILL.md': assets.skill,
+      'quote.mjs': readFileSync(new URL(import.meta.url)),
+      'examples.json': JSON.stringify(examples, null, 2),
+    });
+    return emit({ installed: root, version, source:join(root,'source') });
+  }
+  if (mode==='fork' && source && !target) {
+    const root=resolve(source);
+    writeNew(root,readMaster());
+    return emit({root,version,mode:'fork'});
+  }
+  if (mode==='preview' && source && target) {
+    return previewCopy(source,target);
+  }
+  if (!source || !((mode === 'check' && !target) || (mode === 'run' && target)))
+    throw Error(
+      'list | skill <技能父目录> | fork <新副本目录> | preview <副本目录> <新预览.html> | check <模板或配置.json> | run <模板或配置.json> <全新目录>'
+    );
+  const c = Object.hasOwn(examples, source)
+    ? examples[source]
+    : JSON.parse(readFileSync(source, 'utf8'));
+  const result = engine.quote(c, c.sample);
+  if (result.missing.length) throw Error(result.summary);
+  if (mode === 'check') return emit(result);
+  const root = resolve(target);
+  if (c.mode === 'fixed') {
+    writeNew(root, forkStore(c, source, result));
+    return emit({root, version, result});
+  }
+  const preview = assets.ui
+    .replace('/*ENGINE*/', () => assets.engine)
+    .replace('/*DATA*/', () => JSON.stringify([c]).replace(/</g, '\\u003c'));
+  writeNew(root, {
+    'project.config.json': JSON.stringify(
+      {
+        appid: 'touristappid',
+        projectname: 'onework-quote',
+        compileType: 'miniprogram',
+        miniprogramRoot: 'miniprogram/',
+        setting: { es6: true },
+      },
+      null,
+      2
+    ),
+    'miniprogram/app.js': 'App({});\n',
+    'miniprogram/app.json': JSON.stringify(
+      {
+        pages: ['pages/index/index'],
+        window: { navigationBarTitleText: c.title },
+      },
+      null,
+      2
+    ),
+    'miniprogram/app.wxss': assets.styles,
+    'miniprogram/engine.js': assets.engine,
+    'miniprogram/catalog.js':
+      'module.exports = ' +
+      JSON.stringify(
+        { title: c.title, mode: c.mode, items: c.items, fields: c.fields },
+        null,
+        2
+      ) +
+      ';\n',
+    'miniprogram/pages/index/index.js': assets.page,
+    'miniprogram/pages/index/index.wxml': assets.layout,
+    'industry.json': JSON.stringify(c, null, 2),
+    'sample.json': JSON.stringify(result, null, 2),
+    'preview.html': preview,
+    'README.md': assets.readme,
+  });
+  emit({ root, version, result });
+}
+try {
+  run();
+} catch (e) {
+  console.error(e.message);
+  process.exitCode = 1;
+}
