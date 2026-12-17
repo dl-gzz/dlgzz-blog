@@ -1,6 +1,6 @@
 # GitHub → production
 
-Production polls the public GitHub repository `dl-gzz/dlgzz-blog` branch `production` every two minutes. Release by fast-forwarding this branch from the last production revision after review. Neither main nor development branches deploy. A successful push run of `one-worker-os.yml` is required for that exact production SHA before build and again before switching. We download a pinned source archive from GitHub codeload over HTTPS and verify every file against the Git tree. No server write token, external mirror or webhook is needed.
+Production polls the public GitHub repository `dl-gzz/dlgzz-blog` branch `production` every two minutes. Release by fast-forwarding this branch from the last production revision after review. Neither main nor development branches deploy. A successful push run of `one-worker-os.yml` is required for that exact production SHA before build and again before switching. We use the complete Git tree to reuse matching files from the live snapshot, fetch changes by commit from raw.githubusercontent.com, and verify every file before building. Without a live snapshot the runner falls back to a pinned codeload archive. No server write token, external mirror or webhook is needed.
 
 To pause releases, stop `dlgzz-deploy.timer` and check for a running service before maintenance. To undo a published change, revert it on production, run checks and push the new commit; avoid force pushes. Resume the timer after maintenance.
 

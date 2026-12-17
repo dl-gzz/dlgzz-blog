@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Deploy this public repository from GitHub's official API and codeload endpoints."""
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 import hashlib
 import gzip
 import fcntl
@@ -76,20 +78,68 @@ def download_source(tmp, sha):
     return extract(archive, tmp, sha)
 
 
-def verify_source(target, sha):
+def source_tree(sha):
     tree = fetch_json(f'{API}/git/trees/{sha}?recursive=1')
     if tree.get('truncated'):
         raise ValueError('Truncated Git tree')
-    expected = {x['path']: x for x in tree['tree'] if x['type'] == 'blob'}
-    if not expected or any(x['mode'] not in ('100644', '100755') for x in expected.values()):
-        raise ValueError('Unsupported source file mode')
+    expected = {}
+    for entry in tree['tree']:
+        if entry['type'] == 'tree':
+            continue
+        name = entry['path']
+        p = Path(name)
+        if (entry['type'] != 'blob' or entry['mode'] not in ('100644', '100755')
+                or not p.parts or p.is_absolute() or str(p) != name
+                or '..' in p.parts or '.git' in p.parts or name in expected):
+            raise ValueError('Unsafe source path or file type')
+        expected[name] = entry
+    if not expected or sum(x['size'] for x in expected.values()) > 1024**3:
+        raise ValueError('Invalid source size')
+    return expected
+
+
+def blob_hash(p):
+    data = p.read_bytes()
+    return hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+
+
+def incremental_source(tmp, sha, base, expected):
+    # Materialize a new tree, never edit the current revision or copy extra files.
+    if base.is_symlink() or any(p.is_symlink() for p in base.rglob('*')):
+        raise ValueError('Unexpected base symlink')
+    target = tmp / 'source'
+    target.mkdir()
+    changed = []
+    for name, entry in expected.items():
+        old = base / name
+        dest = target / name
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        if old.is_file() and old.stat().st_size == entry['size'] and blob_hash(old) == entry['sha']:
+            shutil.copyfile(old, dest)
+        else:
+            changed.append(name)
+    print(f'Fetching {len(changed)} changed files of {len(expected)} for {sha}', flush=True)
+
+    def download(name):
+        url = f'https://raw.githubusercontent.com/{REPO}/{sha}/{quote(name)}'
+        run(['curl', '--fail', '--silent', '--show-error', '--connect-timeout', '12',
+             '--max-time', '100', '--retry', '2', '--max-filesize', str(max(1, expected[name]['size'])),
+             '--output', str(target / name), url], timeout=320)
+
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        list(pool.map(download, changed))
+    return target
+
+
+def verify_source(target, sha, expected=None):
+    if expected is None:
+        expected = source_tree(sha)
     if target.is_symlink() or any(p.is_symlink() for p in target.rglob('*')):
         raise ValueError('Unexpected source symlink')
     actual_files = {str(p.relative_to(target)):p for p in target.rglob('*') if p.is_file()}
     if set(actual_files) != set(expected): raise ValueError('Source tree paths mismatch')
     for name,p in actual_files.items():
-        data=p.read_bytes()
-        if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()!=expected[name]['sha']:
+        if blob_hash(p) != expected[name]['sha']:
             raise ValueError('Complete source tree hash mismatch: '+name)
         p.chmod(0o755 if expected[name]['mode']=='100755' else 0o644)
 
@@ -119,8 +169,13 @@ def main():
         if not release.exists():
             with tempfile.TemporaryDirectory(prefix='.download-', dir=releases) as tmp:
                 tmp = Path(tmp)
-                source = download_source(tmp, sha)
-                verify_source(source, sha)
+                base = current.get('commit')
+                expected = source_tree(sha)
+                if isinstance(base, str) and re.fullmatch(r'[0-9a-f]{40}', base) and (releases / base).is_dir():
+                    source = incremental_source(tmp, sha, releases / base, expected)
+                else:
+                    source = download_source(tmp, sha)
+                verify_source(source, sha, expected)
                 source.rename(release)
         else:
             verify_source(release, sha)
@@ -140,7 +195,7 @@ def main():
             for _ in range(36):
                 state = health()
                 if state.get('success') and state.get('commit') == sha:
-                    receipt = {'commit': sha, 'previousCommit': current.get('commit'), 'source': f'https://codeload.github.com/{REPO}/tar.gz/{sha}', 'verifiedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+                    receipt = {'commit': sha, 'previousCommit': current.get('commit'), 'source': f'https://github.com/{REPO}/tree/{sha}', 'verifiedAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
                     tmp = ROOT/'last-deploy.json.tmp'
                     tmp.write_text(json.dumps(receipt, indent=2)+'\n')
                     tmp.replace(ROOT/'last-deploy.json')

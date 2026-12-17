@@ -10,6 +10,38 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 SHA = 'a'*40
 class DeploySafety(unittest.TestCase):
+    def test_rebuild_exact_tree_without_deleted_or_stale_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            base = tmp / 'base'
+            base.mkdir()
+            for name in ('same','removed','changed'):
+                (base / name).write_bytes(b'old')
+            (tmp / 'new').write_bytes(b'new')
+            expected = {k: dict(size=3, sha=m.blob_hash(base/'same' if k=='same' else tmp/'new'), mode='100644')
+                        for k in ('same','changed','app/[route]/index.ts')}
+            fetched = []
+            def fetch(args, **kwargs):
+                fetched.append(args[-1])
+                Path(args[-2]).write_bytes(b'new')
+            with patch.object(m, 'run', side_effect=fetch):
+                target = m.incremental_source(tmp, SHA, base, expected)
+            m.verify_source(target, SHA, expected)
+            self.assertEqual(len(fetched), 2)
+            self.assertTrue(any('/app/%5Broute%5D/' in url for url in fetched))
+            self.assertFalse((target / 'removed').exists())
+            self.assertEqual((base / 'changed').read_bytes(), b'old')
+            (target / 'same').write_bytes(b'bad')
+            with self.assertRaises(ValueError):
+                m.verify_source(target, SHA, expected)
+            self.assertEqual((base / 'same').read_bytes(), b'old')
+
+    def test_unsafe_paths_and_symlinks_are_rejected(self):
+        for name, mode in (('../out', '100644'), ('/tmp/out','100644'), ('link','120000')):
+            tree = [dict(path=name, type='blob', mode=mode, size=1)]
+            with patch.object(m, 'fetch_json', return_value={'tree':tree}), self.assertRaises(ValueError):
+                m.source_tree(SHA)
+
     def test_only_passing_production_push_is_accepted(self):
         good = dict(head_sha=SHA, head_branch='production', event='push', status='completed', conclusion='success')
         for delta in ({}, {'head_sha':'b'*40}, {'head_branch':'main'}, {'event':'pull_request'}, {'status':'queued'}, {'conclusion':'failure'}):
