@@ -32,6 +32,15 @@ const entitlementDDL = readFileSync(
 )?.[0];
 if (!entitlementDDL) throw new Error('Missing entitlement DDL');
 await pg.exec(entitlementDDL);
+// OAuth also checks remaining usage credits when no active membership exists.
+const creditDDL = readFileSync(
+  'src/db/migrations/0030_onework_usage_credits.sql',
+  'utf8'
+).match(
+  /CREATE TABLE IF NOT EXISTS "onework_usage_credit_grant" \([\s\S]*?\n\);/
+)?.[0];
+if (!creditDDL) throw new Error('Missing credit grant DDL');
+await pg.exec(creditDDL);
 for (const file of [
   '0021_onework_oauth_mcp.sql',
   '0026_onework_oauth_single_active_session.sql',
