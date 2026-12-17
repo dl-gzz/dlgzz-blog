@@ -27,7 +27,7 @@ const marketplaceRoot = join(
   'public',
   'one-worker-os-marketplace'
 );
-const version = '1.0.4';
+const version = '1.0.5';
 const authorizationPolicy = JSON.parse(
   readFileSync(
     join(projectRoot, 'src/config/onework-authorization-policy.json'),

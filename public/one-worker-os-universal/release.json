@@ -1,11 +1,11 @@
 {
   "schema": "one-worker-os.universal-release.v1",
   "name": "one-worker-os",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "artifact": {
-    "url": "/one-worker-os-universal/one-worker-os-universal-1.0.4.zip",
-    "size": 23745,
-    "sha256": "1b17425703fc52aaf78ba1db8ffc040f10c397ef9f68550c98fdc3d6ce0d40f7"
+    "url": "/one-worker-os-universal/one-worker-os-universal-1.0.5.zip",
+    "size": 24491,
+    "sha256": "4fb56d8af19a923b5fd97bc0c341bababd3d388c85da5929f4e00866ae4b3da8"
   },
   "hosts": [
     "workbuddy",

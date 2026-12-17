@@ -10,7 +10,23 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 SHA = 'a'*40
 class DeploySafety(unittest.TestCase):
-    def exercise(self, states, fail_build=False, fail_cleanup=False):
+    def test_only_passing_production_push_is_accepted(self):
+        good = dict(head_sha=SHA, head_branch='production', event='push', status='completed', conclusion='success')
+        for delta in ({}, {'head_sha':'b'*40}, {'head_branch':'main'}, {'event':'pull_request'}, {'status':'queued'}, {'conclusion':'failure'}):
+            with patch.object(m, 'fetch_json', return_value={'workflow_runs': [{**good, **delta}]}):
+                self.assertEqual(m.checks_passed(SHA), not delta)
+        with patch.object(m, 'fetch_json', return_value={'workflow_runs': []}):
+            self.assertFalse(m.checks_passed(SHA))
+
+    def test_gate_before_build_and_again_before_swap(self):
+        for checks in ([False], [True, False]):
+            calls, error, receipt = self.exercise([{'success':True,'commit':'old'}], checks=checks)
+            self.assertIsNone(error)
+            self.assertFalse(receipt)
+            self.assertFalse(any('up' in c for c in calls))
+            self.assertEqual(any('build' in c for c in calls), checks[0])
+
+    def exercise(self, states, fail_build=False, fail_cleanup=False, checks=(True,True)):
         calls=[]
         def run(args, **kw):
             calls.append(args)
@@ -20,7 +36,7 @@ class DeploySafety(unittest.TestCase):
                 raise RuntimeError('fixture build failed')
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); (root/'releases'/SHA).mkdir(parents=True)
-            with patch.object(m,'ROOT',root), patch.object(m,'fetch_json',return_value={'sha':SHA}), patch.object(m,'health',side_effect=states), patch.object(m,'run',side_effect=run), patch.object(m.subprocess,'run',return_value=SimpleNamespace(stdout='sha256:'+'b'*64)), patch.object(m.shutil,'disk_usage',return_value=SimpleNamespace(free=10*1024**3)), patch.object(m.time,'sleep'):
+            with patch.object(m,'checks_passed',side_effect=checks), patch.object(m,'verify_source'), patch.object(m,'ROOT',root), patch.object(m,'fetch_json',return_value={'sha':SHA}), patch.object(m,'health',side_effect=states), patch.object(m,'run',side_effect=run), patch.object(m.subprocess,'run',return_value=SimpleNamespace(stdout='sha256:'+'b'*64)), patch.object(m.shutil,'disk_usage',return_value=SimpleNamespace(free=10*1024**3)), patch.object(m.time,'sleep'):
                 error=None
                 try:m.main()
                 except RuntimeError as e:error=str(e)

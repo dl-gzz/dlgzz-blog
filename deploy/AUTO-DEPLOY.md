@@ -1,6 +1,8 @@
 # GitHub → production
 
-Production checks public GitHub `dl-gzz/dlgzz-blog` main every two minutes, then builds the exact commit using GitHub API over HTTPS, downloading changed files and checking the complete Git tree. The previous verified snapshot is reused as the next base. This avoids the server's unreachable github.com Git endpoint. No third-party mirror, GitHub write token, webhook public port, or chat automation is needed.
+Production polls the public GitHub repository `dl-gzz/dlgzz-blog` branch `production` every two minutes. Release by fast-forwarding this branch from the last production revision after review. Neither main nor development branches deploy. A successful push run of `one-worker-os.yml` is required for that exact production SHA before build and again before switching. We download a pinned source archive from GitHub codeload over HTTPS and verify every file against the Git tree. No server write token, external mirror or webhook is needed.
+
+To pause releases, stop `dlgzz-deploy.timer` and check for a running service before maintenance. To undo a published change, revert it on production, run checks and push the new commit; avoid force pushes. Resume the timer after maintenance.
 
 Current server: Tencent Cloud Shanghai CVM, existing `dlgzz-deploy.timer` and `dlgzz-deploy.service`, ubuntu user. Runner is `/opt/dlgzz/bin/poll-github-release.py` (reviewed copy of this repository's script). Existing service and timer have `github-source.conf` drop-ins: ExecStart is Python runner; OnUnitActiveSec is two minutes. Runner changes require explicit installation; pushing articles or site code does not.
 

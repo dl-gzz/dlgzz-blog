@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Deploy this public repository from GitHub's official API and codeload endpoints."""
-import base64
 import hashlib
 import gzip
-from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
@@ -19,6 +17,9 @@ import urllib.request
 ROOT = Path(os.environ.get('DEPLOY_ROOT', '/opt/dlgzz'))
 HEALTH = 'http://127.0.0.1:3000/api/health/build'
 REPO = 'dl-gzz/dlgzz-blog'
+BRANCH = 'production'
+API = f'https://api.github.com/repos/{REPO}'
+
 
 def fetch_json(url):
     for attempt in range(3):
@@ -54,63 +55,43 @@ def extract(archive, target, sha):
         tar.extractall(target, filter='data')
         return target / prefix
 
-def incremental_source(target, sha):
-    """Rebuild from a committed local base, verifying changed Git blobs."""
-    repo = ROOT / 'app'
-    cached = None
-    receipt = ROOT / 'last-deploy.json'
-    if receipt.exists():
-        candidate = json.loads(receipt.read_text()).get('commit', '')
-        if re.fullmatch(r'[0-9a-f]{40}', candidate) and (ROOT/'releases'/candidate).is_dir():
-            cached = ROOT/'releases'/candidate
-    base = cached.name if cached else subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
-    compare = fetch_json(f'https://api.github.com/repos/{REPO}/compare/{base}...{sha}')
-    files = compare.get('files', [])
-    if compare.get('status') not in ('ahead', 'identical') or len(files) >= 300:
-        raise ValueError('Incremental comparison is not complete; use archive')
-    tree = fetch_json(f'https://api.github.com/repos/{REPO}/git/trees/{sha}?recursive=1')
+def checks_passed(sha):
+    url = (f'{API}/actions/workflows/one-worker-os.yml/runs'
+           f'?event=push&branch={BRANCH}&head_sha={sha}&per_page=1')
+    runs = fetch_json(url)['workflow_runs']
+    if not runs:
+        return False
+    check = runs[0]
+    return (check['head_sha'] == sha and check['head_branch'] == BRANCH
+            and check['event'] == 'push' and check['status'] == 'completed'
+            and check['conclusion'] == 'success')
+
+
+def download_source(tmp, sha):
+    # One pinned archive avoids the API's per-file rate limit on large releases.
+    archive = tmp / 'release.tar.gz'
+    url = f'https://codeload.github.com/{REPO}/tar.gz/{sha}'
+    run(['curl', '--fail', '--silent', '--show-error', '--max-time', '180',
+         '--max-filesize', str(1024**3), '--output', str(archive), url], timeout=190)
+    return extract(archive, tmp, sha)
+
+
+def verify_source(target, sha):
+    tree = fetch_json(f'{API}/git/trees/{sha}?recursive=1')
     if tree.get('truncated'):
         raise ValueError('Truncated Git tree')
     expected = {x['path']: x for x in tree['tree'] if x['type'] == 'blob'}
-    if any(x.get('mode') not in ('100644','100755') for x in expected.values()):
+    if not expected or any(x['mode'] not in ('100644', '100755') for x in expected.values()):
         raise ValueError('Unsupported source file mode')
-    if cached:
-        shutil.copytree(cached, target)
-    else:
-        archive = target.parent / 'base.tar'
-        run(['git', '-C', str(repo), 'archive', '--format=tar', '-o', str(archive), base])
-        target.mkdir()
-        with tarfile.open(archive) as tar:
-            tar.extractall(target, filter='data')
-    def safe(name):
-        p = Path(name)
-        if p.is_absolute() or '..' in p.parts or not p.parts or p.parts[0] == '.git':
-            raise ValueError('Unsafe changed file path')
-        return target / p
-    for item in files:
-        if item['status'] == 'removed':
-            safe(item['filename']).unlink(missing_ok=True)
-        elif item['status'] == 'renamed':
-            safe(item['previous_filename']).unlink(missing_ok=True)
-    def update(item):
-        if item['status'] == 'removed': return
-        name = item['filename']; entry = expected[name]
-        blob = fetch_json(f"https://api.github.com/repos/{REPO}/git/blobs/{entry['sha']}")
-        data = base64.b64decode(blob['content'])
-        actual = hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
-        if actual != entry['sha']: raise ValueError('Git blob mismatch')
-        dest = safe(name); dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data); dest.chmod(0o755 if entry['mode']=='100755' else 0o644)
-    print(f'Downloading {len(files)} changed files from official GitHub API', flush=True)
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(update, files))
+    if target.is_symlink() or any(p.is_symlink() for p in target.rglob('*')):
+        raise ValueError('Unexpected source symlink')
     actual_files = {str(p.relative_to(target)):p for p in target.rglob('*') if p.is_file()}
     if set(actual_files) != set(expected): raise ValueError('Source tree paths mismatch')
     for name,p in actual_files.items():
         data=p.read_bytes()
         if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()!=expected[name]['sha']:
             raise ValueError('Complete source tree hash mismatch: '+name)
-    return target
+        p.chmod(0o755 if expected[name]['mode']=='100755' else 0o644)
 
 def main():
     ROOT.mkdir(parents=True, exist_ok=True)
@@ -120,12 +101,15 @@ def main():
         except BlockingIOError:
             print('Another deployment is running', flush=True)
             return
-        sha = fetch_json(f'https://api.github.com/repos/{REPO}/commits/main')['sha']
+        sha = fetch_json(f'{API}/commits/{BRANCH}')['sha']
         if not re.fullmatch(r'[0-9a-f]{40}', sha):
             raise ValueError('Invalid GitHub revision')
         current = health()
         if current.get('success') and current.get('commit') == sha:
             print(f'Already healthy at {sha}', flush=True)
+            return
+        if not checks_passed(sha):
+            print(f'Waiting for successful GitHub checks on {sha}', flush=True)
             return
         if shutil.disk_usage(ROOT).free < 3 * 1024**3:
             raise RuntimeError('Less than 3 GiB free; preserving current website')
@@ -135,15 +119,22 @@ def main():
         if not release.exists():
             with tempfile.TemporaryDirectory(prefix='.download-', dir=releases) as tmp:
                 tmp = Path(tmp)
-                source = incremental_source(tmp / 'source', sha)
+                source = download_source(tmp, sha)
+                verify_source(source, sha)
                 source.rename(release)
-        env = dict(os.environ, GIT_COMMIT_SHA=sha, GIT_BRANCH='main')
-        compose = ['sudo', 'env', f'GIT_COMMIT_SHA={sha}', 'GIT_BRANCH=main', 'docker', 'compose', '--project-name', 'deploy', '--env-file', str(ROOT/'shared/app.env'), '--env-file', str(ROOT/'shared/app.env.local'), '-f', str(release/'deploy/docker-compose.prod.yml')]
+        else:
+            verify_source(release, sha)
+        env = dict(os.environ, GIT_COMMIT_SHA=sha, GIT_BRANCH=BRANCH)
+        compose = ['sudo', 'env', f'GIT_COMMIT_SHA={sha}', f'GIT_BRANCH={BRANCH}', 'docker', 'compose', '--project-name', 'deploy', '--env-file', str(ROOT/'shared/app.env'), '--env-file', str(ROOT/'shared/app.env.local'), '-f', str(release/'deploy/docker-compose.prod.yml')]
         previous = subprocess.run(['sudo', 'docker', 'inspect', '--format', '{{.Image}}', 'deploy-app-1'], capture_output=True, text=True).stdout.strip()
-        if re.fullmatch(r'sha256:[0-9a-f]{64}', previous):
-            run(['sudo', 'docker', 'tag', previous, 'deploy-app:rollback'])
-        print(f'Building GitHub main {sha}', flush=True)
+        if not re.fullmatch(r'sha256:[0-9a-f]{64}', previous):
+            raise RuntimeError('No rollback image; preserving current website')
+        run(['sudo', 'docker', 'tag', previous, 'deploy-app:rollback'])
+        print(f'Building GitHub {BRANCH} {sha}', flush=True)
         run(compose + ['build', 'app'], env=env, timeout=1500)
+        if fetch_json(f'{API}/commits/{BRANCH}')['sha'] != sha or not checks_passed(sha):
+            print('Revision superseded or checks changed, preserving current website', flush=True)
+            return
         try:
             run(compose + ['up', '-d', '--no-build', 'app'], env=env, timeout=120)
             for _ in range(36):
