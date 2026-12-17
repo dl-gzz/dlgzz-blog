@@ -46,6 +46,22 @@ async function main() {
     );
     assert.equal(
       canAccessHermesAdmin({ role: 'user', email: ' ALLOWED@example.test ' }),
+      false
+    );
+    assert.equal(
+      canAccessHermesAdmin({
+        role: 'user',
+        email: 'allowed@example.test',
+        emailVerified: false,
+      }),
+      false
+    );
+    assert.equal(
+      canAccessHermesAdmin({
+        role: 'user',
+        email: ' ALLOWED@example.test ',
+        emailVerified: true,
+      }),
       true
     );
     await pg.exec(`CREATE TABLE "user" (id text primary key, name text, email text, email_verified boolean,
@@ -123,7 +139,11 @@ async function main() {
     assert.equal(users.data.success, true);
     assert.equal(users.data.data.total, 1);
     globalThis.__adminSession = {
-      user: { role: 'user', email: 'allowed@example.test' },
+      user: {
+        role: 'user',
+        email: 'allowed@example.test',
+        emailVerified: true,
+      },
     };
     assert.equal(
       (await getAdminMembershipOverview()).stats.users,

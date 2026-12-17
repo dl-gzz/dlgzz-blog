@@ -84,6 +84,6 @@ export const SHAPE_LABELS: Record<ShapeType, string> = {
   draw: '画笔', highlight: '荧光笔', line: '线条', arrow: '箭头', text: '文字',
   note: '便签', image: '图片', video: '视频', bookmark: '链接卡片', embed: '网页嵌入',
   frame: '框架', ai_terminal: 'AI 对话', ai_result: 'AI 结果', preview_html: 'HTML 预览',
-  blog_post: '文章卡片', skill: '视频号下载', video_player: '视频播放器',
-  ai_video_analyzer: '视频帧分析', math_quiz: '数学练习',
+  blog_post: '文章卡片', skill: '历史下载记录', video_player: '视频播放器',
+  ai_video_analyzer: '历史分析记录', math_quiz: '数学练习',
 };

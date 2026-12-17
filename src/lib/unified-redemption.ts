@@ -125,6 +125,10 @@ export async function redeemUnifiedMembership({
       code: rawCode,
       database: tx,
     });
+    // A scoped code only grants its packs, even for an existing member.
+    if (!granted.packIds.includes(ALL_PACKS_GRANT)) {
+      return { packs: granted.packIds, monthlyQuota: granted.monthlyQuota };
+    }
     const rows = await tx
       .select()
       .from(oneworkEntitlement)
@@ -177,7 +181,10 @@ export async function redeemUnifiedMembership({
     // Legacy codes retain their purchased pack scope; do not widen old grants.
     return { packs: granted.packIds, monthlyQuota: granted.monthlyQuota };
   });
-  return { ...result, ...(await getMembershipStatus(userId)) };
+  const notice = result.packs.includes(ALL_PACKS_GRANT)
+    ? '会员权益已开通，网站和小程序将共享这份权益。'
+    : '指定知识包已开通，全站会员权益不变。';
+  return { ...result, ...(await getMembershipStatus(userId)), notice };
 }
 
 function laterExpiry(

@@ -12,11 +12,9 @@ import {
   Home,
   MousePointer2,
   Plus,
-  QrCode,
   Send,
   Trash2,
 } from 'lucide-react';
-import QrSvg from 'react-qr-code';
 import CanvasWorkspace from './CanvasWorkspace';
 
 type ShapeType = 'preview_html' | 'ai_result' | 'math_quiz';
@@ -96,14 +94,6 @@ type QuizResultPayload = {
   finishedAt?: string;
 };
 
-type DueWrongbookItem = {
-  id?: string;
-  topic?: string;
-  question?: string;
-  studentAnswer?: string | null;
-  correctAnswer?: string | null;
-};
-
 const TEN_WITHIN_MATH_QUESTIONS = [
   { question: '1 + 9', a: 1, op: '+', b: 9, answer: 10 },
   { question: '7 - 3', a: 7, op: '-', b: 3, answer: 4 },
@@ -111,24 +101,6 @@ const TEN_WITHIN_MATH_QUESTIONS = [
   { question: '10 - 6', a: 10, op: '-', b: 6, answer: 4 },
   { question: '2 + 6', a: 2, op: '+', b: 6, answer: 8 },
 ];
-
-type ParentBindQrResult = {
-  studentId: string;
-  studentName?: string;
-  studentGrade?: string;
-  assistantId?: string;
-  activationId: string;
-  status: string;
-  expiresAt?: string | null;
-  profileName?: string | null;
-  hermesProfileId?: string | null;
-  qrPayload?: string | null;
-  qrImageUrl?: string | null;
-  weixinUserId?: string | null;
-  gatewayStatus?: string | null;
-  bound?: boolean;
-  message?: string;
-};
 
 type EduAttemptRecord = EduAnswerPayload & {
   id: string;
@@ -139,8 +111,6 @@ type EduAttemptRecord = EduAnswerPayload & {
   correct?: number;
   wrongCount?: number;
   receivedAt: string;
-  saveStatus: 'saving' | 'saved' | 'failed';
-  error?: string;
 };
 
 type BoardOperation =
@@ -583,7 +553,7 @@ function buildTenWithinMathCoursewareHtml(studentId = '') {
     </main>
     <footer>
       <button class="secondary" id="restart" type="button">重新开始</button>
-      <button class="primary" id="finish" type="button">完成并保存成绩</button>
+      <button class="primary" id="finish" type="button">完成练习</button>
     </footer>
   </div>
   <div class="done" id="done">
@@ -712,7 +682,7 @@ function buildTenWithinMathCoursewareHtml(studentId = '') {
         };
         window.parent.postMessage(payload, '*');
         doneTitleEl.textContent = '完成啦：' + correct + ' / ' + questions.length;
-        doneTextEl.textContent = wrong.length ? '有 ' + wrong.length + ' 道题需要复习，成绩已经上报到学习档案。' : '全部答对，成绩已经上报到学习档案。';
+        doneTextEl.textContent = wrong.length ? '有 ' + wrong.length + ' 道题需要复习。' : '全部答对！';
         doneEl.style.display = 'flex';
       }
 
@@ -957,7 +927,7 @@ function buildCircleAreaCoursewareHtml(studentId = '') {
     <footer>
       <button class="secondary" id="reset" type="button">重置</button>
       <div class="status" id="status">从“看圆”开始，拖动半径，再切分并拼成长方形。</div>
-      <button class="primary" id="finish" type="button">完成并保存</button>
+      <button class="primary" id="finish" type="button">提交答案</button>
     </footer>
   </div>
   <script>
@@ -1104,7 +1074,7 @@ function buildCircleAreaCoursewareHtml(studentId = '') {
           Array.prototype.forEach.call(document.querySelectorAll('.option'), function (item) {
             item.classList.toggle('selected', item === button);
           });
-          statusEl.textContent = '已选择：' + selectedAnswer + '。点击完成即可保存学习结果。';
+          statusEl.textContent = '已选择：' + selectedAnswer + '。请提交答案。';
         });
       });
 
@@ -1125,12 +1095,12 @@ function buildCircleAreaCoursewareHtml(studentId = '') {
       document.getElementById('finish').addEventListener('click', function () {
         if (reported) return;
         if (!selectedAnswer) {
-          statusEl.textContent = '请先选择一个面积公式，再保存。';
+          statusEl.textContent = '请先选择一个面积公式，再提交。';
           return;
         }
         var isCorrect = selectedAnswer === 'πr²';
         reported = true;
-        statusEl.textContent = isCorrect ? '回答正确，已保存到学习档案。' : '已保存。正确公式是 πr²，稍后可以复习。';
+        statusEl.textContent = isCorrect ? '回答正确！' : '正确公式是 πr²。';
         window.parent.postMessage({
           type: 'quiz_result',
           studentId: studentId,
@@ -1520,161 +1490,6 @@ function readSearchParam(name: string, fallback: string) {
   return value || fallback;
 }
 
-function formatLocalDateTime(value: string) {
-  const time = new Date(value);
-  if (Number.isNaN(time.getTime())) return value;
-  return time.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function buildParentBindQrHtml(bindQr: ParentBindQrResult) {
-  const studentTitle = escapeHtml(bindQr.studentName || '未填写姓名');
-  const studentId = escapeHtml(bindQr.studentId);
-  const studentGrade = bindQr.studentGrade
-    ? `<div class="meta-row"><span>年级</span><strong>${escapeHtml(bindQr.studentGrade)}</strong></div>`
-    : '';
-  const expiresAt = escapeHtml(bindQr.expiresAt ? formatLocalDateTime(bindQr.expiresAt) : '未返回');
-  const profileName = bindQr.profileName || bindQr.hermesProfileId || '等待创建';
-  const statusLabel = escapeHtml(getBindStatusLabel(bindQr.status, bindQr.bound));
-  const helperText = bindQr.bound
-    ? '家长微信已绑定到这个学生档案。'
-    : '请让家长使用微信扫描侧边栏二维码并确认。';
-
-  return `<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #f5f7fb;
-      color: #111827;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    }
-    .card {
-      width: 100vw;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 8px;
-      padding: 14px 16px;
-      background: #ffffff;
-    }
-    .eyebrow {
-      font-size: 13px;
-      font-weight: 700;
-      color: #2563eb;
-    }
-    h1 {
-      margin: 0;
-      font-size: 20px;
-      line-height: 1.15;
-      letter-spacing: 0;
-    }
-    .subtitle {
-      margin: 0;
-      color: #4b5563;
-      font-size: 14px;
-      line-height: 1.35;
-    }
-    .command {
-      margin: 2px 0;
-      padding: 14px 16px;
-      border-radius: 8px;
-      border: 1px solid #bfdbfe;
-      background: #eff6ff;
-      color: #0f172a;
-      font-size: 22px;
-      line-height: 1.25;
-      font-weight: 800;
-      text-align: center;
-      overflow-wrap: anywhere;
-    }
-    .meta {
-      display: grid;
-      gap: 6px;
-      padding: 10px 12px;
-      border-radius: 8px;
-      background: #f8fafc;
-      border: 1px solid #e5e7eb;
-    }
-    .meta-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 13px;
-      color: #6b7280;
-    }
-    .meta-row strong {
-      color: #111827;
-      font-size: 14px;
-      text-align: right;
-      overflow-wrap: anywhere;
-    }
-    .status {
-      display: inline-flex;
-      width: fit-content;
-      align-items: center;
-      gap: 6px;
-      border-radius: 999px;
-      background: #ecfeff;
-      color: #0e7490;
-      padding: 5px 9px;
-      font-size: 12px;
-      font-weight: 800;
-    }
-    .hint {
-      margin: 0;
-      color: #6b7280;
-      font-size: 12px;
-      line-height: 1.35;
-    }
-  </style>
-</head>
-<body>
-  <main class="card">
-    <div class="eyebrow">Hermes 家长绑定</div>
-    <h1>${studentTitle}</h1>
-    <p class="subtitle">${escapeHtml(helperText)}</p>
-    <div class="command">微信扫码激活 Hermes Profile</div>
-    <div class="status">${statusLabel}</div>
-    <section class="meta">
-      <div class="meta-row"><span>学生编号</span><strong>${studentId}</strong></div>
-      ${studentGrade}
-      <div class="meta-row"><span>Profile</span><strong>${escapeHtml(profileName)}</strong></div>
-      <div class="meta-row"><span>有效期</span><strong>${expiresAt}</strong></div>
-    </section>
-    <p class="hint">扫码成功后，Hermes 会自动把家长微信身份绑定到这个学生档案。</p>
-  </main>
-</body>
-</html>`;
-}
-
-function getBindStatusLabel(status: string, bound?: boolean) {
-  if (bound || status === 'activated' || status === 'active') return '已绑定';
-  if (status === 'scanned') return '已扫码，等待确认';
-  if (status === 'expired' || status === 'activation_expired') return '二维码已过期';
-  if (status === 'failed' || status === 'activation_failed') return '激活失败';
-  if (status === 'demo_ready') return '演示二维码';
-  return '等待扫码';
-}
-
-function isBindPollingStatus(status: string) {
-  return ['qr_ready', 'scanned', 'ready_to_activate', 'demo_ready'].includes(status);
-}
-
 function resolveStudentIdFromMessage(value: unknown, fallback: string) {
   const direct = readText(value);
   const normalized = direct.trim().toLowerCase();
@@ -1687,25 +1502,6 @@ function resolveStudentIdFromMessage(value: unknown, fallback: string) {
     return direct;
   }
   return fallback;
-}
-
-function formatDueWrongbookPrompt(items: DueWrongbookItem[]) {
-  if (items.length === 0) return '';
-
-  const lines = items.slice(0, 8).map((item, index) => {
-    const topic = readText(item.topic, '未分类');
-    const question = readText(item.question, '未知题目');
-    const studentAnswer = readText(item.studentAnswer, '未记录');
-    const correctAnswer = readText(item.correctAnswer, '未记录');
-    return `${index + 1}. [${topic}] ${question}，上次答：${studentAnswer}，正确答案：${correctAnswer}`;
-  });
-
-  return [
-    'STUDENT DUE WRONGBOOK:',
-    '以下是该学生到期需要重现的错题。生成练习或课件时，必须把这些题自然混入练习中，并且仍然按 quiz_result 协议上报最终成绩。',
-    '上报时，所有做过的题都必须进入 quiz.questions；只有答错的题进入 quiz.wrong。到期错题如果这次答对，也必须出现在 quiz.questions 中，这样系统才能把复习节点标记为完成。',
-    ...lines,
-  ].join('\n');
 }
 
 export default function OwnWhiteboard() {
@@ -1751,7 +1547,7 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
   const [loading, setLoading] = useState(false);
   const [eduAttempts, setEduAttempts] = useState<EduAttemptRecord[]>([]);
   const [messages, setMessages] = useState<BoardMessage[]>([
-    { role: 'system', text: '自研白板已启动。AI 会通过 Hermes 返回 JSON action。' },
+    { role: 'system', text: '自研白板已启动。' },
   ]);
   const [ready, setReady] = useState(false);
   const dragRef = useRef<DragState | null>(null);
@@ -1775,14 +1571,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
     () => getPublishedCourseware(readSearchParam('courseware', '')),
     []
   );
-  const [bindPanelOpen, setBindPanelOpen] = useState(false);
-  const [bindStudentId, setBindStudentId] = useState(studentId);
-  const [bindStudentName, setBindStudentName] = useState('');
-  const [bindStudentGrade, setBindStudentGrade] = useState('');
-  const [bindLoading, setBindLoading] = useState(false);
-  const [bindError, setBindError] = useState('');
-  const [bindQr, setBindQr] = useState<ParentBindQrResult | null>(null);
-
   const selectedShape = useMemo(
     () => shapes.find((shape) => shape.id === selectedId) || null,
     [selectedId, shapes]
@@ -1791,7 +1579,7 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
   const lessonPromptPosts = useMemo(
     () =>
       lessonPosts.filter(
-        (post) => post.whiteboardPrompt?.trim() && post.whiteboardCategory === 'education'
+        (post) => post.hasSavedCourseware && post.whiteboardCategory === 'education'
       ),
     [lessonPosts]
   );
@@ -1855,79 +1643,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
     openPublishedCourseware();
   }, [ready, initialPublishedCourseware, openPublishedCourseware]);
 
-  useEffect(() => {
-    if (studentId && !bindStudentId) setBindStudentId(studentId);
-  }, [bindStudentId, studentId]);
-
-  useEffect(() => {
-    if (!bindQr?.activationId || !bindQr.studentId || !isBindPollingStatus(bindQr.status)) {
-      return;
-    }
-
-    let stopped = false;
-    let timer: number | null = null;
-
-    const poll = async () => {
-      try {
-        const params = new URLSearchParams({ studentId: bindQr.studentId });
-        const response = await fetch(
-          `/api/learning-assistant/profile-activation/${encodeURIComponent(bindQr.activationId)}?${params.toString()}`,
-          { cache: 'no-store' }
-        );
-        const data = await response.json().catch(() => null);
-
-        if (response.ok && data?.success) {
-          const nextStatus = readText(data.status, bindQr.status);
-          const nextQr: ParentBindQrResult = {
-            ...bindQr,
-            activationId: readText(data.activationId, bindQr.activationId),
-            status: nextStatus,
-            expiresAt: readText(data.expiresAt, bindQr.expiresAt || '') || bindQr.expiresAt,
-            profileName: readText(data.profileName) || bindQr.profileName,
-            hermesProfileId: readText(data.hermesProfileId) || bindQr.hermesProfileId,
-            qrPayload: readText(data.qrPayload) || bindQr.qrPayload,
-            qrImageUrl: readText(data.qrImageUrl) || bindQr.qrImageUrl,
-            weixinUserId: readText(data.weixinUserId) || bindQr.weixinUserId,
-            gatewayStatus: readText(data.gatewayStatus) || bindQr.gatewayStatus,
-            bound: Boolean(data.bound) || bindQr.bound,
-            message: readText(data.message, bindQr.message || ''),
-          };
-
-          setBindQr((current) =>
-            current?.activationId === bindQr.activationId ? nextQr : current
-          );
-
-          if (nextQr.bound || nextStatus === 'activated') {
-            setMessages((current) => [
-              ...current,
-              {
-                role: 'system',
-                text: `${nextQr.studentId} 已绑定到 Hermes Profile：${nextQr.profileName || nextQr.hermesProfileId || '未返回'}`,
-              },
-            ]);
-          }
-
-          if (!stopped && isBindPollingStatus(nextStatus)) {
-            timer = window.setTimeout(poll, 2500);
-          }
-          return;
-        }
-      } catch {
-        // Keep the visible QR and try again while it is still pending.
-      }
-
-      if (!stopped && isBindPollingStatus(bindQr.status)) {
-        timer = window.setTimeout(poll, 3000);
-      }
-    };
-
-    timer = window.setTimeout(poll, 2500);
-    return () => {
-      stopped = true;
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [bindQr]);
-
   function handleQuizResult(quiz: QuizResultPayload, messageStudentId?: unknown) {
     const targetStudentId = resolveStudentIdFromMessage(messageStudentId, studentId);
     const record: EduAttemptRecord = {
@@ -1943,7 +1658,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
       correct: quiz.correct,
       wrongCount: quiz.wrong.length,
       receivedAt: new Date().toISOString(),
-      saveStatus: 'saving',
     };
 
     setEduAttempts((current) => [record, ...current].slice(0, 20));
@@ -1954,7 +1668,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
         text: `收到成绩：${quiz.topic}，${quiz.correct}/${quiz.total}，错题 ${quiz.wrong.length} 道`,
       },
     ]);
-    void persistQuizResult(record, quiz);
   }
 
   useEffect(() => {
@@ -1981,7 +1694,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
           studentId,
           lessonId,
           receivedAt: new Date().toISOString(),
-          saveStatus: 'saving',
         };
 
         setEduAttempts((current) => [record, ...current].slice(0, 20));
@@ -1992,7 +1704,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
             text: `收到学习事件：${record.question}，${record.isCorrect ? '答对' : '答错'}，知识点 ${record.skill}`,
           },
         ]);
-        void persistEduAttempt(record);
       }
     };
 
@@ -2183,122 +1894,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
     ]);
   }
 
-  async function persistEduAttempt(record: EduAttemptRecord) {
-    try {
-      if (!record.studentId) {
-        throw new Error('缺少 studentId，请通过 URL 参数 ?studentId=学生编号 打开白板');
-      }
-
-      const studentResponse = await fetch('/api/learning-assistant/record-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentId: record.studentId,
-          lessonId: record.lessonId,
-          source: 'whiteboard-single-answer',
-          quiz: {
-            topic: record.skill,
-            total: 1,
-            correct: record.isCorrect ? 1 : 0,
-            questions: [
-              {
-                question: record.question,
-                studentAnswer: record.studentAnswer,
-                correctAnswer: record.correctAnswer,
-              },
-            ],
-            wrong: record.isCorrect
-              ? []
-              : [
-                  {
-                    question: record.question,
-                    studentAnswer: record.studentAnswer,
-                    correctAnswer: record.correctAnswer,
-                  },
-                ],
-            durationSeconds:
-              typeof record.timeSpentMs === 'number'
-                ? Math.round(record.timeSpentMs / 1000)
-                : undefined,
-            finishedAt: record.receivedAt,
-          },
-        }),
-      });
-      const studentData = await studentResponse.json().catch(() => null);
-      if (!studentResponse.ok || !studentData?.success) {
-        throw new Error(studentData?.error || `HTTP ${studentResponse.status}`);
-      }
-
-      setEduAttempts((current) =>
-        current.map((item) =>
-          item.id === record.id ? { ...item, saveStatus: 'saved' } : item
-        )
-      );
-    } catch (error) {
-      setEduAttempts((current) =>
-        current.map((item) =>
-          item.id === record.id
-            ? {
-                ...item,
-                saveStatus: 'failed',
-                error: error instanceof Error ? error.message : '保存失败',
-              }
-            : item
-        )
-      );
-    }
-  }
-
-  async function persistQuizResult(record: EduAttemptRecord, quiz: QuizResultPayload) {
-    try {
-      if (!record.studentId) {
-        throw new Error('缺少 studentId，请通过 URL 参数 ?studentId=学生编号 打开白板');
-      }
-
-      const response = await fetch('/api/learning-assistant/record-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentId: record.studentId,
-          lessonId: record.lessonId,
-          source: 'whiteboard',
-          quiz: {
-            topic: quiz.topic,
-            total: quiz.total,
-            correct: quiz.correct,
-            questions: quiz.questions,
-            wrong: quiz.wrong,
-            durationSeconds: quiz.durationSeconds,
-            finishedAt: quiz.finishedAt || record.receivedAt,
-          },
-        }),
-      });
-      const data = await response.json().catch(() => null);
-
-      if (!response.ok || !data?.success) {
-        throw new Error(data?.error || `HTTP ${response.status}`);
-      }
-
-      setEduAttempts((current) =>
-        current.map((item) =>
-          item.id === record.id ? { ...item, saveStatus: 'saved' } : item
-        )
-      );
-    } catch (error) {
-      setEduAttempts((current) =>
-        current.map((item) =>
-          item.id === record.id
-            ? {
-                ...item,
-                saveStatus: 'failed',
-                error: error instanceof Error ? error.message : '保存失败',
-              }
-            : item
-        )
-      );
-    }
-  }
-
   async function fetchLessonPosts() {
     if (lessonLoading || lessonPosts.length > 0) return;
     setLessonLoading(true);
@@ -2353,54 +1948,10 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
     ]);
   }
 
-  async function runGeneratedCoursewarePost(post: LessonPromptPost) {
-    const slug = getLessonPostSlug(post);
-    if (!slug) {
-      throw new Error('Block 缺少 slug');
-    }
-
-    setLoading(true);
-    try {
-      const response = await fetch('/api/teacher/courseware/generate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          slug,
-          locale: 'zh',
-          studentId,
-          extraPrompt: '从这个 MDX Block 生成一个可触屏互动课件，并直接放入白板。',
-        }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok || !data?.success) {
-        throw new Error(data?.error || `HTTP ${response.status}`);
-      }
-
-      const operations = collectBoardOperations(data?.plan, JSON.stringify(data?.plan || data));
-      if (operations.length === 0) {
-        throw new Error('生成结果里没有可创建的白板组件');
-      }
-
-      executeOperations(operations);
-      setMessages((current) => [
-        ...current,
-        { role: 'user', text: `课件库：${post.title}` },
-        {
-          role: 'assistant',
-          text: data?.fallback
-            ? 'AI 生成超时或不稳定，已使用系统兜底生成互动课件。'
-            : '已根据 MDX Block 生成互动课件。',
-        },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
   function runLessonPrompt(post: LessonPromptPost) {
     setLessonLibraryOpen(false);
     setAiOpen(false);
-    void runGeneratedCoursewarePost(post).catch((error) => {
+    void runSavedCoursewarePost(post).catch((error) => {
       setMessages((current) => [
         ...current,
         { role: 'user', text: `课件库：${post.title}` },
@@ -2408,107 +1959,11 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
           role: 'assistant',
           text:
             error instanceof Error
-              ? `生成课件失败：${error.message}`
-              : '生成课件失败。',
+              ? `打开课件失败：${error.message}`
+              : '打开课件失败。',
         },
       ]);
     });
-  }
-
-  async function createParentBindQr() {
-    const targetStudentId = bindStudentId.trim();
-    if (!targetStudentId) {
-      setBindError('请先输入学生编号');
-      return;
-    }
-
-    setBindLoading(true);
-    setBindError('');
-    setBindQr(null);
-
-    try {
-      const activationResponse = await fetch('/api/learning-assistant/profile-activation', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentId: targetStudentId,
-          name: bindStudentName.trim(),
-          grade: bindStudentGrade.trim(),
-        }),
-      });
-      const activationData = await activationResponse.json().catch(() => null);
-
-      if (!activationResponse.ok || !activationData?.success) {
-        throw new Error(activationData?.error || `HTTP ${activationResponse.status}`);
-      }
-
-      const nextQr: ParentBindQrResult = {
-        studentId: readText(activationData.studentId, targetStudentId),
-        studentName: bindStudentName.trim() || readText(activationData.studentName) || undefined,
-        studentGrade: bindStudentGrade.trim() || readText(activationData.studentGrade) || undefined,
-        assistantId: readText(activationData.assistantId) || undefined,
-        activationId: readText(activationData.activationId),
-        status: readText(activationData.status, 'qr_ready'),
-        expiresAt: readText(activationData.expiresAt) || null,
-        profileName: readText(activationData.profileName) || null,
-        hermesProfileId: readText(activationData.hermesProfileId) || null,
-        qrPayload: readText(activationData.qrPayload) || null,
-        qrImageUrl: readText(activationData.qrImageUrl) || null,
-        weixinUserId: readText(activationData.weixinUserId) || null,
-        gatewayStatus: readText(activationData.gatewayStatus) || null,
-        bound: Boolean(activationData.bound),
-        message: readText(activationData.message),
-      };
-
-      if (!nextQr.activationId) {
-        throw new Error('Hermes 未返回 activationId');
-      }
-      if (!nextQr.qrPayload && !nextQr.qrImageUrl && nextQr.status !== 'activated') {
-        throw new Error('Hermes Bridge 未返回可扫码二维码');
-      }
-
-      setBindQr(nextQr);
-      createShape('preview_html', {
-        w: 390,
-        h: 320,
-        html: buildParentBindQrHtml(nextQr),
-      }, {
-        y: 28,
-        select: false,
-      });
-      setSelectedId(null);
-      setMessages((current) => [
-        ...current,
-        { role: 'system', text: `已生成 ${targetStudentId} 的 Hermes 微信绑定二维码，请让家长扫码确认。` },
-      ]);
-    } catch (error) {
-      setBindError(error instanceof Error ? error.message : '生成 Hermes 绑定二维码失败');
-    } finally {
-      setBindLoading(false);
-    }
-  }
-
-  async function fetchDueWrongbookPrompt() {
-    if (!studentId) return { count: 0, prompt: '' };
-
-    try {
-      const params = new URLSearchParams({
-        studentId,
-        poolLimit: '20',
-        limit: '8',
-        dueBefore: new Date().toISOString(),
-      });
-      const response = await fetch(`/api/learning-assistant/next-practice?${params.toString()}`);
-      const data = await response.json().catch(() => null);
-      const items = Array.isArray(data?.items) ? (data.items as DueWrongbookItem[]) : [];
-
-      return {
-        count: Number(data?.count || items.length),
-        prompt: readText(data?.prompt) || formatDueWrongbookPrompt(items),
-      };
-    } catch {
-      return { count: 0, prompt: '' };
-    }
   }
 
   async function runAIWithPrompt(rawPrompt: string, sourceLabel?: string) {
@@ -2525,20 +1980,11 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
 
     try {
       const context = buildContext();
-      const dueWrongbook = await fetchDueWrongbookPrompt();
       const finalPrompt = `${SYSTEM_PROMPT}\n\nCURRENT CONTEXT:\n${context}\n\nUSER REQUEST${
         sourceLabel ? ` (${sourceLabel})` : ''
       }: ${userText}\n\nCURRENT STUDENT ID: ${
-        studentId ? `"${studentId}"` : '未提供，生成组件可以继续，但答题结果无法入档'
-      }${
-        dueWrongbook.prompt ? `\n\n${dueWrongbook.prompt}` : ''
+        studentId ? `"${studentId}"` : '未提供'
       }`;
-      if (dueWrongbook.count > 0) {
-        setMessages((current) => [
-          ...current,
-          { role: 'system', text: `已加入 ${dueWrongbook.count} 道到期错题用于重现。` },
-        ]);
-      }
       const response = await fetch('/api/whiteboard/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2563,10 +2009,10 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
       const normalizedOperations = collectBoardOperations(plan, responseText);
 
       if (normalizedOperations.length === 0) {
-        createFallbackShape(userText, 'Hermes 没有返回 JSON operations，因此已自动生成本地 HTML 组件。');
+        createFallbackShape(userText, 'AI 没有返回 JSON operations，因此已自动生成本地 HTML 组件。');
         setMessages((current) => [
           ...current,
-          { role: 'assistant', text: 'Hermes 没有返回组件 JSON，已使用本地兜底生成 HTML 组件。' },
+          { role: 'assistant', text: 'AI 没有返回组件 JSON，已使用本地兜底生成 HTML 组件。' },
         ]);
         return;
       }
@@ -2574,7 +2020,7 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
       executeOperations(normalizedOperations);
       const assistantText = isObjectRecord(plan)
         ? readText(plan.thought, readText(plan.voice_response, '已生成互动课件。'))
-        : '已从 Hermes 返回中恢复并生成互动课件。';
+        : '已从 AI 返回中恢复并生成互动课件。';
       setMessages((current) => [
         ...current,
         { role: 'assistant', text: assistantText },
@@ -2583,8 +2029,8 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
       createFallbackShape(
         userText,
         error instanceof Error && error.name === 'AbortError'
-          ? 'Hermes 响应超时，因此已自动生成本地 HTML 组件。'
-          : 'Hermes 调用失败，因此已自动生成本地 HTML 组件。'
+          ? 'AI 响应超时，因此已自动生成本地 HTML 组件。'
+          : 'AI 调用失败，因此已自动生成本地 HTML 组件。'
       );
       setMessages((current) => [
         ...current,
@@ -2592,8 +2038,8 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
           role: 'assistant',
           text:
             error instanceof Error && error.name === 'AbortError'
-              ? 'Hermes 超时，已直接生成本地 HTML 组件。'
-              : 'Hermes 没有完成，已直接生成本地 HTML 组件。',
+              ? 'AI 超时，已直接生成本地 HTML 组件。'
+              : 'AI 没有完成，已直接生成本地 HTML 组件。',
         },
       ]);
     } finally {
@@ -2674,50 +2120,12 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
           },
         ]);
       } catch (savedError) {
-        try {
-          const response = await fetch('/api/teacher/courseware/generate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              slug: initialLoadCoursewareSlug,
-              locale: 'zh',
-              studentId,
-              extraPrompt: '从这个 Block 生成一个可触屏互动课件，并放入白板。',
-            }),
-          });
-          const data = await response.json().catch(() => null);
-          if (!response.ok || !data?.success) {
-            throw new Error(data?.error || `HTTP ${response.status}`);
-          }
-          const operations = collectBoardOperations(data?.plan, JSON.stringify(data?.plan || data));
-          if (operations.length === 0) {
-            throw new Error('生成结果里没有可创建的白板组件');
-          }
-          executeOperations(operations);
-          setAiOpen(false);
-          setLessonLibraryOpen(false);
-          setMessages((current) => [
-            ...current,
-            {
-              role: 'system',
-              text: data?.fallback
-                ? `已根据博客 Block 生成兜底互动课件：${readText(data?.post?.title, initialPromptTitle || initialLoadCoursewareSlug)}`
-                : `已根据博客 Block 生成互动课件：${readText(data?.post?.title, initialPromptTitle || initialLoadCoursewareSlug)}`,
-            },
-          ]);
-        } catch (generateError) {
-          const savedMessage =
-            savedError instanceof Error ? savedError.message : '读取已保存课件失败';
-          const generateMessage =
-            generateError instanceof Error ? generateError.message : '生成互动课件失败';
-          setMessages((current) => [
-            ...current,
-            {
-              role: 'system',
-              text: `打开博客课件失败：${savedMessage}；自动生成也失败：${generateMessage}`,
-            },
-          ]);
-        }
+        const message = savedError instanceof Error ? savedError.message : '读取已保存课件失败';
+        setAiOpen(true);
+        setMessages((current) => [
+          ...current,
+          { role: 'assistant', text: `打开博客课件失败：${message}` },
+        ]);
       }
     }
 
@@ -2870,13 +2278,7 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
                       ? `${attempt.skill} · 错题 ${attempt.wrongCount || 0} 道`
                       : attempt.skill}
                   </span>
-                  <span>
-                    {attempt.saveStatus === 'saved'
-                      ? '已保存'
-                      : attempt.saveStatus === 'failed'
-                        ? '保存失败'
-                        : '保存中'}
-                  </span>
+                  <span>仅本次课堂</span>
                 </div>
               </div>
             ))}
@@ -2918,7 +2320,7 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
             >
               <GripVertical size={15} className="shrink-0 text-black/35" />
               <Bot size={17} />
-              Hermes AI
+              白板 AI
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -2933,19 +2335,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
               >
                 <BookOpen size={13} />
                 课件库
-              </button>
-              <button
-                type="button"
-                className={[
-                  'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs hover:bg-black/5',
-                  bindPanelOpen ? 'bg-[#111827] text-white' : 'text-black/60',
-                ].join(' ')}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => setBindPanelOpen((open) => !open)}
-                title="Hermes 微信绑定"
-              >
-                <QrCode size={13} />
-                绑定
               </button>
               <button
                 type="button"
@@ -3003,93 +2392,6 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
             </div>
           )}
 
-          {bindPanelOpen && (
-            <div className="border-b border-black/10 p-3">
-              <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-[#111827]">
-                <QrCode size={15} />
-                Hermes 微信绑定
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  value={bindStudentId}
-                  onChange={(event) => setBindStudentId(event.target.value)}
-                  placeholder="学生编号，如 1号"
-                  className="col-span-2 h-9 rounded-md border border-black/15 px-3 text-sm outline-none focus:border-[#111827]"
-                />
-                <input
-                  value={bindStudentName}
-                  onChange={(event) => setBindStudentName(event.target.value)}
-                  placeholder="姓名"
-                  className="h-9 rounded-md border border-black/15 px-3 text-sm outline-none focus:border-[#111827]"
-                />
-                <input
-                  value={bindStudentGrade}
-                  onChange={(event) => setBindStudentGrade(event.target.value)}
-                  placeholder="年级"
-                  className="h-9 rounded-md border border-black/15 px-3 text-sm outline-none focus:border-[#111827]"
-                />
-              </div>
-              <button
-                type="button"
-                disabled={bindLoading || !bindStudentId.trim()}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={createParentBindQr}
-                className="mt-2 inline-flex h-9 w-full items-center justify-center gap-2 rounded-md bg-[#111827] px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <QrCode size={15} />
-                {bindLoading ? '生成中...' : '生成 Hermes 微信二维码'}
-              </button>
-              {bindError && (
-                <div className="mt-2 rounded-md bg-rose-50 px-3 py-2 text-xs leading-5 text-rose-700">
-                  {bindError}
-                </div>
-              )}
-              {bindQr && (
-                <div className="mt-3 rounded-md border border-black/10 bg-white p-3">
-                  <div className="text-xs leading-5 text-black/65">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold text-[#111827]">
-                        {bindQr.studentName || '未填写姓名'} · {bindQr.studentId}
-                      </div>
-                      <span className="rounded-full bg-cyan-50 px-2 py-0.5 text-[11px] font-semibold text-cyan-700">
-                        {getBindStatusLabel(bindQr.status, bindQr.bound)}
-                      </span>
-                    </div>
-                    {bindQr.studentGrade && <div>年级：{bindQr.studentGrade}</div>}
-                    <div>Profile：{bindQr.profileName || bindQr.hermesProfileId || '等待创建'}</div>
-                    <div>
-                      有效期：
-                      {bindQr.expiresAt ? formatLocalDateTime(bindQr.expiresAt) : '未返回'}
-                    </div>
-                  </div>
-                  {bindQr.qrImageUrl ? (
-                    <div className="mt-3 flex justify-center rounded-md border border-black/10 bg-white p-3">
-                      <img
-                        src={bindQr.qrImageUrl}
-                        alt="Hermes 微信绑定二维码"
-                        className="size-40"
-                      />
-                    </div>
-                  ) : bindQr.qrPayload ? (
-                    <div className="mt-3 flex justify-center rounded-md border border-black/10 bg-white p-3">
-                      <QrSvg value={bindQr.qrPayload} size={168} />
-                    </div>
-                  ) : null}
-                  <div className="mt-2 text-xs leading-5 text-black/55">
-                    {bindQr.bound
-                      ? '绑定完成。家长之后在同一条微信聊天里提问即可读取这个学生档案。'
-                      : bindQr.message || '请让家长用微信扫码并确认，页面会自动更新状态。'}
-                  </div>
-                  {bindQr.weixinUserId && (
-                    <div className="mt-1 truncate text-[11px] leading-4 text-black/40">
-                      微信身份：{bindQr.weixinUserId}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
             {messages.map((message, index) => (
               <div
@@ -3106,7 +2408,7 @@ function LessonWhiteboard({ onReturnToCanvas }: { onReturnToCanvas: () => void }
                 {message.text}
               </div>
             ))}
-            {loading && <div className="text-xs text-black/50">Hermes 正在生成...</div>}
+            {loading && <div className="text-xs text-black/50">AI 正在生成...</div>}
           </div>
 
           <div className="border-t border-black/10 p-3">
@@ -3332,7 +2634,7 @@ function MathQuizShape({
                   : 'text-slate-600',
             ].join(' ')}
           >
-            {isDone ? '成绩已上报到学习档案。' : feedback}
+            {isDone ? '本次练习已完成。' : feedback}
           </div>
         </div>
 
@@ -3371,7 +2673,7 @@ function MathQuizShape({
           onClick={() => finish()}
           className="h-11 rounded-md bg-blue-600 px-4 text-sm font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-45"
         >
-          {reported ? '已保存成绩' : '完成并保存成绩'}
+          {reported ? '已完成' : '完成练习'}
         </button>
       </div>
     </div>

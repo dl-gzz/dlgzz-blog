@@ -195,7 +195,7 @@ function MemberDetails() {
       setLoading(false);
       applyStatus(data, true);
       setCode('');
-      setMessage('会员已开通，网站和小程序现在共享这份权益。');
+      setMessage(data.notice || '兑换成功。');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '兑换失败');
     } finally {

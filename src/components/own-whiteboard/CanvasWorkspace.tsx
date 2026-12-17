@@ -16,7 +16,6 @@ import {
   Menu as MenuIcon,
   Minus,
   Plus,
-  QrCode,
   Redo2,
   RotateCw,
   Trash2,
@@ -128,6 +127,13 @@ const COLORS = [
   '#f0a328',
   '#ffffff',
 ];
+const INSERTABLE_CARDS = [
+  ['ai_terminal', '提问、生成与协作'],
+  ['ai_result', '文字、图片与 HTML'],
+  ['preview_html', '编辑互动网页'],
+  ['blog_post', '连接你的知识文章'],
+  ['video_player', '持久化本地视频'],
+] as const;
 const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 8;
 const SELECTION_MIME = 'oneworker-whiteboard-selection';
@@ -2283,8 +2289,8 @@ export default function CanvasWorkspace({
             </button>;
           })}
           <button type="button" onClick={() => leaveCanvas(onOpenLesson)}>
-            <QrCode size={15} />
-            原有课堂与家长绑定
+            <BookOpen size={15} />
+            原有课堂
           </button>
           <hr />
           <button
@@ -2305,25 +2311,13 @@ export default function CanvasWorkspace({
               <X size={16} />
             </button>
           </div>
-          <small>业务卡片 · 7 种</small>
+          <small>业务卡片 · {INSERTABLE_CARDS.length} 种</small>
           <div className="owb-card-grid">
-            {CARD_TYPES.filter((t) => t !== 'math_quiz').map((t, i) => (
+            {INSERTABLE_CARDS.map(([t, description], i) => (
               <button key={t} onClick={() => insertShape(t)}>
                 <span className="owb-card-number">0{i + 1}</span>
                 <strong>{SHAPE_LABELS[t]}</strong>
-                <small>
-                  {
-                    [
-                      '提问、生成与协作',
-                      '文字、图片与 HTML',
-                      '编辑互动网页',
-                      '连接你的知识文章',
-                      '调用已有下载接口',
-                      '持久化本地视频',
-                      '选择视频、分析当前帧',
-                    ][i]
-                  }
-                </small>
+                <small>{description}</small>
               </button>
             ))}
           </div>
@@ -2728,7 +2722,7 @@ export default function CanvasWorkspace({
               IndexedDB；清除网站数据会清除本地白板。
             </p>
             <p>
-              AI、文章库、视频下载沿用原接口与登录权限，不自动调用付费服务。视频分析是当前帧，不是整段视频理解。
+              AI、文章库沿用原接口与登录权限，不自动调用付费服务。
             </p>
             <button
               className="owb-primary owb-wide"

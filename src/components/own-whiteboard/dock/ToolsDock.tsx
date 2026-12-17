@@ -272,6 +272,7 @@ export default function ToolsDock({
 
   const disabled = !ready || failed;
   const canSave = canSaveTool(selectedShape);
+  const activeTools = library.items.filter((item) => item.type !== 'skill');
   return (
     <section
       ref={dockRef}
@@ -344,10 +345,10 @@ export default function ToolsDock({
               )}
             </div>
           ))}
-          {library.items.length > 0 && dockActions.length > 0 && (
+          {activeTools.length > 0 && dockActions.length > 0 && (
             <div className="owb-dock-separator" aria-hidden="true" />
           )}
-          {library.items.map((item) => (
+          {activeTools.map((item) => (
             <div className="owb-dock-item" key={item.id}>
               <button
                 type="button"
@@ -422,7 +423,7 @@ export default function ToolsDock({
             title={
               canSave
                 ? '保存选中卡片到 Dock'
-                : '先选中 HTML、文字、便签、文章或 Skill 卡片'
+                : '先选中 HTML、文字、便签或文章 卡片'
             }
           >
             📌 保存选中卡片到 Dock
@@ -433,7 +434,7 @@ export default function ToolsDock({
             </p>
           ) : library.items.length === 0 ? (
             <p className="owb-dock-empty">
-              把常用的 HTML、文字、文章和 Skill 卡片保存到
+              把常用的 HTML、文字和文章 卡片保存到
               Dock，下次点击图标即可复用。
             </p>
           ) : (

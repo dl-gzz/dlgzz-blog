@@ -25,8 +25,7 @@ export async function POST(request: NextRequest) {
       packs: result.packs,
       expiresAt: result.expiresAt,
       monthlyQuota: result.monthlyQuota,
-      notice:
-        '权益已开通。请点击“复制 AI 安装指令”，由安装器自动绑定当前电脑。',
+      notice: result.notice,
     });
   } catch (error) {
     if (

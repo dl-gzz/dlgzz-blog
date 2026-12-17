@@ -980,13 +980,6 @@ function AssistantSession({
                     {message.plan.reasons.join(' ')}
                   </p>
                 )}
-                {message.plan.operations.some(
-                  (operation) => operation.type === 'skill'
-                ) && (
-                  <p className="ow-assistant__notice">
-                    只放置或配置技能卡片，不会自动运行下载。
-                  </p>
-                )}
                 <details>
                   <summary>查看安全 JSON 预览</summary>
                   <pre>{JSON.stringify(message.plan.operations, null, 2)}</pre>

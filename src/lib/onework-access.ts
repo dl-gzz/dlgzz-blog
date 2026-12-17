@@ -469,7 +469,7 @@ export async function grantOneWorkEntitlements({
           (!existing.expiresAt || existing.expiresAt.getTime() > now.getTime())
       );
       const mergedExpiry = extendEntitlementExpiry(
-        existing ? existing.expiresAt : undefined,
+        existing?.status === 'active' ? existing.expiresAt : undefined,
         safeTrialDays,
         now
       );
@@ -696,7 +696,7 @@ export async function redeemOneWorkActivation({
         (item) => item.knowledgePackId === packId
       );
       const mergedExpiry = extendEntitlementExpiry(
-        existing ? existing.expiresAt : undefined,
+        existing?.status === 'active' ? existing.expiresAt : undefined,
         trialDays,
         now
       );
@@ -709,7 +709,7 @@ export async function redeemOneWorkActivation({
           source: activation.source,
           status: 'active',
           monthlyQuota,
-          startsAt: existing?.startsAt ?? now,
+          startsAt: existing?.status === 'active' ? existing.startsAt : now,
           expiresAt: mergedExpiry,
         })
         .onConflictDoUpdate({
@@ -719,7 +719,11 @@ export async function redeemOneWorkActivation({
           ],
           set: {
             status: 'active',
-            monthlyQuota: Math.max(existing?.monthlyQuota ?? 0, monthlyQuota),
+            startsAt: existing?.status === 'active' ? existing.startsAt : now,
+            monthlyQuota: Math.max(
+              existing?.status === 'active' ? existing.monthlyQuota : 0,
+              monthlyQuota
+            ),
             expiresAt: mergedExpiry,
             updatedAt: now,
           },

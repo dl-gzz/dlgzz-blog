@@ -139,6 +139,7 @@ test('safe whitelist strips host code fields and forbids deletes, unknown shapes
           run: true,
         },
       },
+      { action: 'create', type: 'ai_video_analyzer', props: {} },
       { action: 'delete', id: 'target', props: {} },
       { action: 'create', type: 'image', props: {} },
       { action: 'create', type: 'note', id: 'evil-id', props: { text: 'no' } },
@@ -155,14 +156,14 @@ test('safe whitelist strips host code fields and forbids deletes, unknown shapes
     ]),
     []
   );
-  assert.equal(plan.operations.length, 2);
-  assert.equal(plan.skipped, 5);
+  assert.equal(plan.operations.length, 1);
+  assert.equal(plan.skipped, 7);
   assert.equal(plan.operations[0].type, 'preview_html');
   assert.deepEqual(plan.operations[0].props, {
     html: '<h1>tool</h1>',
     title: 'Tool',
   });
-  assert.equal('run' in plan.operations[1].props, false);
+  assert.equal(plan.operations.some(op => 'run' in op.props), false);
   assert.equal(
     parseAssistantPlan('globalThis.evil()', []).operations.length,
     0

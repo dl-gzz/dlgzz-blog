@@ -1,13 +1,9 @@
-import {
-  getHermesActivationStatus,
-  isHermesBridgeConfigured,
-} from '@/lib/hermes-bridge-client';
 import { canAccessHermesAdmin } from '@/lib/hermes-admin-access';
 import { getSession } from '@/lib/server';
 import {
   getWorkerInstanceForUser,
   serializeEmployeeVersion,
-  updateWorkerInstanceActivation,
+  serializeWorkerInstance,
 } from '@/lib/workers';
 import { type NextRequest, NextResponse } from 'next/server';
 
@@ -49,47 +45,17 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     );
   }
 
-  if (
-    isHermesBridgeConfigured() &&
-    (target.instance.activationId || target.instance.profileName)
-  ) {
-    try {
-      const status = await getHermesActivationStatus(
-        target.instance.activationId || target.instance.id
-      );
-      await updateWorkerInstanceActivation({
-        instanceId,
-        status: status.status || null,
-        profileName: status.profileName || null,
-        activationId: status.activationId || status.assistantId || null,
-        qrPayload: status.qrPayload || null,
-        qrImageUrl: status.qrImageUrl || null,
-        expiresAt: status.expiresAt || null,
-        weixinAccountId: status.weixinAccountId || null,
-        weixinUserId: status.weixinUserId || null,
-        gatewayStatus: status.gatewayStatus || null,
-        error: status.error || status.gatewayError || null,
-      });
-    } catch {
-      // Keep the last known local state visible if the bridge is temporarily down.
-    }
-  }
-
-  const refreshed = await getWorkerInstanceForUser(instanceId, userId, {
-    allowAdmin,
-  });
-
   return NextResponse.json({
     success: true,
-    instance: refreshed ? serializeTarget(refreshed) : serializeTarget(target),
+    instance: await serializeTarget(target),
   });
 }
 
-function serializeTarget(
+async function serializeTarget(
   target: NonNullable<Awaited<ReturnType<typeof getWorkerInstanceForUser>>>
 ) {
   return {
-    ...target.instance,
+    ...(await serializeWorkerInstance(target.instance)),
     employee: {
       id: target.employee.id,
       name: target.employee.name,

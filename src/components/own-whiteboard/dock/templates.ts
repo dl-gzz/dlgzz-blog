@@ -22,7 +22,7 @@ const TOOL_TYPES = [
   'ai_result',
   'preview_html',
   'blog_post',
-  'skill',
+  'skill', // Read old Dock backups without re-enabling the retired runner.
 ] as const;
 export type ToolType = (typeof TOOL_TYPES)[number];
 export type ToolTemplate = {
@@ -54,7 +54,7 @@ export function emptyToolsLibrary(): ToolsLibrary {
 }
 
 export function canSaveTool(shape: BoardShape | null): boolean {
-  return !!shape && TOOL_TYPES.includes(shape.type as ToolType);
+  return !!shape && shape.type !== 'skill' && TOOL_TYPES.includes(shape.type as ToolType);
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -174,7 +174,7 @@ export function createToolTemplate(
   name = suggestedToolName(shape)
 ): ToolTemplate {
   if (!canSaveTool(shape))
-    throw new Error('请选择 HTML、文字、便签、文章或 Skill 卡片。');
+    throw new Error('请选择 HTML、文字、便签或文章卡片。');
   const clean = validatedStandalone(
     shape.type as ToolType,
     shape.w,
@@ -197,6 +197,7 @@ export function createToolTemplate(
 }
 
 export function instantiateTool(template: ToolTemplate): BoardShape {
+  if (template.type === 'skill') throw new Error('此工具已下线。');
   // createShape supplies a new id and fresh state on every invocation.
   return validatedStandalone(
     template.type,
@@ -427,7 +428,7 @@ export function recoverLegacyTools(
 
 export function toolTypeLabel(type: ShapeType): string {
   return type === 'skill'
-    ? 'Skill'
+    ? '历史工具（已下线）'
     : type === 'preview_html'
       ? 'HTML'
       : SHAPE_LABELS[type];

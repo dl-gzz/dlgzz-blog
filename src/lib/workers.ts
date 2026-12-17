@@ -32,10 +32,6 @@ import {
   eq,
   inArray,
 } from 'drizzle-orm';
-import {
-  getMembershipEntitlementForUser,
-  type MembershipEntitlement,
-} from '@/lib/entitlements';
 
 const DEFAULT_ONE_WORKER_ROOT = '/Users/baiyang/Desktop/one-worker-os';
 const DEFAULT_WORKER_PRICE_ID =
@@ -45,11 +41,6 @@ const DEFAULT_WORKER_PRICE_ID =
 const DEFAULT_WORKER_AMOUNT = Number(
   process.env.WORKER_DEFAULT_MONTHLY_AMOUNT || 2900
 );
-const DEFAULT_COMPANION_EMPLOYEE_ID =
-  process.env.WORKER_DEFAULT_COMPANION_EMPLOYEE_ID ||
-  process.env.NEXT_PUBLIC_WORKER_DEFAULT_COMPANION_EMPLOYEE_ID ||
-  'xhs-open-shop-coach';
-
 export const WORKER_INSTANCE_PAID_STATUSES = [
   'active',
   'completed',
@@ -817,235 +808,6 @@ export async function setWorkerPushSubscriptionForUser({
   return subscription || null;
 }
 
-export async function getActiveWorkerEmployee(employeeId: string) {
-  const db = await getDb();
-  const [employee] = await db
-    .select()
-    .from(workerEmployee)
-    .where(
-      and(eq(workerEmployee.id, employeeId), eq(workerEmployee.status, 'active'))
-    )
-    .limit(1);
-
-  if (!employee?.latestVersionId) return null;
-
-  const [version] = await db
-    .select()
-    .from(workerEmployeeVersion)
-    .where(eq(workerEmployeeVersion.id, employee.latestVersionId))
-    .limit(1);
-
-  if (!version) return null;
-  return { employee, version };
-}
-
-export async function createWorkerInstance({
-  userId,
-  employeeId,
-  personaId,
-  personaPrompt,
-  accessSource = 'direct_purchase',
-  paymentStatus = 'unpaid',
-  status = 'pending_payment',
-  priceId,
-  membershipPriceId,
-}: {
-  userId: string;
-  employeeId: string;
-  personaId?: string | null;
-  personaPrompt?: string | null;
-  accessSource?: string;
-  paymentStatus?: string;
-  status?: string;
-  priceId?: string | null;
-  membershipPriceId?: string | null;
-}) {
-  const target = await getActiveWorkerEmployee(employeeId);
-  if (!target) return null;
-
-  const db = await getDb();
-  const instanceId = `wi_${randomUUID()}`;
-  const now = new Date();
-
-  const [instance] = await db
-    .insert(workerInstance)
-    .values({
-      id: instanceId,
-      userId,
-      employeeId: target.employee.id,
-      employeeVersionId: target.version.id,
-      personaId: personaId || null,
-      personaPrompt: personaPrompt || null,
-      status,
-      paymentStatus,
-      priceId: priceId || target.employee.monthlyPriceId,
-      accessSource,
-      membershipPriceId: membershipPriceId || null,
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-
-  if (!instance) return null;
-
-  await syncDefaultWorkerInstanceSkills({
-    instanceId: instance.id,
-    employeeId: target.employee.id,
-  });
-
-  return {
-    instance,
-    employee: target.employee,
-    version: target.version,
-  };
-}
-
-export function getDefaultCompanionEmployeeId() {
-  return DEFAULT_COMPANION_EMPLOYEE_ID;
-}
-
-export async function ensureMembershipCompanionForUser({
-  userId,
-  employeeId = DEFAULT_COMPANION_EMPLOYEE_ID,
-  personaId,
-  personaPrompt,
-}: {
-  userId: string;
-  employeeId?: string | null;
-  personaId?: string | null;
-  personaPrompt?: string | null;
-}): Promise<{
-  instance: Awaited<ReturnType<typeof serializeWorkerInstance>>;
-  entitlement: MembershipEntitlement;
-  created: boolean;
-}> {
-  const requireMembership = isCompanionMembershipRequired();
-  const entitlement = requireMembership
-    ? await getMembershipEntitlementForUser(userId)
-    : getOpenCompanionEntitlement();
-
-  if (requireMembership && !entitlement.active) {
-    throw new Error('请先开通会员，再激活长期陪伴者');
-  }
-
-  const target = await getActiveWorkerEmployee(
-    employeeId || DEFAULT_COMPANION_EMPLOYEE_ID
-  );
-  if (!target) {
-    throw new Error('默认陪伴者尚未上架或缺少灵魂文档');
-  }
-
-  const db = await getDb();
-  const now = new Date();
-  const existing = await db
-    .select()
-    .from(workerInstance)
-    .where(
-      and(
-        eq(workerInstance.userId, userId),
-        eq(workerInstance.employeeId, target.employee.id)
-      )
-    )
-    .orderBy(desc(workerInstance.updatedAt))
-    .limit(1)
-    .then((rows) => rows[0] || null);
-
-  if (existing) {
-    const [updated] = await db
-      .update(workerInstance)
-      .set({
-        paymentStatus: 'active',
-        status:
-          existing.status === 'active' ||
-          existing.status === 'qr_ready' ||
-          existing.status === 'scanned'
-            ? existing.status
-            : 'ready_to_activate',
-        priceId: entitlement.priceId || existing.priceId,
-        accessSource: requireMembership ? 'membership' : 'open_test',
-        membershipPriceId: requireMembership ? entitlement.priceId || null : null,
-        personaId: personaId ?? existing.personaId,
-        personaPrompt: personaPrompt ?? existing.personaPrompt,
-        error: null,
-        updatedAt: now,
-      })
-      .where(eq(workerInstance.id, existing.id))
-      .returning();
-
-    return {
-      instance: await serializeWorkerInstance(updated || existing),
-      entitlement,
-      created: false,
-    };
-  }
-
-  const created = await createWorkerInstance({
-    userId,
-    employeeId: target.employee.id,
-    personaId,
-    personaPrompt,
-    accessSource: requireMembership ? 'membership' : 'open_test',
-    paymentStatus: 'active',
-    status: 'ready_to_activate',
-    priceId: entitlement.priceId || target.employee.monthlyPriceId,
-    membershipPriceId: requireMembership ? entitlement.priceId || null : null,
-  });
-
-  if (!created) {
-    throw new Error('创建长期陪伴者失败');
-  }
-
-  return {
-    instance: await serializeWorkerInstance(created.instance),
-    entitlement,
-    created: true,
-  };
-}
-
-function isCompanionMembershipRequired() {
-  const value = (process.env.WORKER_COMPANION_REQUIRE_MEMBERSHIP || '')
-    .trim()
-    .toLowerCase();
-
-  if (['1', 'true', 'yes', 'on'].includes(value)) return true;
-  if (['0', 'false', 'no', 'off'].includes(value)) return false;
-
-  return false;
-}
-
-function getOpenCompanionEntitlement(): MembershipEntitlement {
-  return {
-    active: true,
-    source: null,
-    priceId: process.env.WORKER_COMPANION_FREE_PRICE_ID || 'open_test',
-    periodEnd: null,
-  };
-}
-
-export async function attachCheckoutToWorkerInstance({
-  instanceId,
-  checkoutSessionId,
-  subscriptionId,
-}: {
-  instanceId: string;
-  checkoutSessionId?: string | null;
-  subscriptionId?: string | null;
-}) {
-  const db = await getDb();
-  const [updated] = await db
-    .update(workerInstance)
-    .set({
-      checkoutSessionId: checkoutSessionId || null,
-      subscriptionId: subscriptionId || null,
-      paymentStatus: 'processing',
-      updatedAt: new Date(),
-    })
-    .where(eq(workerInstance.id, instanceId))
-    .returning();
-
-  return updated || null;
-}
-
 export async function markWorkerInstancePayment({
   workerInstanceId,
   subscriptionId,
@@ -1165,73 +927,12 @@ export async function upgradeWorkerInstanceToLatestVersion(instanceId: string) {
     .update(workerInstance)
     .set({
       employeeVersionId: employee.latestVersionId,
-      status:
-        instance.status === 'active'
-          ? 'version_upgrade_pending_activation'
-          : instance.status,
       updatedAt: new Date(),
     })
     .where(eq(workerInstance.id, instanceId))
     .returning();
 
-  return updated || null;
-}
-
-export async function updateWorkerInstanceActivation({
-  instanceId,
-  status,
-  profileName,
-  activationId,
-  qrPayload,
-  qrImageUrl,
-  expiresAt,
-  weixinAccountId,
-  weixinUserId,
-  gatewayStatus,
-  error,
-}: {
-  instanceId: string;
-  status?: string | null;
-  profileName?: string | null;
-  activationId?: string | null;
-  qrPayload?: string | null;
-  qrImageUrl?: string | null;
-  expiresAt?: string | null;
-  weixinAccountId?: string | null;
-  weixinUserId?: string | null;
-  gatewayStatus?: string | null;
-  error?: string | null;
-}) {
-  const db = await getDb();
-  const nextStatus =
-    status === 'activated'
-      ? 'active'
-      : status === 'expired'
-        ? 'activation_expired'
-        : status === 'failed'
-          ? 'activation_failed'
-          : status || undefined;
-
-  const [updated] = await db
-    .update(workerInstance)
-    .set({
-      status: nextStatus,
-      profileName: profileName || undefined,
-      activationId: activationId || undefined,
-      qrPayload: qrPayload || undefined,
-      qrImageUrl: qrImageUrl || undefined,
-      activationExpiresAt: expiresAt ? new Date(expiresAt) : undefined,
-      weixinAccountId: weixinAccountId || undefined,
-      weixinUserId: weixinUserId || undefined,
-      gatewayStatus: gatewayStatus || undefined,
-      error: error || null,
-      activatedAt: status === 'activated' ? new Date() : undefined,
-      updatedAt: new Date(),
-    })
-    .where(eq(workerInstance.id, instanceId))
-    .returning();
-
-  return updated || null;
+  return updated ? serializeWorkerInstance(updated) : null;
 }
 
 export function isPaidWorkerInstance(instance: {
@@ -1499,7 +1200,7 @@ async function serializeWorkerEmployee(
   };
 }
 
-async function serializeWorkerInstance(
+export async function serializeWorkerInstance(
   instance: typeof workerInstance.$inferSelect
 ) {
   const db = await getDb();
@@ -1536,66 +1237,12 @@ async function serializeWorkerInstance(
     membershipPriceId: instance.membershipPriceId,
     subscriptionId: instance.subscriptionId,
     checkoutSessionId: instance.checkoutSessionId,
-    profileName: instance.profileName,
-    activationId: instance.activationId,
-    qrPayload: instance.qrPayload,
-    qrImageUrl: instance.qrImageUrl,
-    activationExpiresAt: toIsoString(instance.activationExpiresAt),
-    weixinAccountId: instance.weixinAccountId,
-    weixinUserId: instance.weixinUserId,
-    gatewayStatus: instance.gatewayStatus,
     error: instance.error,
     skills,
     activatedAt: toIsoString(instance.activatedAt),
     createdAt: toIsoString(instance.createdAt),
     updatedAt: toIsoString(instance.updatedAt),
   };
-}
-
-async function syncDefaultWorkerInstanceSkills({
-  instanceId,
-  employeeId,
-}: {
-  instanceId: string;
-  employeeId: string;
-}) {
-  const db = await getDb();
-  const rows = await db
-    .select({
-      skill: workerSkill,
-      employeeSkill: workerEmployeeSkill,
-    })
-    .from(workerEmployeeSkill)
-    .innerJoin(workerSkill, eq(workerEmployeeSkill.skillId, workerSkill.id))
-    .where(
-      and(
-        eq(workerEmployeeSkill.employeeId, employeeId),
-        eq(workerEmployeeSkill.status, 'allowed')
-      )
-    );
-
-  const defaults = rows.filter(
-    ({ skill, employeeSkill }) =>
-      employeeSkill.defaultEnabled && isSkillVisibleToUser(skill.status)
-  );
-
-  if (!defaults.length) return;
-
-  const now = new Date();
-  await db
-    .insert(workerInstanceSkill)
-    .values(
-      defaults.map(({ skill }) => ({
-        id: buildScopedId('wis', instanceId, skill.id),
-        instanceId,
-        skillId: skill.id,
-        enabled: true,
-        source: 'default',
-        createdAt: now,
-        updatedAt: now,
-      }))
-    )
-    .onConflictDoNothing();
 }
 
 async function listEmployeeSkillsForEmployee(employeeId: string) {

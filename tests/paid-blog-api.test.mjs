@@ -49,7 +49,7 @@ async function handler(file){
 }
 const read = async path => (await handler('src/app/api/'+path+'/route.ts')).GET;
 const url = 'https://example.test/?slug=fixture';
-for (const path of ['whiteboard/blog-posts','teacher/courseware/mdx-posts','whiteboard/courseware-mdx']) {
+for (const path of ['whiteboard/blog-posts','whiteboard/courseware-mdx']) {
   const get = await read(path);
   for (const [premium, eligible] of [[true,false],[true,true],[false,false]]) {
     member=eligible; post.premium=premium;
@@ -58,9 +58,6 @@ for (const path of ['whiteboard/blog-posts','teacher/courseware/mdx-posts','whit
     assert.match(r.headers.get('cache-control') || '',/private, no-store/);
   }
 }
-const gen = (await handler('src/app/api/teacher/courseware/generate/route.ts')).POST;
-member=false;post.premium=true;
-assert.equal((await gen(new NextRequest(url,{method:'POST',body:JSON.stringify({slug:post.slug})}))).status,403);
 const chat = (await handler('src/app/api/blog/chat/route.ts')).POST;
 const context = (await handler('src/app/api/whiteboard/article-context/route.ts')).POST;
 process.env.DEEPSEEK_API_KEY='fixture-only';
@@ -82,4 +79,4 @@ for (const premium of [true,false]) {
   assert.ok(body.includes(post.description));
   assert.equal(body.includes(secret),!premium);
 }
-console.log('PASS paid-blog API: anonymous/free/member, whiteboard, teacher, no shared fulltext, public search.');
+console.log('PASS paid-blog API: anonymous/free/member, whiteboard, no shared fulltext, public search.');

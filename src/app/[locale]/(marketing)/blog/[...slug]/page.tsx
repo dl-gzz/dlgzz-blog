@@ -1,6 +1,5 @@
 import AllPostsButton from '@/components/blog/all-posts-button';
 import { BlogImageCarousel } from '@/components/blog/blog-image-carousel';
-import ArticleCircleToSearch from '@/components/blog/ArticleCircleToSearch';
 import { ArticleChat } from '@/components/blog/article-chat';
 import BlogGrid from '@/components/blog/blog-grid';
 import { PremiumArticlePreview } from '@/components/blog/premium-content-guard';
@@ -200,16 +199,8 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
 
           {copyText ? <CopyArticleButton text={copyText} /> : null}
 
-          <div className="mt-8 relative">
-            <div className="absolute right-0 top-0 z-10 h-full pointer-events-none">
-              <div className="sticky top-24 pointer-events-auto">
-                <ArticleCircleToSearch />
-              </div>
-            </div>
-
-            <div className="max-w-none prose prose-neutral dark:prose-invert prose-img:rounded-lg">
-              <MDX components={getMDXComponents()} />
-            </div>
+          <div className="mt-8 max-w-none prose prose-neutral dark:prose-invert prose-img:rounded-lg">
+            <MDX components={getMDXComponents()} />
           </div>
 
           <div className="flex items-center justify-start my-16">
@@ -348,7 +339,7 @@ function DatabaseCoursewareBlogPage({
             <div className="bg-card rounded-xl border p-6">
               <h2 className="text-lg font-semibold mb-2">课件来源</h2>
               <p className="text-sm text-muted-foreground">
-                由教师后台生成并保存到数据库。
+                已保存的互动课件，可直接在白板打开。
               </p>
             </div>
           </div>

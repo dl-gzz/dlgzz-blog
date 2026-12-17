@@ -19,9 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { LocaleLink } from '@/i18n/navigation';
 import { cn } from '@/lib/utils';
-import { Routes } from '@/routes';
 import {
   AlertTriangle,
   Bot,
@@ -29,7 +27,6 @@ import {
   Clock3,
   PauseCircle,
   Plus,
-  QrCode,
   RefreshCcw,
   Rocket,
   ShieldCheck,
@@ -96,9 +93,6 @@ interface WorkerInstance {
   employeeVersionId: string;
   status: string;
   paymentStatus: string;
-  profileName?: string | null;
-  activationId?: string | null;
-  gatewayStatus?: string | null;
   error?: string | null;
   activatedAt?: string | null;
   updatedAt?: string | null;
@@ -349,7 +343,7 @@ export function BotAdminDashboard() {
             数字员工运营台
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            你只维护 one-worker-os 里的员工；这里负责同步、上架、雇佣实例和激活状态。
+            这里负责数字员工同步、上架和历史实例管理。
           </p>
         </div>
 
@@ -374,12 +368,6 @@ export function BotAdminDashboard() {
           >
             <RefreshCcw className={cn('size-4', syncing && 'animate-spin')} />
             同步员工
-          </Button>
-          <Button asChild size="sm" variant="secondary" className="gap-2">
-            <LocaleLink href={Routes.Bots}>
-              <QrCode className="size-4" />
-              前台市场
-            </LocaleLink>
           </Button>
         </div>
       </div>
@@ -423,7 +411,7 @@ export function BotAdminDashboard() {
           icon={ShieldCheck}
           label="已激活"
           value={summary.activeInstances}
-          detail="微信扫码成功"
+          detail="历史激活记录"
           tone="green"
         />
         <MetricCard
@@ -796,7 +784,7 @@ export function BotAdminDashboard() {
         <CardHeader className="flex flex-row items-center justify-between border-b px-4 py-3">
           <CardTitle className="text-base font-semibold">雇佣实例</CardTitle>
           <span className="text-xs text-muted-foreground">
-            用户只拥有自己的实例，记忆和微信绑定独立隔离
+            查看已有实例和付款状态
           </span>
         </CardHeader>
         <CardContent className="p-0">
@@ -806,8 +794,7 @@ export function BotAdminDashboard() {
                 <TableHead className="min-w-[220px] px-4">实例</TableHead>
                 <TableHead className="min-w-[140px]">用户</TableHead>
                 <TableHead className="min-w-[150px]">付款</TableHead>
-                <TableHead className="min-w-[150px]">激活</TableHead>
-                <TableHead className="min-w-[180px]">Hermes</TableHead>
+                <TableHead className="min-w-[150px]">实例状态</TableHead>
                 <TableHead className="min-w-[220px]">异常</TableHead>
               </TableRow>
             </TableHeader>
@@ -815,7 +802,7 @@ export function BotAdminDashboard() {
               {instances.length === 0 ? (
                 <TableRow>
                   <TableCell
-                    colSpan={6}
+                    colSpan={5}
                     className="h-28 text-center text-muted-foreground"
                   >
                     暂无雇佣实例
@@ -854,14 +841,6 @@ export function BotAdminDashboard() {
                       <span className="text-xs text-muted-foreground">
                         {formatTime(instance.activatedAt || instance.updatedAt)}
                       </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex flex-col gap-1 text-xs">
-                      <span>{instance.gatewayStatus || '-'}</span>
-                      <code className="max-w-[180px] truncate text-muted-foreground">
-                        {instance.profileName || instance.activationId || '-'}
-                      </code>
                     </div>
                   </TableCell>
                   <TableCell>

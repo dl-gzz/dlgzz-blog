@@ -5,7 +5,6 @@ import {
   arrangeGeneratedResults,
   isTextMaterial,
   textMaterialProps,
-  nearestVideo,
   MATERIAL_TEXT_LIMIT,
 } from '../src/components/own-whiteboard/core/materials';
 
@@ -29,19 +28,6 @@ test('text/code material is recognized without treating binary documents as text
       .sourceTruncated,
     true
   );
-});
-
-test('video analysis selects nearest edge within threshold, ignores other cards and distant media', () => {
-  const analyzer = createShape('ai_video_analyzer', 0, 0);
-  analyzer.w = 100;
-  analyzer.h = 100;
-  const far = createShape('video_player', 221, 0);
-  const near = createShape('video_player', 220, 0);
-  const image = createShape('image', 0, 0);
-  assert.equal(nearestVideo(analyzer, [far, image]), undefined);
-  assert.equal(nearestVideo(analyzer, [far, near, image])?.id, near.id);
-  const closest = createShape('video', 120, 0);
-  assert.equal(nearestVideo(analyzer, [near, closest])?.id, closest.id);
 });
 
 test('generated results use final expanded heights and leave source material in place', () => {

@@ -295,7 +295,6 @@ export default function ShapeView(
         </div>
       ) : type === 'video' ? (
         <video
-          data-board-video={shape.id}
           src={safeSource || undefined}
           controls={interactive}
           style={{

@@ -126,10 +126,20 @@ async function main() {
       'DROP TRIGGER reject_ai ON onework_entitlement; DROP FUNCTION reject_ai_write();'
     );
 
+    await pg.exec(
+      fs.readFileSync(
+        'src/db/migrations/0029_xorpay_order_snapshot.sql',
+        'utf8'
+      )
+    );
     async function newOrder(id) {
       await pg.query(
         "INSERT INTO payment(id,user_id,price_id,type,interval,customer_id,subscription_id,status,period_start,period_end) VALUES ($1,'reader','xorpay_pro_monthly','subscription','month','fixture',$1,'processing',now(),now()+interval '30 days')",
         [id]
+      );
+      await pg.query(
+        "INSERT INTO xorpay_order_snapshot(payment_id,provider_order_id,amount_minor,currency) VALUES ($1,$2,1990,'CNY')",
+        [id, 'order-' + id]
       );
     }
     function notify(id, signature = true) {
@@ -193,6 +203,35 @@ async function main() {
     );
     assert.equal((await notify('paid-c')).status, 200);
     assert.equal(await expiry(), first + 90 * 86400000);
+
+    // A scoped legacy code should grant only its pack to a free or paid account.
+    await pg.exec(
+      "CREATE TABLE knowledge_packs(id text primary key, status text); INSERT INTO knowledge_packs VALUES ('fixture-pack','active')"
+    );
+    for (const userId of ['other', 'reader']) {
+      const scoped = 'OWOS-PACK-' + userId.toUpperCase();
+      const before = await getMembershipStatus(userId);
+      await pg.query(
+        `INSERT INTO onework_activation_code(id,code_hash,code_prefix,pack_ids,trial_days)
+         VALUES ($1,$2,'OWOS-test','["fixture-pack"]',365)`,
+        [scoped, createHash('sha256').update(scoped).digest('hex')]
+      );
+      const result = await redeemUnifiedMembership({ userId, code: scoped });
+      assert.deepEqual(result.packs, ['fixture-pack']);
+      assert.match(result.notice, /知识包已开通/);
+      assert.equal(result.isMember, userId === 'reader');
+      assert.equal(result.expiresAt?.getTime(), before.expiresAt?.getTime());
+      const packs = await pg.query(
+        'SELECT knowledge_pack_id FROM onework_entitlement WHERE user_id=$1 ORDER BY knowledge_pack_id',
+        [userId]
+      );
+      assert.deepEqual(
+        packs.rows.map((r) => r.knowledge_pack_id),
+        userId === 'other' ? ['fixture-pack'] : ['*', 'fixture-pack']
+      );
+      await assert.rejects(redeemUnifiedMembership({ userId, code: scoped }));
+    }
+    assert.equal(Date.parse((await ai()).expires_at), first + 90 * 86400000);
 
     const legacy = 'OWOS-TEST-LEGACY';
     await pg.query(

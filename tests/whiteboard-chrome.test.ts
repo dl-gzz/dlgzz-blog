@@ -58,7 +58,7 @@ test('an article card exposes one safe read link outside the inert editing body'
 
 test('custom product shapes retain their type labels without a brand badge', () => {
   function renderShape(type: ShapeType) {
-    const shape = createShape(type, 0, 0);
+    const shape = createShape(type, 0, 0, { result: '历史结果', url: 'https://example.com/example.mp4' });
     return renderToStaticMarkup(
       createElement(ShapeView, {
         shape,
@@ -78,6 +78,12 @@ test('custom product shapes retain their type labels without a brand badge', () 
     const markup = renderShape(type);
     assert.doesNotMatch(markup, /owb-card-brand/);
     assert.ok(markup.includes(`class="owb-card-kind">${SHAPE_LABELS[type]}`));
+    if (type === 'skill' || type === 'ai_video_analyzer') {
+      assert.match(markup, /此功能已下线/);
+      assert.match(markup, /历史结果/);
+      assert.doesNotMatch(markup, /<(?:form|input|button|video)\b/);
+    }
+    if (type === 'video_player') assert.match(markup, /<video\b[^>]*controls/);
   }
   for (const type of ['rectangle', 'note', 'arrow'] as const) {
     assert.doesNotMatch(renderShape(type), /owb-card-kind/);
@@ -278,7 +284,7 @@ test('fill and line width selected indicators follow every supported option', ()
   }
 });
 
-test('Dock renders all eight supplied app actions as named buttons in order', () => {
+test('Dock renders all supplied app actions as named buttons in order', () => {
   const dockActions: NonNullable<ToolsDockProps['dockActions']> = [
     { id: 'home', label: '返回首页', icon: '🏠', onClick: noop },
     {
@@ -291,8 +297,6 @@ test('Dock renders all eight supplied app actions as named buttons in order', ()
     { id: 'article', label: '博客文章', icon: '📝', onClick: noop },
     { id: 'html', label: 'HTML 应用', icon: '🌐', onClick: noop },
     { id: 'text', label: '文本卡片', icon: '📄', onClick: noop },
-    { id: 'download', label: '视频下载', icon: '⬇', onClick: noop },
-    { id: 'analyzer', label: '视频分析', icon: '🤖', onClick: noop },
     { id: 'drawing', label: '绘图工具', icon: '🧰', onClick: noop },
   ];
   const html = renderToStaticMarkup(

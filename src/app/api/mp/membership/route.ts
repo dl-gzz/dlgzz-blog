@@ -22,14 +22,13 @@ export async function POST(request: NextRequest) {
   try {
     const session = await requireMiniappSession(request);
     const body = await request.json().catch(() => ({}));
-    await redeemUnifiedMembership({
+    const result = await redeemUnifiedMembership({
       userId: session.userId,
       code: typeof body?.code === 'string' ? body.code : '',
     });
     return NextResponse.json({
       success: true,
-      ...(await getMembershipStatus(session.userId)),
-      notice: '会员权益已开通，网站和小程序将共享这份权益。',
+      ...result,
     });
   } catch (error) {
     return handleMembershipError(error, '[mp/membership/redeem]');

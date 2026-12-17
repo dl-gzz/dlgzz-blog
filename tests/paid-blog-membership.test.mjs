@@ -79,5 +79,6 @@ test('real membership queries allow only a current site membership to read paid 
   })) {
     session = { user: { id } };
     assert.equal(await hasPaidBlogAccess(), allowed, id);
+    assert.equal(await mod.exports.hasAccessToPremiumContent(), allowed, `AI chat: ${id}`);
   }
 });

@@ -12,7 +12,7 @@ export default async function AdminBotsPage() {
           无法访问助手管理后台
         </h1>
         <p className="text-sm text-muted-foreground">
-          这个后台只对管理员或 Hermes 管理员邮箱开放。
+          这个后台只对管理员开放。
         </p>
       </div>
     );

@@ -6,7 +6,6 @@ This module provides a unified interface for storing and retrieving files using 
 
 - Upload files to cloud storage
 - Delete files from storage
-- Client-side upload helpers through API endpoints
 - Cloudflare Workers compatible using s3mini
 
 ## Basic Usage
@@ -24,30 +23,6 @@ const { url, key } = await uploadFile(
 
 // Delete a file
 await deleteFile(key);
-```
-
-## Client-Side Upload
-
-For client-side uploads, use the `uploadFileFromBrowser` function:
-
-```typescript
-'use client';
-
-import { uploadFileFromBrowser } from '@/storage/client';
-
-// In your component
-async function handleFileUpload(event) {
-  const file = event.target.files[0];
-
-  try {
-    // All uploads go through the direct upload API endpoint
-    // since s3mini doesn't support presigned URLs
-    const { url, key } = await uploadFileFromBrowser(file, 'uploads/images');
-    console.log('File uploaded:', url);
-  } catch (error) {
-    console.error('Upload failed:', error);
-  }
-}
 ```
 
 ## Configuration
@@ -139,7 +114,7 @@ const result = await customProvider.uploadFile({
 
 Since this implementation uses `s3mini` for Cloudflare Workers compatibility, there are some limitations compared to the full AWS SDK:
 
-- **No Presigned URLs**: s3mini doesn't support presigned URLs. All browser uploads must go through your API server.
+- **No Presigned URLs**: Browser uploads are no longer supported.
 - **Endpoint Configuration**: The bucket name is included in the endpoint URL configuration.
 - **Manual URL Construction**: File URLs are constructed manually rather than using AWS SDK's getSignedUrl.
 
@@ -151,14 +126,6 @@ For server-side usage (in API routes, server actions, etc.):
 
 - `uploadFile(file, filename, contentType, folder?)`: Upload a file to storage
 - `deleteFile(key)`: Delete a file from storage
-
-### Client-Side Functions
-
-For client-side usage (in React components with 'use client'):
-
-- `uploadFileFromBrowser(file, folder?)`: Upload a file from the browser (via API)
-
-**Note**: Import client-side functions from `@/storage/client` to avoid Node.js module conflicts in the browser.
 
 ### Provider Interface
 

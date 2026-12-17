@@ -1,5 +1,5 @@
 import { requireSameOrigin, requireSession } from '@/lib/api-security';
-import { MembershipError, getMembershipStatus } from '@/lib/membership';
+import { MembershipError } from '@/lib/membership';
 import { redeemUnifiedMembership } from '@/lib/unified-redemption';
 import { OneWorkAccessError } from '@/lib/onework-access';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -15,15 +15,14 @@ export async function POST(request: NextRequest) {
 
   const body = await request.json().catch(() => ({}));
   try {
-    await redeemUnifiedMembership({
+    const result = await redeemUnifiedMembership({
       userId: auth.session.user.id,
       code: typeof body?.code === 'string' ? body.code : '',
     });
 
     return NextResponse.json({
       success: true,
-      ...(await getMembershipStatus(auth.session.user.id)),
-      notice: '会员权益已开通，网站和小程序将共享这份权益。',
+      ...result,
     });
   } catch (error) {
     if (

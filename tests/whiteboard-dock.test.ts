@@ -21,13 +21,10 @@ import {
 } from '../src/components/own-whiteboard/dock/templates';
 
 test('supported content tools preserve configuration but instantiate clean independent shapes', () => {
-  const source = createShape('skill', 120, 250, {
-    title: '下载常用配置',
-    skillId: 'wxvideo-download',
-    accountName: '独立工作者',
-    keyword: 'AI',
-    afterDate: '2026-01-01',
-    limit: 5,
+  const source = createShape('blog_post', 120, 250, {
+    title: '文章',
+    description: 'AI',
+    url: 'https://example.com/article',
     messages: [{ role: 'user', content: 'secret' }],
     result: '上次的运行结果',
     token: 'private',
@@ -47,12 +44,9 @@ test('supported content tools preserve configuration but instantiate clean indep
   assert.notEqual(first.id, source.id);
   assert.notEqual(first.id, second.id);
   assert.deepEqual(first.props, {
-    title: '下载常用配置',
-    skillId: 'wxvideo-download',
-    accountName: '独立工作者',
-    keyword: 'AI',
-    afterDate: '2026-01-01',
-    limit: 5,
+    title: '文章',
+    description: 'AI',
+    url: 'https://example.com/article',
   });
   assert.deepEqual([first.x, first.y, first.rotation], [0, 0, 0]);
   for (const field of [
@@ -63,9 +57,9 @@ test('supported content tools preserve configuration but instantiate clean indep
     'locked',
   ])
     assert.equal(first[field as keyof typeof first], undefined);
-  first.props.keyword = 'changed';
-  assert.equal(template.props.keyword, 'AI');
-  assert.equal(second.props.keyword, 'AI');
+  first.props.description = 'changed';
+  assert.equal(template.props.description, 'AI');
+  assert.equal(second.props.description, 'AI');
   assert.equal(Object.hasOwn(first.style, 'privateRuntimeToken'), false);
 });
 
@@ -126,10 +120,19 @@ test('media and ephemeral blob resources cannot become reusable tools', () => {
       ),
     /临时媒体/
   );
-  assert.throws(
-    () => createToolTemplate(createShape('skill', 0, 0, { limit: 11 })),
-    /1–10/
-  );
+  assert.equal(canSaveTool(createShape('skill', 0, 0)), false);
+});
+
+test('archived Dock entries survive a backup without enabling the retired runner', () => {
+  const library = emptyToolsLibrary();
+  const template = createToolTemplate(createShape('note', 0, 0, { text: '保留' }));
+  library.items.push(template, {
+    ...template, id: 'tool:old', type: 'skill', props: { keyword: '旧配置' },
+  });
+  const restored = parseToolsLibrary(serializeToolsLibrary(library));
+  assert.equal(instantiateTool(restored.items[0]).props.text, '保留');
+  assert.equal(restored.items[1].props.keyword, '旧配置');
+  assert.throws(() => instantiateTool(restored.items[1]), /下线/);
 });
 
 test('renaming and removal affect only the chosen template, never instantiated board cards', () => {

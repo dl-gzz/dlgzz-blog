@@ -46,7 +46,19 @@ globalThis.clearTimeout = (id) => timers.delete(id);
 let requests = 0;
 let responseStatus = 200;
 let paymentStatus = 'processing';
-globalThis.fetch = async () => {
+globalThis.fetch = async (url, init) => {
+  if (url === '/api/xorpay/checkout-ticket') {
+    const { orderId, ticket } = JSON.parse(init.body);
+    assert.equal(orderId, 'fixture');
+    return {
+      ok: ticket === 'verified',
+      status: ticket === 'verified' ? 200 : 404,
+      json: async () => ({
+        qr: 'verified-payment',
+        expiresAt: Date.now() + 60000,
+      }),
+    };
+  }
   requests++;
   return {
     ok: responseStatus === 200,
@@ -80,7 +92,7 @@ async function load(entry) {
             contents:
               path === 'next/navigation'
                 ? 'module.exports=globalThis.__uiNav;'
-                : 'export default function QR(){return null}',
+                : 'export default function QR({value}){return "QR:" + value}',
           }));
         },
       },
@@ -97,6 +109,18 @@ const Success = await load('src/app/[locale]/payment/success/page.tsx');
 let root = createRoot(document.getElementById('root'));
 await React.act(async () => root.render(React.createElement(Checkout)));
 assert.equal(requests, 1, 'check immediately');
+assert.doesNotMatch(
+  document.body.textContent,
+  /QR:/,
+  'no payment QR from the URL'
+);
+params.set('ticket', 'invalid');
+await React.act(async () => root.render(React.createElement(Checkout)));
+assert.doesNotMatch(document.body.textContent, /QR:/);
+params.set('ticket', 'verified');
+await React.act(async () => root.render(React.createElement(Checkout)));
+assert.match(document.body.textContent, /QR:verified-payment/);
+assert.doesNotMatch(document.body.textContent, /fixture-qr/);
 paymentStatus = 'completed';
 await React.act(async () => {
   await [...intervals.values()].find((t) => t.ms === 3000).fn();
@@ -164,7 +188,11 @@ vm.runInNewContext(
               };
             },
           }
-        : { toAbsoluteImageUrl: (v) => v, toAbsoluteImageUrls: (v) => v },
+        : name.endsWith('/content-blocks')
+          ? require(
+              process.env.MINIAPP_SOURCE_ROOT + '/utils/content-blocks.js'
+            )
+          : { toAbsoluteImageUrl: (v) => v, toAbsoluteImageUrls: (v) => v },
   }
 );
 page.setData({ slug: 'fixture' });

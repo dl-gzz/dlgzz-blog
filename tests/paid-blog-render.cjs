@@ -91,7 +91,7 @@ async function inspect({ source = 'mdx', paid, viewer, authored = true }) {
   };
   for (const [file, name] of [
     ['blog/all-posts-button'], ['blog/blog-image-carousel', 'BlogImageCarousel'],
-    ['blog/ArticleCircleToSearch'], ['blog/article-chat', 'ArticleChat'], ['blog/blog-grid'],
+    ['blog/article-chat', 'ArticleChat'], ['blog/blog-grid'],
     ['blog/premium-badge', 'PremiumBadge'], ['blog/copy-article-button', 'CopyArticleButton'],
     ['newsletter/newsletter-card', 'NewsletterCard'], ['ui/button', 'Button'],
   ]) {

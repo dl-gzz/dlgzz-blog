@@ -7,13 +7,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { nearestVideo } from '../core/materials';
 import type { BoardCardProps } from '../core/types';
 import {
   buildChatRequest,
-  captureCurrentFrame,
-  describeDownloadResult,
-  downloadRequest,
   isolatedHtml,
   normalizeMessages,
   parseBoardOperations,
@@ -725,151 +721,6 @@ function BlogPost({ shape, updateProps }: BoardCardProps) {
   );
 }
 
-function DownloadSkill({ shape, updateProps }: BoardCardProps) {
-  const [accountName, setAccountName] = useState(
-    stringValue(shape.props.accountName)
-  );
-  const [keyword, setKeyword] = useState(stringValue(shape.props.keyword));
-  const [afterDate, setAfterDate] = useState(
-    stringValue(shape.props.afterDate)
-  );
-  const [limit, setLimit] = useState(String(shape.props.limit ?? 5));
-  const [confirmed, setConfirmed] = useState(false);
-  const job = useJob(900_000);
-  function submit() {
-    if (!confirmed || job.running) return;
-    let body: ReturnType<typeof downloadRequest>;
-    try {
-      body = downloadRequest({ accountName, keyword, afterDate, limit });
-    } catch (error) {
-      job.setError((error as Error).message);
-      return;
-    }
-    updateProps({ ...body, afterDate: afterDate || '', result: '' });
-    void job.run(async (signal) => {
-      try {
-        const data = await postJson(
-          '/api/skill/wxvideo-download',
-          body,
-          signal
-        );
-        if (!signal.aborted)
-          updateProps({ result: describeDownloadResult(data) });
-      } catch (error) {
-        if (error instanceof TypeError)
-          throw new Error(
-            '下载连接中断，服务器任务可能仍在进行。请先核查保存目录，不要立即重复提交。'
-          );
-        throw error;
-      }
-    });
-  }
-  if (shape.props.skillId && shape.props.skillId !== 'wxvideo-download')
-    return (
-      <div style={panel}>
-        <p style={muted}>
-          当前仅支持视频号下载技能。旧技能信息已保留，未调用未知接口。
-        </p>
-      </div>
-    );
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-      style={panel}
-    >
-      <p style={muted}>
-        按账号和标题关键词下载视频。需要管理员权限，可能消耗已配置的第三方采集额度。
-      </p>
-      <label style={column}>
-        账号名称
-        <input
-          required
-          maxLength={100}
-          value={accountName}
-          onChange={(event) => setAccountName(event.target.value)}
-          placeholder="输入视频号名称"
-          style={inputStyle}
-        />
-      </label>
-      <label style={column}>
-        标题关键词
-        <input
-          required
-          maxLength={200}
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          placeholder="筛选要下载的视频"
-          style={inputStyle}
-        />
-      </label>
-      <div style={{ display: 'flex', gap: 10 }}>
-        <label style={{ ...column, flex: 2 }}>
-          最早发布日期
-          <input
-            type="date"
-            value={afterDate}
-            onChange={(event) => setAfterDate(event.target.value)}
-            style={inputStyle}
-          />
-        </label>
-        <label style={{ ...column, flex: 1 }}>
-          数量
-          <input
-            type="number"
-            min={1}
-            max={10}
-            step={1}
-            required
-            value={limit}
-            onChange={(event) => setLimit(event.target.value)}
-            style={inputStyle}
-          />
-        </label>
-      </div>
-      <p style={muted}>
-        文件只保存到服务器专用目录（由管理员配置），不会直接下载到本机。
-      </p>
-      <RequestBoundaryNotice />
-      <label
-        style={{ ...muted, display: 'flex', gap: 7, alignItems: 'flex-start' }}
-      >
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={(event) => setConfirmed(event.target.checked)}
-        />
-        我确认有权下载这些内容，并同意本次使用采集额度。
-      </label>
-      <Button
-        primary
-        type="submit"
-        disabled={
-          job.running || !confirmed || !accountName.trim() || !keyword.trim()
-        }
-      >
-        {job.running ? '下载处理中，请勿重复提交…' : '运行下载'}
-      </Button>
-      <ErrorNotice message={job.error} />
-      {stringValue(shape.props.result) && (
-        <output
-          style={{
-            ...preStyle,
-            padding: 10,
-            background: '#f1f5f9',
-            borderRadius: 8,
-            fontSize: 12,
-          }}
-        >
-          {stringValue(shape.props.result)}
-        </output>
-      )}
-    </form>
-  );
-}
-
 function VideoPlayer({ shape, resolveAsset, updateProps }: BoardCardProps) {
   const storedUrl = stringValue(
     shape.props.url,
@@ -885,7 +736,7 @@ function VideoPlayer({ shape, resolveAsset, updateProps }: BoardCardProps) {
   const [editing, setEditing] = useState(!src);
   useEffect(() => {
     setError('');
-  }, [src, shape.props.crossOrigin]);
+  }, [src]);
   function save() {
     const next = safeWebUrl(draft);
     if (!next) {
@@ -914,16 +765,14 @@ function VideoPlayer({ shape, resolveAsset, updateProps }: BoardCardProps) {
         {src ? (
           // biome-ignore lint/a11y/useMediaCaption: User-provided source videos may not include caption tracks; do not invent captions.
           <video
-            key={`${src}-${!!shape.props.crossOrigin}`}
+            key={src}
             src={src}
-            data-board-video={shape.id}
             controls
             playsInline
             preload="metadata"
-            crossOrigin={shape.props.crossOrigin ? 'anonymous' : undefined}
             onError={() =>
               setError(
-                '视频加载失败。请检查地址、格式和访问权限；开启跨域取帧时视频源还需允许 CORS。'
+                '视频加载失败。请检查地址、格式和访问权限。'
               )
             }
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
@@ -959,26 +808,7 @@ function VideoPlayer({ shape, resolveAsset, updateProps }: BoardCardProps) {
             </Button>
           </form>
         )}
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          <label
-            style={{ ...muted, display: 'flex', gap: 5, alignItems: 'center' }}
-          >
-            <input
-              type="checkbox"
-              checked={!!shape.props.crossOrigin}
-              onChange={(event) =>
-                updateProps({ crossOrigin: event.target.checked })
-              }
-            />
-            跨域取帧（视频源需允许）
-          </label>
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <Button
             onClick={() => {
               setDraft(storedUrl);
@@ -993,142 +823,13 @@ function VideoPlayer({ shape, resolveAsset, updateProps }: BoardCardProps) {
   );
 }
 
-function VideoAnalyzer({
-  shape,
-  shapes,
-  updateProps,
-  insertShape,
-}: BoardCardProps) {
-  const videos = shapes.filter(
-    (item) => item.type === 'video_player' || item.type === 'video'
-  );
-  const selected = stringValue(shape.props.videoId);
-  // A manual choice remains fixed. Otherwise moving the card is enough to
-  // select nearby material; the user still explicitly starts each analysis.
-  const target = selected
-    ? videos.find((video) => video.id === selected)
-    : nearestVideo(shape, shapes);
-  const [preview, setPreview] = useState('');
-  const job = useJob();
-  function analyze() {
-    if (!target || job.running) return;
-    void job.run(async (signal) => {
-      const video = Array.from(
-        document.querySelectorAll<HTMLVideoElement>('video[data-board-video]')
-      ).find((item) => item.dataset.boardVideo === target.id);
-      if (!video)
-        throw new Error(
-          '目标播放器未加载。请先在当前白板打开该视频并定位到目标帧。尚未调用 AI。'
-        );
-      const frame = captureCurrentFrame(video);
-      setPreview(`data:image/jpeg;base64,${frame.frameBase64}`);
-      const videoName = stringValue(
-        target.props.fileName,
-        stringValue(target.props.title, '白板视频')
-      ).slice(0, 200);
-      const data = await postJson(
-        '/api/ai/video-analyze',
-        { frameBase64: frame.frameBase64, mimeType: 'image/jpeg', videoName },
-        signal
-      );
-      if (signal.aborted) return;
-      const analysis = stringValue(data.analysis);
-      if (!analysis.trim()) throw new Error('AI 返回的分析为空。');
-      updateProps({
-        result: analysis,
-        analysis,
-        frameTime: frame.time,
-        analyzedVideoName: videoName,
-        analyzedVideoId: target.id,
-      });
-    });
-  }
-  const result = stringValue(
-    shape.props.result,
-    stringValue(shape.props.analysis)
-  );
+// Keep saved cards readable without mounting a runner or making a request.
+function ArchivedCard({ shape }: BoardCardProps) {
+  const result = stringValue(shape.props.result);
   return (
-    <div style={panel}>
-      <label style={column}>
-        视频来源
-        <select
-          value={selected}
-          onChange={(event) => updateProps({ videoId: event.target.value })}
-          disabled={job.running}
-          style={inputStyle}
-        >
-          <option value="">自动关联附近视频</option>
-          {selected && !videos.some((video) => video.id === selected) && (
-            <option value={selected}>原视频已移除，请重新选择</option>
-          )}
-          {videos.map((video) => (
-            <option key={video.id} value={video.id}>
-              {stringValue(
-                video.props.fileName,
-                stringValue(video.props.title, `视频 ${video.id.slice(-5)}`)
-              )}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p
-        style={{ ...muted, color: target ? '#175cff' : '#64748b' }}
-        aria-live="polite"
-      >
-        {target
-          ? `${selected ? '已固定' : '已关联附近视频'}：${stringValue(target.props.title, stringValue(target.props.fileName, '视频'))}`
-          : selected
-            ? '固定的视频已不存在，请重新选择或切回自动关联。'
-            : '把这张卡片拖到视频旁边（边缘距离 120 以内），即可自动关联；也可以手动选择。'}
-      </p>
-      <p style={muted}>
-        先在播放器定位到目标画面。点击后只分析当前一帧，不会自动扫描或分析整段视频；需要管理员权限，会调用
-        AI。
-      </p>
-      <RequestBoundaryNotice />
-      <Button primary disabled={!target || job.running} onClick={analyze}>
-        {job.running ? '正在分析当前帧…' : '截取并分析当前帧'}
-      </Button>
-      <ErrorNotice message={job.error} />
-      {preview && (
-        <img
-          src={preview}
-          alt="本次提交给 AI 的视频帧"
-          style={{
-            width: '100%',
-            maxHeight: 150,
-            objectFit: 'contain',
-            borderRadius: 7,
-          }}
-        />
-      )}
-      {result && (
-        <>
-          <p style={muted}>
-            分析记录：{stringValue(shape.props.analyzedVideoName, '视频')}
-            {typeof shape.props.frameTime === 'number'
-              ? ` · ${shape.props.frameTime.toFixed(2)} 秒`
-              : ''}
-          </p>
-          <pre style={preStyle}>{result}</pre>
-          <Button
-            onClick={() =>
-              insertShape('ai_result', {
-                title: `${stringValue(shape.props.analyzedVideoName, '视频')} · 分析结果`,
-                text: result,
-                ...(typeof shape.props.analyzedVideoId === 'string'
-                  ? { sourceVideoId: shape.props.analyzedVideoId }
-                  : {}),
-              })
-            }
-          >
-            把分析结果放到白板
-          </Button>
-        </>
-      )}
-      {!videos.length && (
-        <p style={muted}>当前页面还没有视频卡片。请先通过画布上传视频。</p>
-      )}
+    <div style={{ ...column, padding: 16, overflow: 'auto' }}>
+      <p style={muted}>此功能已下线，旧卡片仅供查看。</p>
+      {result && <pre style={preStyle}>{result}</pre>}
     </div>
   );
 }
@@ -1175,14 +876,12 @@ export default function BoardCard(props: BoardCardProps) {
     case 'blog_post':
       content = <BlogPost {...props} />;
       break;
-    case 'skill':
-      content = <DownloadSkill {...props} />;
-      break;
     case 'video_player':
       content = <VideoPlayer {...props} />;
       break;
+    case 'skill':
     case 'ai_video_analyzer':
-      content = <VideoAnalyzer {...props} />;
+      content = <ArchivedCard {...props} />;
       break;
     default:
       content = <LegacyQuiz {...props} />;

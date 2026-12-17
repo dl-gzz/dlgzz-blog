@@ -97,7 +97,7 @@ export async function hasAccessToPremiumContent(): Promise<boolean> {
       return false;
     }
 
-    return userHasPremiumAccess(session.user.id);
+    return userHasPremiumAccess(session.user.id, { membershipOnly: true });
   } catch {
     return false;
   }
