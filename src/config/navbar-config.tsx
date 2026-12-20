@@ -26,6 +26,11 @@ export function getNavbarLinks(): NestedMenuItem[] {
       external: false,
     },
     {
+      title: t('directory'),
+      href: Routes.Directory,
+      external: false,
+    },
+    {
       title: t('whiteboard.title'),
       href: Routes.Whiteboard,
       external: false,
