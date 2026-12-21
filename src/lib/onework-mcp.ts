@@ -19,6 +19,7 @@ import {
 import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
+import { d002, isD002 } from '@/lib/d002';
 import { rankingRequest, rankingDesign } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
 import {
@@ -57,6 +58,7 @@ const TOOL_SCOPES = {
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
   onework_local_quote: 'onework:knowledge',
+  onework_design_d002: 'onework:knowledge',
   onework_local_ranking: 'onework:knowledge',
   onework_local_mono: 'onework:knowledge',
   onework_format_article: 'onework:knowledge',
@@ -180,9 +182,15 @@ class McpTimeoutError extends Error {
 
 const TOOLS = [
   {
+    name:'onework_design_d002',
+    description:'调用 D002 当配色走进生活。取得海报和 PPT 设计规范，智能体用当前对话内容直接制作成品。无需上传正文。',
+    inputSchema:{type:'object',additionalProperties:false,properties:{}},
+    annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+  },
+  {
     name: 'onework_local_ranking',
-    description: '阶梯排行榜海报，五款商品或咖啡排行。返回紫色或酒红的色号、用途和阶梯构图参数，由智能体结合用户内容作图。',
-    inputSchema: {type:'object', additionalProperties:false, properties:{palette:{type:'string',enum:['purple','wine']}}},
+    description: '阶梯排行榜海报，五款商品或咖啡排行。返回酒红的色号、用途和阶梯构图参数，由智能体结合用户内容作图。',
+    inputSchema: {type:'object', additionalProperties:false, properties:{palette:{type:'string',enum:['wine']}}},
     annotations: {readOnlyHint:true, destructiveHint:false, idempotentHint:true, openWorldHint:false},
   },
   {
@@ -1198,8 +1206,12 @@ async function callTool(
   if (name === 'onework_find_courseware' || name === 'onework_find_topic') {
     const query = parseDirectLookupQuery(args);
     if (name === 'onework_find_topic') {
+      if (isD002(query)) {
+        const result = await callTool(d002.tool, {}, principal, dependencies);
+        return asToolResult({success:true,results:[result.structuredContent]});
+      }
       const match = rankingRequest(query, true);
-      if (match && (query === match.fallback.arguments.query || /^打开阶梯排行榜编辑器(紫色|酒红)$/.test(query))) {
+      if (match && (query === match.fallback.arguments.query || /^打开阶梯排行榜编辑器酒红$/.test(query))) {
         // Re-enter the real tool so cached clients get the same scope and membership checks.
         const result = await callTool(match.tool, match.arguments, principal, dependencies);
         return asToolResult({success:true, results:[{id:match.id,title:match.title,...result.structuredContent}]});
@@ -1270,6 +1282,15 @@ async function callTool(
       typeof args.executionRequested !== 'boolean'
     ) {
       throw new McpRpcError(-32602, 'executionRequested must be a boolean');
+    }
+    if (!kind && !skillId && isD002(goal)) {
+      return asToolResult({success:true,resolution:{
+        intent:d002.title, route:'action', risk:'read_only',
+        capabilities:[{id:d002.id,operation:d002.tool,tool:d002.tool,arguments:{},reason:d002.title}],
+        fallback:{tool:'onework_find_topic',arguments:{query:d002.id}},
+        instructions:d002.instructions,successCriteria:['交付符合 D002 的海报或演示文稿'],
+        missingCapabilities:[],requiresConfirmation:false
+      }});
     }
     const ranking = rankingRequest(goal);
     if (ranking && !kind && !skillId) {
@@ -1522,15 +1543,23 @@ async function callTool(
         '仅临时试用，不安装技能。需 Node.js 18+ 和本机执行许可。下载到新临时目录 quote.mjs，核对 SHA-256 与 sha256 一致后执行 node quote.mjs fork "<全新目录>"，核对 sample.json 和 preview.html。不要展示签名地址或上传数据。'});
   }
 
+  if (name === d002.tool) {
+    if (Object.keys(args).length) throw new McpRpcError(-32602,'D002 takes no arguments');
+    const access = await dependencies.getAccountAccess(principal.userId);
+    const now = Date.now();
+    if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
+      throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
+    return asToolResult({success:true,version:'1.0.0',chargedCalls:0,...d002});
+  }
   if (name === 'onework_local_ranking') {
-    const palette = args.palette === undefined ? 'purple' : args.palette;
-    if (Object.keys(args).some(k=>k!=='palette') || (palette!=='purple' && palette!=='wine'))
-      throw new McpRpcError(-32602,'Expected purple or wine');
+    const palette = args.palette === undefined ? 'wine' : args.palette;
+    if (Object.keys(args).some(k=>k!=='palette') || palette!=='wine')
+      throw new McpRpcError(-32602,'Expected wine');
     const access = await dependencies.getAccountAccess(principal.userId);
     const now = Date.now();
     if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
       throw new McpToolError('MEMBERSHIP_REQUIRED','阶梯排行榜需要有效会员权益');
-    return asToolResult({success:true,version:'2.0.0',chargedCalls:0,palette,...rankingDesign(palette)});
+    return asToolResult({success:true,version:'2.0.0',chargedCalls:0,palette,...rankingDesign()});
   }
   if (name === 'onework_local_mono') {
     const mode = stringArg(args, 'mode', 10, true)!;
@@ -1826,7 +1855,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。调用 D002 时仅传编号给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };

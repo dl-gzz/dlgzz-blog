@@ -576,6 +576,7 @@ async function main() {
     'onework_search_knowledge',
     'onework_get_knowledge_source',
     'onework_local_quote',
+    'onework_design_d002',
     'onework_local_ranking',
     'onework_local_mono',
     'onework_format_article',
@@ -895,7 +896,16 @@ async function main() {
     await verifyQuoteRelease(release);
     const lookupRanking = async (name:string,args:Record<string,unknown>) =>
       asRecord(successResult((await request(203,'tools/call',{name,arguments:args})).response).structuredContent);
-    const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用紫色阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
+    const design=await lookupRanking('onework_design_d002',{});
+    assert.equal(asRecord(design.palette).main,'#78C6C4');
+    assert.ok(design.ppt && design.poster && !design.html);
+    const found=await lookupRanking('onework_find_topic',{query:'D002'});
+    assert.deepEqual((found.results as unknown[])[0],design);
+    for (const goal of ['调用D002做海报','用d002做PPT']) {
+      const res=asRecord((await lookupRanking('onework_resolve_capability',{goal})).resolution);
+      assert.equal(asRecord((res.capabilities as unknown[])[0]).operation,'onework_design_d002');
+    }
+    const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用酒红阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
     assert.equal(route.route,'action');
     assert.equal(asRecord((route.capabilities as unknown[])[0]).operation,'onework_local_ranking');
     const topic=await lookupRanking('onework_find_topic',{query:'咖啡人气排行榜'});
@@ -903,19 +913,23 @@ async function main() {
     const {rankingRequest}=await import('@/lib/ranking-local');
     assert.equal(rankingRequest('按真实销量统计咖啡排行榜'),undefined);
     assert.equal(rankingRequest('D001 阶梯排行榜'),undefined);
-    for(const palette of ['purple','wine']){
+    assert.equal(rankingRequest('紫色阶梯排行榜'),undefined);
+    assert.equal(rankingRequest('打开阶梯排行榜编辑器紫色',true),undefined);
+    assert.ok('error' in (await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette:'purple'}})).response);
+    {
+      const palette='wine';
       const reply=await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette}});
       const data=asRecord(successResult(reply.response).structuredContent);
       assert.equal(data.palette,palette);
-      const fallback=rankingRequest(palette==='wine'?'酒红阶梯排行榜':'紫色阶梯排行榜')!.fallback;
+      const fallback=rankingRequest('酒红阶梯排行榜')!.fallback;
       const legacy=await lookupRanking(fallback.tool,fallback.arguments);
       const old=asRecord((legacy.results as unknown[])[0]);
       assert.deepEqual(old.layout,data.layout);
       assert.deepEqual(old.colors,data.colors);
-      assert.equal(asRecord(data.colors).background,palette==='purple'?'#30236B':'#FFF2DC');
+      assert.equal(asRecord(data.colors).background,'#FFF2DC');
       assert.deepEqual((asRecord(data.layout).slots as {rank:number}[]).map(slot=>slot.rank),[4,2,1,3,5]);
       for(const value of [old,data]) assert.ok(!('html' in value || 'filename' in value));
-      const cached=await lookupRanking('onework_find_topic',{query:'打开阶梯排行榜编辑器'+(palette==='purple'?'紫色':'酒红')});
+      const cached=await lookupRanking('onework_find_topic',{query:'打开阶梯排行榜编辑器'+'酒红'});
       assert.deepEqual(asRecord((cached.results as unknown[])[0]).colors,data.colors);
     }
     for(const mode of ['run','install','skill']){
