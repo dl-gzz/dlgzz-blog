@@ -20,7 +20,7 @@ import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
 import { readFile as readReference } from 'node:fs/promises';
-import { d002, designs, designKind, isD002 } from '@/lib/d002';
+import { d002, templateIds, numberedDesign, designs, designKind, isD002 } from '@/lib/d002';
 import { rankingRequest, rankingDesign } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
 import {
@@ -184,8 +184,8 @@ class McpTimeoutError extends Error {
 const TOOLS = [
   {
     name:'onework_design_d002',
-    description:'调用 D002 当配色走进生活。按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
-    inputSchema:{type:'object',additionalProperties:false,properties:{format:{type:'string',enum:['poster','ppt','cover'],default:'poster'}}},
+    description:'调用 D002 当配色走进生活。有模板编号时按原文传 templateId。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
+    inputSchema:{type:'object',additionalProperties:false,properties:{templateId:{type:'string',enum:Object.values(templateIds)},format:{type:'string',enum:['poster','ppt','cover']}}},
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },
   {
@@ -1290,7 +1290,7 @@ async function callTool(
       return asToolResult({success:true,resolution:{
         intent:d002.title, route:'action', risk:'read_only',
         capabilities:[{id:d002.id,operation:d002.tool,tool:d002.tool,arguments:{format:designKind(goal)},reason:d002.title}],
-        fallback:{tool:'onework_find_topic',arguments:{query:d002.id+' '+designs[designKind(goal)].name}},
+        fallback:{tool:'onework_find_topic',arguments:{query:templateIds[designKind(goal)]}},
         instructions:d002.instructions,successCriteria:['交付符合 D002 的海报、封面或演示文稿'],
         missingCapabilities:[],requiresConfirmation:false
       }});
@@ -1547,14 +1547,17 @@ async function callTool(
   }
 
   if (name === d002.tool) {
-    const format = args.format === undefined ? 'poster' : args.format;
-    if (Object.keys(args).some(key=>key!=='format') || (format!=='poster' && format!=='ppt' && format!=='cover'))
+    const selected = typeof args.templateId==='string' ? numberedDesign(args.templateId) : undefined;
+    if (args.templateId!==undefined && (!selected || (args.format!==undefined && args.format!==selected)))
+      throw new McpRpcError(-32602,'Invalid or conflicting D002 template');
+    const format = selected ?? (args.format === undefined ? 'poster' : args.format);
+    if (Object.keys(args).some(key=>key!=='format' && key!=='templateId') || (format!=='poster' && format!=='ppt' && format!=='cover'))
       throw new McpRpcError(-32602,'Invalid D002 format');
     const access = await dependencies.getAccountAccess(principal.userId);
     const now = Date.now();
     if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
       throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
-    const result = asToolResult({success:true,version:'1.2.0',chargedCalls:0,...d002,format,design:designs[format]});
+    const result = asToolResult({success:true,version:'1.3.0',chargedCalls:0,...d002,templateId:templateIds[format],format,design:designs[format]});
     const image = await readReference(process.cwd()+'/src/lib/d002-images/'+format+'.jpg');
     result.content.push({type:'image',mimeType:'image/jpeg',data:image.toString('base64')});
     return result;
@@ -1863,7 +1866,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。调用 D002 时传编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。调用 D002 时保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };

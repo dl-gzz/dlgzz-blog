@@ -919,6 +919,15 @@ async function main() {
       }
     }
     assert.equal((await lookupRanking('onework_design_d002',{})).format,'poster');
+    for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
+      const direct=await lookupRanking('onework_design_d002',{templateId});
+      assert.equal(direct.format,format);
+      assert.equal(direct.templateId,templateId);
+      const topic=await lookupRanking('onework_find_topic',{query:'调用'+templateId+'，主题是海报展'});
+      assert.deepEqual((topic.results as unknown[])[0],direct);
+    }
+    const {isD002}=await import('@/lib/d002');
+    assert.ok(!isD002('D002-99') && !isD002('D002-01 D002-02'));
     const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用酒红阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
     assert.equal(route.route,'action');
     assert.equal(asRecord((route.capabilities as unknown[])[0]).operation,'onework_local_ranking');

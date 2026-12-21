@@ -1,6 +1,10 @@
+export const templateIds = {poster:'D002-01',ppt:'D002-02',cover:'D002-03'} as const;
+export function numberedDesign(id:string) {
+  return (Object.keys(templateIds) as (keyof typeof templateIds)[]).find(k=>templateIds[k]===id.toUpperCase());
+}
 export function isD002(query: string) {
-  const codes = query.match(/[a-z]*d\d+[a-z0-9_]*/gi);
-  return codes?.length === 1 && /^d002$/i.test(codes[0]);
+  const codes = query.match(/[a-z]*d\d+[a-z0-9_]*(?:-[a-z0-9_-]*)?/gi);
+  return codes?.length === 1 && (/^d002$/i.test(codes[0]) || !!numberedDesign(codes[0]));
 }
 
 export const d002 = {
@@ -26,6 +30,8 @@ export const designs = {
   }
 };
 export function designKind(text:string):keyof typeof designs {
+  const exact = numberedDesign(text.match(/D002-\d+/i)?.[0] ?? '');
+  if (exact) return exact;
   if (/封面|杂志|雜誌|cover|magazine/i.test(text)) return 'cover';
   if (/ppt|演示文稿|幻灯片|汇报页|slides/i.test(text)) return 'ppt';
   return 'poster';
