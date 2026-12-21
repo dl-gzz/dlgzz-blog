@@ -915,7 +915,7 @@ async function main() {
     assert.equal(rankingRequest('D001 阶梯排行榜'),undefined);
     assert.equal(rankingRequest('紫色阶梯排行榜'),undefined);
     assert.equal(rankingRequest('打开阶梯排行榜编辑器紫色',true),undefined);
-    assert.ok('error' in (await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette:'purple'}})).response);
+    assert.ok('error' in asRecord((await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette:'purple'}})).response));
     {
       const palette='wine';
       const reply=await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette}});
