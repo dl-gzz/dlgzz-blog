@@ -19,6 +19,7 @@ import {
 import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
+import { readFile as readReference } from 'node:fs/promises';
 import { d002, isD002 } from '@/lib/d002';
 import { rankingRequest, rankingDesign } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
@@ -121,7 +122,7 @@ export interface OneWorkMcpRuntimeOptions {
 }
 
 interface ToolResult {
-  content: Array<{ type: 'text'; text: string }>;
+  content: Array<{ type: 'text'; text: string } | {type:'image';mimeType:'image/jpeg';data:string}>;
   structuredContent: Record<string, unknown>;
   isError?: boolean;
 }
@@ -1208,7 +1209,9 @@ async function callTool(
     if (name === 'onework_find_topic') {
       if (isD002(query)) {
         const result = await callTool(d002.tool, {}, principal, dependencies);
-        return asToolResult({success:true,results:[result.structuredContent]});
+        const topic = asToolResult({success:true,results:[result.structuredContent]});
+        topic.content.push(...result.content.filter(item=>item.type==='image'));
+        return topic;
       }
       const match = rankingRequest(query, true);
       if (match && (query === match.fallback.arguments.query || /^打开阶梯排行榜编辑器酒红$/.test(query))) {
@@ -1549,7 +1552,13 @@ async function callTool(
     const now = Date.now();
     if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
       throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
-    return asToolResult({success:true,version:'1.0.0',chargedCalls:0,...d002});
+    const result = asToolResult({success:true,version:'1.1.0',chargedCalls:0,...d002,
+      referenceOrder:['穿搭封面','咖啡照片','音乐节灯箱海报','季度汇报']});
+    for (const file of ['cover','coffee','festival10','ppt-wide']) {
+      const image = await readReference(process.cwd()+'/src/lib/d002-images/'+file+'.jpg');
+      result.content.push({type:'image',mimeType:'image/jpeg',data:image.toString('base64')});
+    }
+    return result;
   }
   if (name === 'onework_local_ranking') {
     const palette = args.palette === undefined ? 'wine' : args.palette;

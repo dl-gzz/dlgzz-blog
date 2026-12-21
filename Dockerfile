@@ -113,6 +113,7 @@ RUN addgroup --system --gid 1001 nodejs && \
 COPY --from=builder /app/src/lib/worker-mono.js ./src/lib/worker-mono.js
 COPY --from=builder /app/src/lib/quote-local ./src/lib/quote-local
 COPY --from=builder /app/src/lib/mono-local ./src/lib/mono-local
+COPY --from=builder /app/src/lib/d002-images ./src/lib/d002-images
 COPY --from=builder /app/public ./public
 # Private Skill ZIPs are streamed by the signed-download route, never by Next's public handler.
 COPY --from=builder /app/skill-releases ./skill-releases

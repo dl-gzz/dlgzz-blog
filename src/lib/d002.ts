@@ -4,7 +4,7 @@ export function isD002(query: string) {
 }
 
 export const d002 = {
-  id:'D002', title:'当配色走进生活', tool:'onework_design_d002',
+  id:'D002', title:'当配色走进生活', tool:'onework_design_d002' as const,
   palette:{background:'#FFFBDC',main:'#78C6C4',accent:'#E8E760',ink:'#123C40'},
   instructions:'使用本次对话中的原文和素材，默认海报，明确要求演示文稿时用PPT。缺少主题才询问。调用本机可用的绘图或演示工具，交付PNG或可编辑PPTX，勿返回白板或参数代替成品。无法生成时说明限制。保留原文事实，不杜撰日期、地点或数据。导出前核对文字、数字、裁切和对比度。',
   typography:'中文粗黑体标题，中黑体正文，奶油底深青字，黄色只点亮一个焦点。长标题优先语义换行，不压扁字形。',

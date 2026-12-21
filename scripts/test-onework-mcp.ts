@@ -896,6 +896,16 @@ async function main() {
     await verifyQuoteRelease(release);
     const lookupRanking = async (name:string,args:Record<string,unknown>) =>
       asRecord(successResult((await request(203,'tools/call',{name,arguments:args})).response).structuredContent);
+    for (const [name,args] of [['onework_design_d002',{}],['onework_find_topic',{query:'D002'}]] as const) {
+      const response = successResult((await request(205,'tools/call',{name,arguments:args})).response);
+      const images = (response.content as unknown[]).slice(1).map(asRecord);
+      assert.equal(images.length,4);
+      for (const image of images) {
+        assert.equal(image.type,'image');
+        assert.equal(image.mimeType,'image/jpeg');
+        assert.equal(Buffer.from(String(image.data),'base64').readUInt16BE(),0xffd8);
+      }
+    }
     const design=await lookupRanking('onework_design_d002',{});
     assert.equal(asRecord(design.palette).main,'#78C6C4');
     assert.ok(design.ppt && design.poster && !design.html);
