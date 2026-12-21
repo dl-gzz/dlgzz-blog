@@ -576,6 +576,7 @@ async function main() {
     'onework_search_knowledge',
     'onework_get_knowledge_source',
     'onework_local_quote',
+    'onework_local_ranking',
     'onework_local_mono',
     'onework_format_article',
     'onework_query_analytics',
@@ -892,6 +893,12 @@ async function main() {
     assert.equal((await getQuote({mode:'install',confirmation:'yes'})).code,'CONFIRMATION_INVALID');
     const release = await getQuote({mode:'install',query:'D001',confirmation:prompt.confirmation});
     await verifyQuoteRelease(release);
+    for(const palette of ['purple','wine']){
+      const reply=await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette}});
+      const data=asRecord(successResult(reply.response).structuredContent);
+      assert.equal(data.palette,palette);
+      assert.equal(createHash('sha256').update(String(data.html)).digest('hex'),data.sha256);
+    }
     for(const mode of ['run','install','skill']){
       const result=await request(204,'tools/call',{name:'onework_local_mono',arguments:{mode}});
       const data=asRecord(successResult(result.response).structuredContent);

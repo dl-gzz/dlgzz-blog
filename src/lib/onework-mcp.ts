@@ -56,6 +56,7 @@ const TOOL_SCOPES = {
   onework_search_knowledge: 'onework:knowledge',
   onework_get_knowledge_source: 'onework:knowledge',
   onework_local_quote: 'onework:knowledge',
+  onework_local_ranking: 'onework:knowledge',
   onework_local_mono: 'onework:knowledge',
   onework_format_article: 'onework:knowledge',
   onework_query_analytics: 'onework:analytics',
@@ -177,6 +178,12 @@ class McpTimeoutError extends Error {
 }
 
 const TOOLS = [
+  {
+    name: 'onework_local_ranking',
+    description: '阶梯排行榜海报，五款商品或咖啡排行。返回离线编辑器，按排名填写五个名称并选本机图片，切换紫色或酒红配色，导出 PNG。无需上传图片。',
+    inputSchema: {type:'object', additionalProperties:false, properties:{palette:{type:'string',enum:['purple','wine']}}},
+    annotations: {readOnlyHint:true, destructiveHint:false, idempotentHint:true, openWorldHint:false},
+  },
   {
     name: 'onework_resolve_capability',
     description:
@@ -1495,6 +1502,18 @@ async function callTool(
         '仅临时试用，不安装技能。需 Node.js 18+ 和本机执行许可。下载到新临时目录 quote.mjs，核对 SHA-256 与 sha256 一致后执行 node quote.mjs fork "<全新目录>"，核对 sample.json 和 preview.html。不要展示签名地址或上传数据。'});
   }
 
+  if (name === 'onework_local_ranking') {
+    const palette = args.palette === undefined ? 'purple' : args.palette;
+    if (Object.keys(args).some(k=>k!=='palette') || (palette!=='purple' && palette!=='wine'))
+      throw new McpRpcError(-32602,'Expected purple or wine');
+    const access = await dependencies.getAccountAccess(principal.userId);
+    const now = Date.now();
+    if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
+      throw new McpToolError('MEMBERSHIP_REQUIRED','阶梯排行榜需要有效会员权益');
+    const {rankingPage} = await import('@/lib/ranking-local');
+    return asToolResult({success:true,version:'1.0.0',chargedCalls:0, palette,filename:'ranking.html',
+      instructions:'将 html 原样保存为新的 UTF-8 文件，核对 sha256 后在现代浏览器打开。保留已有文件。可复用本地页面，按第一到第五名填名称、选择图片并导出 PNG。',...rankingPage(palette)});
+  }
   if (name === 'onework_local_mono') {
     const mode = stringArg(args, 'mode', 10, true)!;
     if (
@@ -1789,7 +1808,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
