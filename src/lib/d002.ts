@@ -10,6 +10,7 @@ function labels(query:string) {
   return Array.from(query.matchAll(labelPattern),m=>m[1]);
 }
 export function isD002(query: string) {
+  query=query.normalize('NFKC').replace(/配色\s*(?:002|零零二)(?![a-z0-9_])/gi,'D002 ');
   const names=labels(query);
   if(!names.length && /这[个套组]*配色/.test(query) && !/D\d/i.test(query))return true;
   const codes = query.match(/[a-z]*d\d+[a-z0-9_]*(?:-[a-z0-9_-]*)?/gi);

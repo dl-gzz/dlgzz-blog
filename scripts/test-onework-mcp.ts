@@ -919,6 +919,12 @@ async function main() {
       }
     }
     const menu=await lookupRanking('onework_design_d002',{});
+    for(const query of ['配色002','配色零零二']){
+      const first=await lookupRanking('onework_find_topic',{query});
+      assert.equal(asRecord((first.results as unknown[])[0]).needsSelection,true);
+    }
+    const spoken=await lookupRanking('onework_find_topic',{query:'配色002，PPT一号'});
+    assert.equal(asRecord((spoken.results as unknown[])[0]).templateId,'PPT01');
     assert.equal(menu.needsSelection,true);
     assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01']);
     assert.equal((await lookupRanking('onework_design_d002',{format:'poster'})).templateId,'海报01');
