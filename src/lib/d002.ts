@@ -1,30 +1,37 @@
-export const templateIds = {poster:'海报01',ppt:'PPT01',cover:'封面01'} as const;
-const legacy = {poster:'D002-01',ppt:'D002-02',cover:'D002-03'};
+export const templateIds = {poster:'海报01',market:'海报02',ppt:'PPT01',cover:'封面01'} as const;
+const legacy:Partial<Record<keyof typeof templateIds,string>> = {poster:'D002-01',ppt:'D002-02',cover:'D002-03'};
 const labelPattern = /(?:^|[^a-z0-9_])((?:D?002配色[·、，, ]*|D002 +)?(?:海报|PPT|封面|杂志)0[0-9]+)(?![a-z0-9_])/gi;
 export function numberedDesign(id:string) {
   const label=id.toUpperCase().replace(/^(?:D?002配色[·、，, ]*|D002 +)/,'').replace('杂志','封面').replace(/ /g,'');
   return (Object.keys(templateIds) as (keyof typeof templateIds)[]).find(k=>templateIds[k]===label || legacy[k]===label);
 }
 function labels(query:string) {
+  query=query.normalize('NFKC').replace(/(海报|封面|杂志|PPT)\s*第?\s*(零?[一二]|0?[12])(?:号|款)?(?![0-9])/gi,(_,kind,n)=>kind+'0'+(/[一1]/.test(n)?1:2));
   return Array.from(query.matchAll(labelPattern),m=>m[1]);
 }
 export function isD002(query: string) {
   const names=labels(query);
+  if(!names.length && /这[个套组]*配色/.test(query) && !/D\d/i.test(query))return true;
   const codes = query.match(/[a-z]*d\d+[a-z0-9_]*(?:-[a-z0-9_-]*)?/gi);
-  if (names.length) return names.length===1 && !!numberedDesign(names[0]) && (codes?.length??0)===(/^d/i.test(names[0])?1:0);
+  if (names.length) return names.length===1 && !!numberedDesign(names[0]) && (!codes || (codes.length===1 && /^d002$/i.test(codes[0])));
   return codes?.length === 1 && (/^d002$/i.test(codes[0]) || !!numberedDesign(codes[0]));
 }
 
 export const d002 = {
   id:'D002', title:'当配色走进生活', tool:'onework_design_d002' as const,
   palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'},
-  instructions:'先按三色和各自用途分配画面，再看所附唯一原稿的构图、质感和层次，用对话中的新内容创作。不要复制示例文字、品牌或数据。核对文案和可读性，使用可用工具直接交付文件，不返回白板。若无法生成请说明。'
+  instructions:'已选模板时不要再问编号。缺少作品内容才询问主题或素材。先按三色和各自用途分配画面，再看所附唯一原稿的构图、质感和层次，用对话中的新内容创作。不要复制示例文字、品牌或数据。核对文案和可读性，使用可用工具直接交付文件，不返回白板。若无法生成请说明。'
 };
 export const designs = {
   poster:{
     name:'海报', reference:'海风音乐节平面原稿', output:'1080×1440 PNG',
     colors:'青绿铺底，柠檬黄做大焦点，奶油白做标题和插画高光。',
     layout:'上方是有力度的手写标题，中间主体占约三分之二，细密的曲线和纹理围绕黄色焦点形成动势。下方横排活动信息。按主题重画主物，保留插画细节和纸张质感，不画灯箱或街景。'
+  },
+  market:{
+    name:'海报',reference:'周末咖啡市集',output:'1080×1440 PNG',
+    colors:'青绿背景，柠檬黄圆形焦点，奶油白线描和标题。',
+    layout:'顶部手写标题，中央主体叠在圆形背光上，两侧延展小场景，下方用细线水纹引出活动信息。按新主题替换主物和环境。'
   },
   ppt:{
     name:'PPT', reference:'季度汇报第四版横版原页', output:'16:9 可编辑 PPTX',
@@ -43,4 +50,11 @@ export function designKind(text:string):keyof typeof designs {
   if (/封面|杂志|雜誌|cover|magazine/i.test(text)) return 'cover';
   if (/ppt|演示文稿|幻灯片|汇报页|slides/i.test(text)) return 'ppt';
   return 'poster';
+}
+
+export function selection(text:string):{templateId?:string,format?:string} {
+  const exact=numberedDesign(labels(text)[0] ?? text.match(/D002-\d+/i)?.[0] ?? '');
+  if(exact)return {templateId:templateIds[exact]};
+  if(!/海报|poster|封面|杂志|雜誌|cover|magazine|ppt|演示文稿|幻灯片|汇报页|slides/i.test(text))return {};
+  return {format:designKind(text)};
 }

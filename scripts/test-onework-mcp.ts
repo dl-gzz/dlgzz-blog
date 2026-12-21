@@ -897,13 +897,13 @@ async function main() {
     const lookupRanking = async (name:string,args:Record<string,unknown>) =>
       asRecord(successResult((await request(203,'tools/call',{name,arguments:args})).response).structuredContent);
     for (const [label,format] of [['海报','poster'],['PPT','ppt'],['封面','cover'],['杂志','cover']] as const) {
-      const goal='调用D002做'+label;
+      const goal=label==='海报'?'调用D002做海报01':'调用D002做'+label;
       const route=asRecord((await lookupRanking('onework_resolve_capability',{goal})).resolution);
       const op=asRecord((route.capabilities as unknown[])[0]);
       assert.equal(op.operation,'onework_design_d002');
-      assert.deepEqual(op.arguments,{format});
+      assert.deepEqual(op.arguments,format==='poster'?{templateId:'海报01'}:{format});
       const expected=(await import('node:fs')).readFileSync('src/lib/d002-images/'+format+'.jpg');
-      for (const [name,args] of [['onework_design_d002',{format}],['onework_find_topic',{query:goal}],['onework_find_topic',asRecord(route.fallback).arguments]] as const) {
+      for (const [name,args] of [['onework_design_d002',op.arguments],['onework_find_topic',{query:goal}],['onework_find_topic',asRecord(route.fallback).arguments]] as const) {
         const response=successResult((await request(205,'tools/call',{name,arguments:args})).response);
         const content=response.content as unknown[];
         assert.equal(content.length,2);
@@ -918,7 +918,17 @@ async function main() {
         assert.ok(!design.html);
       }
     }
-    assert.equal((await lookupRanking('onework_design_d002',{})).format,'poster');
+    for(const args of [{},{format:'poster'}]){
+      const menu=await lookupRanking('onework_design_d002',args);
+      assert.equal(menu.needsSelection,true);
+      assert.equal((menu.options as unknown[]).length,args.format?2:4);
+    }
+    for(const query of ['我想用这个配色做海报02','海报二号','D002 海报02']){
+      const data=await lookupRanking('onework_find_topic',{query});
+      const chosen=asRecord((data.results as unknown[])[0]);
+      assert.equal(chosen.templateId,'海报02');
+      assert.equal(asRecord(chosen.design).reference,'周末咖啡市集');
+    }
     for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
       const direct=await lookupRanking('onework_design_d002',{templateId});
       assert.equal(direct.format,format);
@@ -927,12 +937,12 @@ async function main() {
       const named=await lookupRanking('onework_find_topic',{query:'调用'+label+'，主题是杂志展'});
       assert.deepEqual((named.results as unknown[])[0],direct);
       const resolved=asRecord((await lookupRanking('onework_resolve_capability',{goal:'调用'+label+'，主题是杂志展'})).resolution);
-      assert.deepEqual(asRecord((resolved.capabilities as unknown[])[0]).arguments,{format});
+      assert.deepEqual(asRecord((resolved.capabilities as unknown[])[0]).arguments,{templateId:label});
       const topic=await lookupRanking('onework_find_topic',{query:'调用'+templateId+'，主题是海报展'});
       assert.deepEqual((topic.results as unknown[])[0],direct);
     }
     const {isD002}=await import('@/lib/d002');
-    assert.ok(isD002('002配色、海报01') && !isD002('002配色、海报02') && !isD002('D002-99') && !isD002('D002-01 D002-02'));
+    assert.ok(isD002('002配色、海报01') && !isD002('002配色、海报99') && !isD002('D002-99') && !isD002('D002-01 D002-02'));
     const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用酒红阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
     assert.equal(route.route,'action');
     assert.equal(asRecord((route.capabilities as unknown[])[0]).operation,'onework_local_ranking');
