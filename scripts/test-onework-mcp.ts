@@ -909,8 +909,14 @@ async function main() {
       assert.equal(data.palette,palette);
       const fallback=rankingRequest(palette==='wine'?'酒红阶梯排行榜':'紫色阶梯排行榜')!.fallback;
       const legacy=await lookupRanking(fallback.tool,fallback.arguments);
-      assert.equal(asRecord((legacy.results as unknown[])[0]).sha256,data.sha256);
-      assert.equal(createHash('sha256').update(String(data.html)).digest('hex'),data.sha256);
+      const old=asRecord((legacy.results as unknown[])[0]);
+      assert.deepEqual(old.layout,data.layout);
+      assert.deepEqual(old.colors,data.colors);
+      assert.equal(asRecord(data.colors).background,palette==='purple'?'#30236B':'#FFF2DC');
+      assert.deepEqual((asRecord(data.layout).slots as {rank:number}[]).map(slot=>slot.rank),[4,2,1,3,5]);
+      for(const value of [old,data]) assert.ok(!('html' in value || 'filename' in value));
+      const cached=await lookupRanking('onework_find_topic',{query:'打开阶梯排行榜编辑器'+(palette==='purple'?'紫色':'酒红')});
+      assert.deepEqual(asRecord((cached.results as unknown[])[0]).colors,data.colors);
     }
     for(const mode of ['run','install','skill']){
       const result=await request(204,'tools/call',{name:'onework_local_mono',arguments:{mode}});

@@ -19,7 +19,7 @@ import {
 import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
-import { rankingRequest } from '@/lib/ranking-local';
+import { rankingRequest, rankingDesign } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
 import {
   type SemanticQueryMode,
@@ -181,7 +181,7 @@ class McpTimeoutError extends Error {
 const TOOLS = [
   {
     name: 'onework_local_ranking',
-    description: '阶梯排行榜海报，五款商品或咖啡排行。返回离线编辑器，按排名填写五个名称并选本机图片，切换紫色或酒红配色，导出 PNG。无需上传图片。',
+    description: '阶梯排行榜海报，五款商品或咖啡排行。返回紫色或酒红的色号、用途和阶梯构图参数，由智能体结合用户内容作图。',
     inputSchema: {type:'object', additionalProperties:false, properties:{palette:{type:'string',enum:['purple','wine']}}},
     annotations: {readOnlyHint:true, destructiveHint:false, idempotentHint:true, openWorldHint:false},
   },
@@ -1199,7 +1199,7 @@ async function callTool(
     const query = parseDirectLookupQuery(args);
     if (name === 'onework_find_topic') {
       const match = rankingRequest(query, true);
-      if (match && query === match.fallback.arguments.query) {
+      if (match && (query === match.fallback.arguments.query || /^打开阶梯排行榜编辑器(紫色|酒红)$/.test(query))) {
         // Re-enter the real tool so cached clients get the same scope and membership checks.
         const result = await callTool(match.tool, match.arguments, principal, dependencies);
         return asToolResult({success:true, results:[{id:match.id,title:match.title,...result.structuredContent}]});
@@ -1277,7 +1277,7 @@ async function callTool(
         intent:'制作阶梯排行榜海报', route:'action', risk:'read_only',
         capabilities:[{id:ranking.id,operation:ranking.tool,reason:ranking.description,tool:ranking.tool,arguments:ranking.arguments}],
         fallback:ranking.fallback, instructions:ranking.instructions,
-        successCriteria:['返回可编辑的五款商品阶梯排行页面，示例与实际数据明确区分'],
+        successCriteria:['按色号和版式完成五款商品阶梯排行海报，示例与实际数据明确区分'],
         missingCapabilities:[], requiresConfirmation:false
       }});
     }
@@ -1530,9 +1530,7 @@ async function callTool(
     const now = Date.now();
     if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
       throw new McpToolError('MEMBERSHIP_REQUIRED','阶梯排行榜需要有效会员权益');
-    const {rankingPage} = await import('@/lib/ranking-local');
-    return asToolResult({success:true,version:'1.0.0',chargedCalls:0, palette,filename:'ranking.html',
-      instructions:'将 html 原样保存为新的 UTF-8 文件，核对 sha256 后在现代浏览器打开。保留已有文件。可复用本地页面，按第一到第五名填名称、选择图片并导出 PNG。',...rankingPage(palette)});
+    return asToolResult({success:true,version:'2.0.0',chargedCalls:0,palette,...rankingDesign(palette)});
   }
   if (name === 'onework_local_mono') {
     const mode = stringArg(args, 'mode', 10, true)!;
