@@ -184,7 +184,7 @@ class McpTimeoutError extends Error {
 const TOOLS = [
   {
     name:'onework_design_d002',
-    description:'调用 D002 当配色走进生活。用户已选款时传 templateId，海报二号对应海报02。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
+    description:'调用 D002 当配色走进生活。用户已选款时传 templateId，海报一号对应海报01。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
     inputSchema:{type:'object',additionalProperties:false,properties:{templateId:{type:'string',enum:Object.values(templateIds)},format:{type:'string',enum:['poster','ppt','cover']}}},
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },
@@ -1548,7 +1548,7 @@ async function callTool(
 
   if (name === d002.tool) {
     const selected = typeof args.templateId==='string' ? numberedDesign(args.templateId) : undefined;
-    if (args.templateId!==undefined && (!selected || (args.format!==undefined && args.format!==(selected==='market'?'poster':selected))))
+    if (args.templateId!==undefined && (!selected || (args.format!==undefined && args.format!==selected)))
       throw new McpRpcError(-32602,'Invalid or conflicting D002 template');
     const format = selected ?? args.format;
     if (Object.keys(args).some(key=>key!=='format' && key!=='templateId') || (format!==undefined && !selected && format!=='poster' && format!=='ppt' && format!=='cover'))
@@ -1557,14 +1557,14 @@ async function callTool(
     const now = Date.now();
     if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
       throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
-    if (format===undefined || (format==='poster' && !selected)) {
-      const options=Object.entries(designs).flatMap(([key,value])=>format && value.name!=='海报'?[]:[{id:templateIds[key as keyof typeof templateIds],name:value.reference}]);
-      const question=format?'想用海报01的海风音乐节风格，还是海报02的咖啡市集风格？':'想用这组配色做海报、PPT，还是封面？';
+    if (format===undefined) {
+      const options=Object.entries(designs).flatMap(([key,value])=>[{id:templateIds[key as keyof typeof templateIds],name:value.reference}]);
+      const question='想用这组配色做海报、PPT，还是封面？';
       return asToolResult({success:true,needsSelection:true,options,question,
         instructions:'只问缺失的信息，保留已给的内容。结合上一轮类型理解口头选款，按对应 templateId 再调用。无需点击或复制。'});
     }
-    if(format!=='market' && format!=='poster' && format!=='ppt' && format!=='cover') throw new McpRpcError(-32602,'Invalid design');
-    const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,templateId:templateIds[format],format:format==='market'?'poster':format,design:designs[format]});
+    if(format!=='poster' && format!=='ppt' && format!=='cover') throw new McpRpcError(-32602,'Invalid design');
+    const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,templateId:templateIds[format],format,design:designs[format]});
     const image = await readReference(process.cwd()+'/src/lib/d002-images/'+format+'.jpg');
     result.content.push({type:'image',mimeType:'image/jpeg',data:image.toString('base64')});
     return result;

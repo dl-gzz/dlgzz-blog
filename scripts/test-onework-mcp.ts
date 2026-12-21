@@ -918,17 +918,11 @@ async function main() {
         assert.ok(!design.html);
       }
     }
-    for(const args of [{},{format:'poster'}]){
-      const menu=await lookupRanking('onework_design_d002',args);
-      assert.equal(menu.needsSelection,true);
-      assert.equal((menu.options as unknown[]).length,args.format?2:4);
-    }
-    for(const query of ['我想用这个配色做海报02','海报二号','D002 海报02']){
-      const data=await lookupRanking('onework_find_topic',{query});
-      const chosen=asRecord((data.results as unknown[])[0]);
-      assert.equal(chosen.templateId,'海报02');
-      assert.equal(asRecord(chosen.design).reference,'周末咖啡市集');
-    }
+    const menu=await lookupRanking('onework_design_d002',{});
+    assert.equal(menu.needsSelection,true);
+    assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01']);
+    assert.equal((await lookupRanking('onework_design_d002',{format:'poster'})).templateId,'海报01');
+    assert.ok('error' in asRecord((await request(205,'tools/call',{name:'onework_design_d002',arguments:{templateId:'海报02'}})).response));
     for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
       const direct=await lookupRanking('onework_design_d002',{templateId});
       assert.equal(direct.format,format);
@@ -942,7 +936,7 @@ async function main() {
       assert.deepEqual((topic.results as unknown[])[0],direct);
     }
     const {isD002}=await import('@/lib/d002');
-    assert.ok(isD002('002配色、海报01') && !isD002('002配色、海报99') && !isD002('D002-99') && !isD002('D002-01 D002-02'));
+    assert.ok(isD002('002配色、海报01') && !isD002('海报二号') && !isD002('海报02') && !isD002('D002-99') && !isD002('D002-01 D002-02'));
     const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用酒红阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
     assert.equal(route.route,'action');
     assert.equal(asRecord((route.capabilities as unknown[])[0]).operation,'onework_local_ranking');

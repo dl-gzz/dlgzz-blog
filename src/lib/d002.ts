@@ -1,4 +1,4 @@
-export const templateIds = {poster:'海报01',market:'海报02',ppt:'PPT01',cover:'封面01'} as const;
+export const templateIds = {poster:'海报01',ppt:'PPT01',cover:'封面01'} as const;
 const legacy:Partial<Record<keyof typeof templateIds,string>> = {poster:'D002-01',ppt:'D002-02',cover:'D002-03'};
 const labelPattern = /(?:^|[^a-z0-9_])((?:D?002配色[·、，, ]*|D002 +)?(?:海报|PPT|封面|杂志)0[0-9]+)(?![a-z0-9_])/gi;
 export function numberedDesign(id:string) {
@@ -27,11 +27,6 @@ export const designs = {
     name:'海报', reference:'海风音乐节平面原稿', output:'1080×1440 PNG',
     colors:'青绿铺底，柠檬黄做大焦点，奶油白做标题和插画高光。',
     layout:'上方是有力度的手写标题，中间主体占约三分之二，细密的曲线和纹理围绕黄色焦点形成动势。下方横排活动信息。按主题重画主物，保留插画细节和纸张质感，不画灯箱或街景。'
-  },
-  market:{
-    name:'海报',reference:'周末咖啡市集',output:'1080×1440 PNG',
-    colors:'青绿背景，柠檬黄圆形焦点，奶油白线描和标题。',
-    layout:'顶部手写标题，中央主体叠在圆形背光上，两侧延展小场景，下方用细线水纹引出活动信息。按新主题替换主物和环境。'
   },
   ppt:{
     name:'PPT', reference:'季度汇报第四版横版原页', output:'16:9 可编辑 PPTX',
