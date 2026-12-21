@@ -49,8 +49,11 @@ export function designKind(text:string):keyof typeof designs {
 }
 
 export function selection(text:string):{templateId?:string,format?:string} {
+  const compact=text.normalize('NFKC').replace(/配色(?:002|零零二)/g,'配色').replace(/\s/g,'');
+  if (/palette|(?:只|仅)(?:想|需要|要|取|看|给我|使用|用|拿|参考|借用|提供){0,3}(?:这[套组个])?(?:配色|色号|色卡|颜色)|不(?:想|需要)?(?:使用|套用|套|用|要|参考)(?:任何|你们的|这个|原)?模板|(?:版式|排版|布局|构图)(?:自由|自己|自行)/i.test(compact))
+    return {format:'palette'};
   const exact=numberedDesign(labels(text)[0] ?? text.match(/D002-\d+/i)?.[0] ?? '');
   if(exact)return {templateId:templateIds[exact]};
-  if(!/海报|poster|封面|杂志|雜誌|cover|magazine|ppt|演示文稿|幻灯片|汇报页|slides/i.test(text))return {};
+  if(!/海报|poster|封面|杂志|雜誌|cover|magazine|ppt|演示文稿|幻灯片|汇报页|slides/i.test(text))return /色号|色卡|色值/.test(text)?{format:'palette'}:{};
   return {format:designKind(text)};
 }

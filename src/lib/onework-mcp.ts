@@ -184,8 +184,8 @@ class McpTimeoutError extends Error {
 const TOOLS = [
   {
     name:'onework_design_d002',
-    description:'调用 D002 当配色走进生活。用户已选款时传 templateId，海报一号对应海报01。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
-    inputSchema:{type:'object',additionalProperties:false,properties:{templateId:{type:'string',enum:Object.values(templateIds)},format:{type:'string',enum:['poster','ppt','cover']}}},
+    description:'调用 D002 当配色走进生活。仅取色卡、色号或自由排版时传 format=palette，仅返回三色。用户已选款时传 templateId，海报一号对应海报01。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
+    inputSchema:{type:'object',additionalProperties:false,properties:{templateId:{type:'string',enum:Object.values(templateIds)},format:{type:'string',enum:['poster','ppt','cover','palette']}}},
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },
   {
@@ -1291,7 +1291,7 @@ async function callTool(
         intent:d002.title, route:'action', risk:'read_only',
         capabilities:[{id:d002.id,operation:d002.tool,tool:d002.tool,arguments:selection(goal),reason:d002.title}],
         fallback:{tool:'onework_find_topic',arguments:{query:selection(goal).templateId ?? ('D002 '+(selection(goal).format ?? ''))}},
-        instructions:'先调用工具。返回问题时仅追问缺失选项，已有明确选款则按原稿制作。',successCriteria:['交付符合 D002 的海报、封面或演示文稿'],
+        instructions:'先调用工具。返回问题时仅追问缺失选项，已有明确选款则按原稿制作。',successCriteria:['按需交付 D002 三色或设计成品'],
         missingCapabilities:[],requiresConfirmation:false
       }});
     }
@@ -1551,17 +1551,20 @@ async function callTool(
     if (args.templateId!==undefined && (!selected || (args.format!==undefined && args.format!==selected)))
       throw new McpRpcError(-32602,'Invalid or conflicting D002 template');
     const format = selected ?? args.format;
-    if (Object.keys(args).some(key=>key!=='format' && key!=='templateId') || (format!==undefined && !selected && format!=='poster' && format!=='ppt' && format!=='cover'))
+    if (Object.keys(args).some(key=>key!=='format' && key!=='templateId') || (format!==undefined && !selected && format!=='poster' && format!=='ppt' && format!=='cover' && format!=='palette'))
       throw new McpRpcError(-32602,'Invalid D002 format');
     const access = await dependencies.getAccountAccess(principal.userId);
     const now = Date.now();
     if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
       throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
+    if (format==='palette')
+      return asToolResult({success:true,chargedCalls:0,id:d002.id,format,palette:d002.palette});
     if (format===undefined) {
-      const options=Object.entries(designs).flatMap(([key,value])=>[{id:templateIds[key as keyof typeof templateIds],name:value.reference}]);
-      const question='想用这组配色做海报、PPT，还是封面？';
+      const templates=Object.entries(designs).flatMap(([key,value])=>[{id:templateIds[key as keyof typeof templateIds],name:value.reference}]);
+      const options=[...templates,{id:'palette',name:'仅使用配色',format:'palette'}];
+      const question='想只用这组颜色，还是套用海报、PPT 或封面模板？';
       return asToolResult({success:true,needsSelection:true,options,question,
-        instructions:'只问缺失的信息，保留已给的内容。结合上一轮类型理解口头选款，按对应 templateId 再调用。无需点击或复制。'});
+        instructions:'只问缺失的信息，保留已给的内容。只用颜色时传 format=palette，不传 templateId。选模板时结合上一轮类型理解口头选款，按对应 templateId 再调用。无需点击或复制。'});
     }
     if(format!=='poster' && format!=='ppt' && format!=='cover') throw new McpRpcError(-32602,'Invalid design');
     const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,templateId:templateIds[format],format,design:designs[format]});
@@ -1873,7 +1876,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。调用 D002 时保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。调用 D002 时只要颜色或自由排版则传 format=palette，否则保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装则调用一次 onework_local_mono（mode=skill），获准后自动安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };

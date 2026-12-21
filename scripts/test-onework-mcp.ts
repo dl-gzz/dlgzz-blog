@@ -926,7 +926,14 @@ async function main() {
     const spoken=await lookupRanking('onework_find_topic',{query:'配色002，PPT一号'});
     assert.equal(asRecord((spoken.results as unknown[])[0]).templateId,'PPT01');
     assert.equal(menu.needsSelection,true);
-    assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01']);
+    assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01','palette']);
+    const colors=successResult((await request(204,'tools/call',{name:'onework_design_d002',arguments:{format:'palette'}})).response);
+    assert.equal((colors.content as unknown[]).length,1);
+    assert.deepEqual(colors.structuredContent,{success:true,chargedCalls:0,id:'D002',format:'palette',palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'}});
+    for(const query of ['配色002的色号','配色002 仅使用配色','用配色002做海报，版式自由发挥','用配色002做PPT，不套模板','D002 palette']){
+      const hit=await lookupRanking('onework_find_topic',{query});
+      assert.deepEqual(hit.results,[colors.structuredContent]);
+    }
     assert.equal((await lookupRanking('onework_design_d002',{format:'poster'})).templateId,'海报01');
     assert.ok('error' in asRecord((await request(205,'tools/call',{name:'onework_design_d002',arguments:{templateId:'海报02'}})).response));
     for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
