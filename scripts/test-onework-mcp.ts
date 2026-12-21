@@ -922,7 +922,7 @@ async function main() {
     for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
       const direct=await lookupRanking('onework_design_d002',{templateId});
       assert.equal(direct.format,format);
-      const label=['002配色·海报01','002配色·PPT01','002配色·封面01'][Number(templateId.slice(-1))-1];
+      const label=['海报01','PPT01','封面01'][Number(templateId.slice(-1))-1];
       assert.equal(direct.templateId,label);
       const named=await lookupRanking('onework_find_topic',{query:'调用'+label+'，主题是杂志展'});
       assert.deepEqual((named.results as unknown[])[0],direct);

@@ -1,8 +1,8 @@
-export const templateIds = {poster:'002配色·海报01',ppt:'002配色·PPT01',cover:'002配色·封面01'} as const;
+export const templateIds = {poster:'海报01',ppt:'PPT01',cover:'封面01'} as const;
 const legacy = {poster:'D002-01',ppt:'D002-02',cover:'D002-03'};
-const labelPattern = /(?:^|[^a-z0-9_])(D?002配色[·、，, ]*(?:海报|PPT|封面|杂志) *[0-9]+)/gi;
+const labelPattern = /(?:^|[^a-z0-9_])((?:D?002配色[·、，, ]*|D002 +)?(?:海报|PPT|封面|杂志)0[0-9]+)(?![a-z0-9_])/gi;
 export function numberedDesign(id:string) {
-  const label=id.toUpperCase().replace(/^D?002配色[·、，, ]*/,'002配色·').replace('杂志','封面').replace(/ /g,'');
+  const label=id.toUpperCase().replace(/^(?:D?002配色[·、，, ]*|D002 +)/,'').replace('杂志','封面').replace(/ /g,'');
   return (Object.keys(templateIds) as (keyof typeof templateIds)[]).find(k=>templateIds[k]===label || legacy[k]===label);
 }
 function labels(query:string) {
