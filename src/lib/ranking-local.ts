@@ -43,3 +43,20 @@ document.oninput=draw;draw();el('save').onclick=()=>{draw();const a=document.cre
 </script></html>`;
   return {html, sha256:createHash('sha256').update(html).digest('hex')};
 }
+
+// Match design requests only. A ranking alone is not evidence of design intent.
+export function rankingRequest(input: string, topic = false) {
+  const q = input.normalize('NFKC').replace(/\s/g, '');
+  if (/D\d+|销量|销售额|营收|真实数据|市场份额|查询|统计|分析|数据源|行业报告|全国|占比|选择率|趋势|同比|环比|前十|十款|[六七八九]款/i.test(q)) return;
+  if (!/排行|榜单|排名|人气榜/.test(q)) return;
+  if (!/阶梯|版式|配色|排行榜编辑器|排行海报|排行榜海报/.test(q)
+    && !(topic && /咖啡人气排行榜|咖啡排行榜/.test(q))) return;
+  const palette = /酒红|米白/.test(q) ? 'wine' : 'purple';
+  const query = '打开阶梯排行榜编辑器' + (palette === 'wine' ? '酒红' : '紫色');
+  return {
+    id:'ranking-local', title:'阶梯排行榜海报编辑器', tool:'onework_local_ranking',
+    arguments:{palette}, fallback:{tool:'onework_find_topic',arguments:{query}},
+    description:'五款商品按 4、2、1、3、5 排版，咖啡示例不代表真实排名。此工具不提供销售数据。',
+    instructions:'制作海报时使用指定工具。客户端未列出该工具时用 fallback 调用旧入口取编辑器。无数据时保留排名示例标注或请用户提供五款商品顺序，不自行补造销量。'
+  } as const;
+}

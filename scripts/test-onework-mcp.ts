@@ -893,10 +893,23 @@ async function main() {
     assert.equal((await getQuote({mode:'install',confirmation:'yes'})).code,'CONFIRMATION_INVALID');
     const release = await getQuote({mode:'install',query:'D001',confirmation:prompt.confirmation});
     await verifyQuoteRelease(release);
+    const lookupRanking = async (name:string,args:Record<string,unknown>) =>
+      asRecord(successResult((await request(203,'tools/call',{name,arguments:args})).response).structuredContent);
+    const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用紫色阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
+    assert.equal(route.route,'action');
+    assert.equal(asRecord((route.capabilities as unknown[])[0]).operation,'onework_local_ranking');
+    const topic=await lookupRanking('onework_find_topic',{query:'咖啡人气排行榜'});
+    assert.equal(asRecord((topic.results as unknown[])[0]).tool,'onework_local_ranking');
+    const {rankingRequest}=await import('@/lib/ranking-local');
+    assert.equal(rankingRequest('按真实销量统计咖啡排行榜'),undefined);
+    assert.equal(rankingRequest('D001 阶梯排行榜'),undefined);
     for(const palette of ['purple','wine']){
       const reply=await request(203,'tools/call',{name:'onework_local_ranking',arguments:{palette}});
       const data=asRecord(successResult(reply.response).structuredContent);
       assert.equal(data.palette,palette);
+      const fallback=rankingRequest(palette==='wine'?'酒红阶梯排行榜':'紫色阶梯排行榜')!.fallback;
+      const legacy=await lookupRanking(fallback.tool,fallback.arguments);
+      assert.equal(asRecord((legacy.results as unknown[])[0]).sha256,data.sha256);
       assert.equal(createHash('sha256').update(String(data.html)).digest('hex'),data.sha256);
     }
     for(const mode of ['run','install','skill']){

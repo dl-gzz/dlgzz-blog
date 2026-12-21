@@ -19,6 +19,7 @@ import {
 import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
+import { rankingRequest } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
 import {
   type SemanticQueryMode,
@@ -1196,6 +1197,15 @@ async function callTool(
 
   if (name === 'onework_find_courseware' || name === 'onework_find_topic') {
     const query = parseDirectLookupQuery(args);
+    if (name === 'onework_find_topic') {
+      const match = rankingRequest(query, true);
+      if (match && query === match.fallback.arguments.query) {
+        // Re-enter the real tool so cached clients get the same scope and membership checks.
+        const result = await callTool(match.tool, match.arguments, principal, dependencies);
+        return asToolResult({success:true, results:[{id:match.id,title:match.title,...result.structuredContent}]});
+      }
+      if (match) return asToolResult({success:true,results:[match]});
+    }
     const origin = getBaseUrl();
     const topics = findServiceTopics(query, origin);
     if (name === 'onework_find_topic') {
@@ -1260,6 +1270,16 @@ async function callTool(
       typeof args.executionRequested !== 'boolean'
     ) {
       throw new McpRpcError(-32602, 'executionRequested must be a boolean');
+    }
+    const ranking = rankingRequest(goal);
+    if (ranking && !kind && !skillId) {
+      return asToolResult({success:true,resolution:{
+        intent:'制作阶梯排行榜海报', route:'action', risk:'read_only',
+        capabilities:[{id:ranking.id,operation:ranking.tool,reason:ranking.description,tool:ranking.tool,arguments:ranking.arguments}],
+        fallback:ranking.fallback, instructions:ranking.instructions,
+        successCriteria:['返回可编辑的五款商品阶梯排行页面，示例与实际数据明确区分'],
+        missingCapabilities:[], requiresConfirmation:false
+      }});
     }
     const result = await dependencies.resolveCapability(
       {
