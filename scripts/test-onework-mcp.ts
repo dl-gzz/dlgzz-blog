@@ -906,6 +906,15 @@ async function main() {
       for (const [name,args] of [['onework_design_d002',op.arguments],['onework_find_topic',{query:goal}],['onework_find_topic',asRecord(route.fallback).arguments]] as const) {
         const response=successResult((await request(205,'tools/call',{name,arguments:args})).response);
         const content=response.content as unknown[];
+        if(format!=='poster'){
+          const data=asRecord(response.structuredContent);
+          const menu=data.results?asRecord((data.results as unknown[])[0]):data;
+          assert.equal(menu.needsSelection,true);
+          assert.equal(content.length,1);
+          assert.match(String(menu.question),/哪个编号/);
+          assert.equal((menu.options as unknown[]).length,2);
+          continue;
+        }
         assert.equal(content.length,2);
         const image=asRecord(content[1]);
         assert.equal(image.type,'image');
@@ -919,7 +928,7 @@ async function main() {
       }
     }
     const menu=await lookupRanking('onework_design_d002',{});
-    for(const query of ['配色002','配色零零二']){
+    for(const query of ['配色002','配色零零二','打开002']){
       const first=await lookupRanking('onework_find_topic',{query});
       assert.equal(asRecord((first.results as unknown[])[0]).needsSelection,true);
     }
@@ -929,12 +938,13 @@ async function main() {
     assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01','palette']);
     const colors=successResult((await request(204,'tools/call',{name:'onework_design_d002',arguments:{format:'palette'}})).response);
     assert.equal((colors.content as unknown[]).length,1);
-    assert.deepEqual(colors.structuredContent,{success:true,chargedCalls:0,id:'D002',format:'palette',palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'}});
+    assert.deepEqual(colors.structuredContent,{success:true,chargedCalls:0,id:'D002',referenceUrl:'https://www.dlgzz.com/d002/index.html',format:'palette',palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'}});
     for(const query of ['配色002的色号','配色002 仅使用配色','用配色002做海报，版式自由发挥','用配色002做PPT，不套模板','D002 palette']){
       const hit=await lookupRanking('onework_find_topic',{query});
       assert.deepEqual(hit.results,[colors.structuredContent]);
     }
-    assert.equal((await lookupRanking('onework_design_d002',{format:'poster'})).templateId,'海报01');
+    assert.equal((await lookupRanking('onework_design_d002',{format:'poster'})).needsSelection,true);
+    assert.equal(menu.referenceUrl,'https://www.dlgzz.com/d002/index.html');
     assert.ok('error' in asRecord((await request(205,'tools/call',{name:'onework_design_d002',arguments:{templateId:'海报02'}})).response));
     for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
       const direct=await lookupRanking('onework_design_d002',{templateId});
