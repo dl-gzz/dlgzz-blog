@@ -5,17 +5,28 @@ export function isD002(query: string) {
 
 export const d002 = {
   id:'D002', title:'当配色走进生活', tool:'onework_design_d002' as const,
-  palette:{background:'#FFFBDC',main:'#78C6C4',accent:'#E8E760',ink:'#123C40'},
-  instructions:'使用本次对话中的原文和素材，默认海报，明确要求演示文稿时用PPT。缺少主题才询问。调用本机可用的绘图或演示工具，交付PNG或可编辑PPTX，勿返回白板或参数代替成品。无法生成时说明限制。保留原文事实，不杜撰日期、地点或数据。导出前核对文字、数字、裁切和对比度。',
-  typography:'中文粗黑体标题，中黑体正文，奶油底深青字，黄色只点亮一个焦点。长标题优先语义换行，不压扁字形。',
+  palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'},
+  instructions:'先按三色和各自用途分配画面，再看所附唯一原稿的构图、质感和层次，用对话中的新内容创作。不要复制示例文字、品牌或数据。核对文案和可读性，使用可用工具直接交付文件，不返回白板。若无法生成请说明。'
+};
+export const designs = {
   poster:{
-    canvas:[1080,1440], margin:64,
-    layout:'顶部约四分之一放主标题，字号116px起，最多两行。中段用青绿主体占画宽约七成，背景留奶油色。底部左对齐排时间地点等，字号40px。用独立文字图层排字。',
-    reference:'海风音乐节用青绿海浪托起一轮柠檬黄太阳。按新主题替换主物和点睛物，保留简洁平面插画、大色块和轻微纸纹。'
+    name:'海报', reference:'海风音乐节平面原稿', output:'1080×1440 PNG',
+    colors:'青绿铺底，柠檬黄做大焦点，奶油白做标题和插画高光。',
+    layout:'上方是有力度的手写标题，中间主体占约三分之二，细密的曲线和纹理围绕黄色焦点形成动势。下方横排活动信息。按主题重画主物，保留插画细节和纸张质感，不画灯箱或街景。'
   },
   ppt:{
-    canvas:[1920,1080],margin:108,
-    layout:'每页一句结论，标题44pt，正文24pt。左侧四成放核心信息，右侧六成放图表或主题图。图表、文字可编辑。',
-    reference:'季度汇报左侧突出增长数字，右侧青绿柱形中用黄标出重点月份。没有数据就用图文，不虚构图表。'
+    name:'PPT', reference:'季度汇报第四版横版原页', output:'16:9 可编辑 PPTX',
+    colors:'奶油白铺底，青绿显示常规数据，柠檬黄强调一项重点。文字用深青色保证对比度。',
+    layout:'左上放结论标题，左四成突出关键数字及说明，右六成放可编辑图表。留足空白，无数据改用图文。保留横版整页，不加设备外框。'
+  },
+  cover:{
+    name:'封面', reference:'这个冬天穿什么人物封面', output:'1080×1440 PNG',
+    colors:'奶油白背景，青绿作为人物服装主色，柠檬黄点缀配饰。大字用深青色。',
+    layout:'杂志式三层构图。左上超大刊头，人物全身居中偏右，自然跨步、反向摆臂，前景粗体标题横过衣摆，避开脸部。保持窄边距，字形不压扁。'
   }
 };
+export function designKind(text:string):keyof typeof designs {
+  if (/封面|杂志|雜誌|cover|magazine/i.test(text)) return 'cover';
+  if (/ppt|演示文稿|幻灯片|汇报页|slides/i.test(text)) return 'ppt';
+  return 'poster';
+}

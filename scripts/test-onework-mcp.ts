@@ -896,25 +896,29 @@ async function main() {
     await verifyQuoteRelease(release);
     const lookupRanking = async (name:string,args:Record<string,unknown>) =>
       asRecord(successResult((await request(203,'tools/call',{name,arguments:args})).response).structuredContent);
-    for (const [name,args] of [['onework_design_d002',{}],['onework_find_topic',{query:'D002'}]] as const) {
-      const response = successResult((await request(205,'tools/call',{name,arguments:args})).response);
-      const images = (response.content as unknown[]).slice(1).map(asRecord);
-      assert.equal(images.length,4);
-      for (const image of images) {
+    for (const [label,format] of [['海报','poster'],['PPT','ppt'],['封面','cover'],['杂志','cover']] as const) {
+      const goal='调用D002做'+label;
+      const route=asRecord((await lookupRanking('onework_resolve_capability',{goal})).resolution);
+      const op=asRecord((route.capabilities as unknown[])[0]);
+      assert.equal(op.operation,'onework_design_d002');
+      assert.deepEqual(op.arguments,{format});
+      const expected=(await import('node:fs')).readFileSync('src/lib/d002-images/'+format+'.jpg');
+      for (const [name,args] of [['onework_design_d002',{format}],['onework_find_topic',{query:goal}],['onework_find_topic',asRecord(route.fallback).arguments]] as const) {
+        const response=successResult((await request(205,'tools/call',{name,arguments:args})).response);
+        const content=response.content as unknown[];
+        assert.equal(content.length,2);
+        const image=asRecord(content[1]);
         assert.equal(image.type,'image');
         assert.equal(image.mimeType,'image/jpeg');
-        assert.equal(Buffer.from(String(image.data),'base64').readUInt16BE(),0xffd8);
+        assert.deepEqual(Buffer.from(String(image.data),'base64'),expected);
+        const body=asRecord(response.structuredContent);
+        const design=body.results ? asRecord((body.results as unknown[])[0]) : body;
+        assert.equal(design.format,format);
+        assert.deepEqual(design.palette,{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'});
+        assert.ok(!design.html);
       }
     }
-    const design=await lookupRanking('onework_design_d002',{});
-    assert.equal(asRecord(design.palette).main,'#78C6C4');
-    assert.ok(design.ppt && design.poster && !design.html);
-    const found=await lookupRanking('onework_find_topic',{query:'D002'});
-    assert.deepEqual((found.results as unknown[])[0],design);
-    for (const goal of ['调用D002做海报','用d002做PPT']) {
-      const res=asRecord((await lookupRanking('onework_resolve_capability',{goal})).resolution);
-      assert.equal(asRecord((res.capabilities as unknown[])[0]).operation,'onework_design_d002');
-    }
+    assert.equal((await lookupRanking('onework_design_d002',{})).format,'poster');
     const route=asRecord((await lookupRanking('onework_resolve_capability',{goal:'用酒红阶梯版式，帮我做一张五款咖啡的人气排行榜。'})).resolution);
     assert.equal(route.route,'action');
     assert.equal(asRecord((route.capabilities as unknown[])[0]).operation,'onework_local_ranking');
