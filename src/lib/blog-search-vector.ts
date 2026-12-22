@@ -1,3 +1,4 @@
+import { listed } from '@/lib/content-state';
 /**
  * 基于 pgvector 的博客语义搜索（含关键词兜底）
  * 使用智谱 embedding-3（512 维，中文效果更好，国内可访问）
@@ -95,7 +96,7 @@ export async function searchBlogContent(
 ): Promise<BlogSearchResult[]> {
   // An old vector row may predate a change from free to paid. Filter against
   // this release's catalog before selecting any article text on either path.
-  const publicIds = publicBlogEmbeddingIds(blogSource.getPages('zh'));
+  const publicIds = publicBlogEmbeddingIds(await listed(blogSource.getPages('zh')));
   if (!publicIds.length) return [];
   // 1. 尝试向量搜索
   try {

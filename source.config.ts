@@ -102,5 +102,6 @@ export const blog = defineCollections({
     whiteboard_prompt: z.string().optional(), // 安装到本地白板的生成指令
     whiteboard_category: z.string().optional(), // 白板课件分类，如 education
     tool_actions: z.any().optional(), // 文章工具动作：安装、下载、对话
+    tools: z.array(z.string()).optional(),
   }),
 });

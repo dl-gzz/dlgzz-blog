@@ -1,3 +1,4 @@
+import { publication, visiblePost } from '@/lib/content-state';
 /**
  * 博客文章 AI 问答 API
  * 方案 A: 全文上下文
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
     // 获取文章元数据
     const post = blogSource.getPage([slug], locale);
 
-    if (!post || !post.data.published) {
+    if (!post || !visiblePost(post,(await publication()).article) || !post.data.published) {
       return NextResponse.json(
         { error: '文章不存在' },
         { status: 404 }

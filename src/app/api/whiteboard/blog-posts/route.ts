@@ -1,3 +1,4 @@
+import { listed } from '@/lib/content-state';
 import { type NextRequest, NextResponse } from 'next/server';
 import { blogSource } from '@/lib/source';
 import { listCoursewareMdxPosts } from '@/lib/courseware-mdx';
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
   try {
     const locale = request.nextUrl.searchParams.get('locale') || 'zh';
 
-    const localePosts = blogSource.getPages(locale);
+    const localePosts = await listed(blogSource.getPages(locale));
     const publishedPosts = localePosts
       .filter((post) => post.data.published)
       .sort(

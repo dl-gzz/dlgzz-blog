@@ -1,3 +1,4 @@
+import { listed } from '@/lib/content-state';
 import BlogGridWithPagination from '@/components/blog/blog-grid-with-pagination';
 import { websiteConfig } from '@/config/website';
 import { LOCALES } from '@/i18n/routing';
@@ -46,7 +47,7 @@ interface BlogListPageProps {
 
 export default async function BlogListPage({ params }: BlogListPageProps) {
   const { locale, page } = await params;
-  const localePosts = blogSource.getPages(locale);
+  const localePosts = await listed(blogSource.getPages(locale));
   const publishedPosts = localePosts.filter((post) => post.data.published);
   const sortedPosts = publishedPosts.sort((a, b) => {
     return new Date(b.data.date).getTime() - new Date(a.data.date).getTime();
@@ -68,3 +69,4 @@ export default async function BlogListPage({ params }: BlogListPageProps) {
     />
   );
 }
+export const dynamic = 'force-dynamic';

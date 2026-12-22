@@ -1,3 +1,4 @@
+import { articleTools } from '@/lib/directory-tools';
 import AllPostsButton from '@/components/blog/all-posts-button';
 import { BlogImageCarousel } from '@/components/blog/blog-image-carousel';
 import { ArticleChat } from '@/components/blog/article-chat';
@@ -35,13 +36,13 @@ import ReactMarkdown from 'react-markdown';
 import '@/styles/mdx.css';
 import { InlineTOC } from 'fumadocs-ui/components/inline-toc';
 
+import { visiblePost,publication,listed } from '@/lib/content-state';
 export const dynamic = 'force-dynamic';
 export const dynamicParams = true;
 export const revalidate = 0;
 
 async function getRelatedPosts(post: BlogType) {
-  const relatedPosts = blogSource
-    .getPages(post.locale)
+  const relatedPosts = (await listed(blogSource.getPages(post.locale)))
     .filter((p) => p.data.published)
     .filter((p) => p.slugs.join('/') !== post.slugs.join('/'))
     .sort(() => Math.random() - 0.5)
@@ -74,6 +75,7 @@ export async function generateMetadata({
 }: BlogPostPageProps): Promise<Metadata | undefined> {
   const { locale, slug } = await params;
   const slugSegments = toSlugSegments(slug);
+  if (!visiblePost({slugs:slugSegments},(await publication()).article)) notFound();
   const post = blogSource.getPage(slugSegments, locale);
   if (!post) {
     const dbPost = await getDatabasePostFromSlug(slugSegments, locale);
@@ -110,6 +112,7 @@ interface BlogPostPageProps {
 export default async function BlogPostPage(props: BlogPostPageProps) {
   const { locale, slug } = await props.params;
   const slugSegments = toSlugSegments(slug);
+  if (!visiblePost({slugs:slugSegments},(await publication()).article)) notFound();
   const post = blogSource.getPage(slugSegments, locale);
   if (!post) {
     const dbPost = await getDatabasePostFromSlug(slugSegments, locale);
@@ -195,6 +198,11 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
 
             <h1 className="text-4xl font-bold">{title}</h1>
             <p className="text-lg text-muted-foreground">{description}</p>
+            {articleTools(post.data.tools,(await publication()).directory).map(tool =>
+              <div key={tool.id} className="flex flex-wrap items-center gap-4 text-sm">
+                <a className="rounded-lg bg-blue-600 px-4 py-2 text-white" href={tool.url} target="_blank" rel="noopener noreferrer">{tool.name} 官网 ↗</a>
+                <LocaleLink className="text-blue-600" href={'/directory#'+tool.id}>查看相关教程 →</LocaleLink>
+              </div>)}
 
           </div>
 

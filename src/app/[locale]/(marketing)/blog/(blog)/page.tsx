@@ -1,3 +1,4 @@
+import { listed } from '@/lib/content-state';
 import BlogGridWithPagination from '@/components/blog/blog-grid-with-pagination';
 import { BlogColumnNav } from '@/components/blog/blog-column-nav';
 import { websiteConfig } from '@/config/website';
@@ -43,7 +44,7 @@ export default async function BlogPage({ params, searchParams }: BlogPageProps) 
     ? requestedColumn
     : undefined;
   if ((requestedColumn && !activeColumn) || (subcategory && !isBlogSubcategory(activeColumn, subcategory))) notFound();
-  const localePosts = blogSource.getPages(locale);
+  const localePosts = await listed(blogSource.getPages(locale));
   const publishedPosts = localePosts
     .filter((post) => post.data.published)
     .filter((post) => !activeColumn || post.data.column === activeColumn)
@@ -73,3 +74,4 @@ export default async function BlogPage({ params, searchParams }: BlogPageProps) 
     </>
   );
 }
+export const dynamic = 'force-dynamic';

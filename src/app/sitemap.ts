@@ -1,3 +1,4 @@
+import { publication, visiblePost } from '@/lib/content-state';
 import { websiteConfig } from '@/config/website';
 import { getLocalePathname } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
@@ -49,11 +50,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
   );
 
+  const {article}=await publication();
   // add paginated blog list pages
   routing.locales.forEach((locale) => {
     const posts = blogSource
       .getPages(locale)
-      .filter((post) => post.data.published);
+      .filter((post) => visiblePost(post,article) && post.data.published);
     const totalPages = Math.max(
       1,
       Math.ceil(posts.length / websiteConfig.blog.paginationSize)
@@ -71,7 +73,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   // add posts (single post pages)
   sitemapList.push(
-    ...blogSource.getPages().flatMap((post) =>
+    ...blogSource.getPages().filter(post=>visiblePost(post,article)).flatMap((post) =>
       routing.locales
         .filter((locale) => post.locale === locale)
         .map((locale) => ({
@@ -118,3 +120,4 @@ function getEntries(href: Href) {
     },
   }));
 }
+export const dynamic = 'force-dynamic';

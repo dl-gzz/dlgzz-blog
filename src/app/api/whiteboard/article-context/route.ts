@@ -1,3 +1,4 @@
+import { publication, visiblePost } from '@/lib/content-state';
 import { getDb } from '@/db';
 import { eduBlogPost, eduCourseware } from '@/db/schema';
 import {
@@ -118,7 +119,7 @@ export async function POST(request: NextRequest) {
         let title: string;
         let body: string;
         if (post) {
-          if (!post.data.published) {
+          if (!visiblePost(post,(await publication()).article) || !post.data.published) {
             warnings.push({ id: item.id, message: '文章不存在或尚未发布' });
             continue;
           }

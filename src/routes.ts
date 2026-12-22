@@ -37,6 +37,7 @@ export enum Routes {
   Whiteboard = '/whiteboard',
   AdminBots = '/admin/bots',
   AdminUsers = '/admin/users',
+  AdminContent = '/admin/content',
   AdminOneWork = '/admin/onework',
   SettingsProfile = '/settings/profile',
   SettingsBilling = '/settings/billing',
@@ -63,6 +64,7 @@ export const protectedRoutes = [
   // （额度由 src/lib/free-trial-quota.ts 按 IP 哈希限制，会员无限）
   Routes.AdminBots,
   Routes.AdminUsers,
+  Routes.AdminContent,
   Routes.AdminOneWork,
   Routes.SettingsProfile,
   Routes.SettingsBilling,

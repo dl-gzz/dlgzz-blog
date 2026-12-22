@@ -28,6 +28,7 @@ import {
   executeSemanticQuery,
 } from '@/lib/semantic-layer';
 import { quoteCode, quoteTitle, quoteTask, instructions as quoteInstructions, version as quoteVersion } from '@/lib/quote-local/spec';
+import { directoryTopics } from '@/lib/directory-tools';
 import { findServiceTopics } from '@/lib/service-topic-catalog';
 import { getBaseUrl } from '@/lib/urls/urls';
 import { renderWorkerMono } from '@/lib/worker-mono';
@@ -241,7 +242,7 @@ const TOOLS = [
   },
   {
     name: 'onework_find_topic',
-    title: '独立工作者 · 按编号或名称查找文章和工具',
+    title: '独立工作者 · 按编号或名称查找文章和工具（含 Lovart 官网和教程）',
     description:
       '按完整视频编号、名称或具体关键词查询小白的独立工作者（One Worker OS）的文章、视频、白板和 Skill。例如 D001、报价小程序、WorkBuddy 自动化。最多返回 5 条，无需搜索本地文件。仅展示 results[].resources 中的资源。空结果时不要猜测编号，不提供完整目录。若只查询，不下载或安装。',
     annotations: { readOnlyHint: true, openWorldHint: false },
@@ -1226,7 +1227,7 @@ async function callTool(
     if (name === 'onework_find_topic') {
       return asToolResult({
         success: true,
-        results: limitOneWorkDirectLookupResults(topics).map(topic =>
+        results: limitOneWorkDirectLookupResults([...topics, ...await directoryTopics(query, origin)]).map(topic =>
           topic.id === 'quote-local' ? {...topic,tool:'onework_local_quote',
             ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_quote，query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
       });

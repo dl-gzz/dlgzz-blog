@@ -13,7 +13,8 @@ import { createI18nSearchAPI } from 'fumadocs-core/search/server';
  * https://fumadocs.dev/docs/headless/search/orama#special-languages
  * https://docs.orama.com/open-source/supported-languages/using-chinese-with-orama
  */
-const searchAPI = createI18nSearchAPI('advanced', {
+import { publication,visiblePost } from '@/lib/content-state';
+const buildSearch = (live:boolean) => createI18nSearchAPI('advanced', {
   // Pass the i18n config for proper language detection
   i18n: docsI18nConfig,
 
@@ -33,7 +34,7 @@ const searchAPI = createI18nSearchAPI('advanced', {
     ),
     // Blog posts
     ...blogSource.getLanguages().flatMap(({ language, pages }) =>
-      pages.filter((page) => page.data.published).map((page) => ({
+      pages.filter((page) => visiblePost(page,live) && page.data.published).map((page) => ({
         title: page.data.title,
         description: page.data.description,
         // This index is shared by all visitors; only title and description
@@ -97,7 +98,10 @@ const searchAPI = createI18nSearchAPI('advanced', {
  * 3. Fumadocs core searchAPI get `locale` from searchParams, and pass it to the search API
  * https://github.com/fuma-nama/fumadocs/blob/dev/packages/core/src/search/orama/create-endpoint.ts#L19
  */
+let cached: {live:boolean;api:ReturnType<typeof buildSearch>} | undefined;
 export const GET = async (request: Request) => {
-  const response = await searchAPI.GET(request);
+  const live = (await publication()).article;
+  if (!cached || cached.live !== live) cached = {live,api:buildSearch(live)};
+  const response = await cached.api.GET(request);
   return response;
 };

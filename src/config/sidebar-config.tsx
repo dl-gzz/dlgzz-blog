@@ -59,6 +59,12 @@ export function getSidebarLinks(isAdmin = false): NestedMenuItem[] {
       authorizeOnly: ['admin'],
       items: [
         {
+          title: '内容管理',
+          icon: <NetworkIcon className="size-4 shrink-0" />,
+          href: Routes.AdminContent,
+          external: false,
+        },
+        {
           title: '会员发码与记录',
           icon: <NetworkIcon className="size-4 shrink-0" />,
           href: Routes.AdminOneWork,

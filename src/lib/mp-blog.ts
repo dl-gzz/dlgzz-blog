@@ -1,3 +1,4 @@
+import { listed, publication, visiblePost } from '@/lib/content-state';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
@@ -289,8 +290,7 @@ export async function getMiniappBlogPosts(
   subcategory?: string
 ) {
   const normalizedLocale = normalizeLocale(locale);
-  const posts = blogSource
-    .getPages(normalizedLocale)
+  const posts = (await listed(blogSource.getPages(normalizedLocale)))
     .filter((post) => post.data.published)
     .filter((post) => !column || post.data.column === column)
     .filter((post) => !subcategory || post.data.subcategory === subcategory)
@@ -339,7 +339,7 @@ export async function getMiniappBlogDetail(
   const normalizedLocale = normalizeLocale(locale);
   const normalizedSlug = slug.trim();
   const post = blogSource.getPage([normalizedSlug], normalizedLocale);
-  if (!post || !post.data.published) {
+  if (!post || !visiblePost(post,(await publication()).article) || !post.data.published) {
     return null;
   }
 
