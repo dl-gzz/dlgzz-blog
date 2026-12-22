@@ -1,3 +1,4 @@
+import { policies, disabled } from '@/lib/cms-resources';
 import {
   coursewareWhiteboardHref,
   getCourseware,
@@ -6,9 +7,15 @@ import { LocaleLink } from '@/i18n/navigation';
 import { Play } from 'lucide-react';
 import { WorkBuddySkillInstall } from './workbuddy-skill-install';
 
-export function CoursewareLaunch({ id }: { id: string }) {
+export async function CoursewareLaunch({ id }: { id: string }) {
   const courseware = getCourseware(id);
   if (!courseware) return null;
+  const rules = await policies();
+  if (disabled(rules, 'board:' + id))
+    return id === 'workbuddy-automation' &&
+      !disabled(rules, 'skill:workbuddy-automation') ? (
+      <WorkBuddySkillInstall />
+    ) : null;
 
   return (
     <section
@@ -18,7 +25,9 @@ export function CoursewareLaunch({ id }: { id: string }) {
       <p className="text-xs font-semibold tracking-wide text-blue-800 dark:text-blue-300">
         互动实验
       </p>
-      <h2 className="mt-2 text-xl font-semibold">{courseware.title}</h2>
+      <h2 className="mt-2 text-xl font-semibold">
+        {rules.find((a) => a.id === 'board:' + id)?.title ?? courseware.title}
+      </h2>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">
         {courseware.id === 'cao-chong'
           ? '把大象拖上船、画出吃水线，再用石头和台秤验证你的办法。'
@@ -34,7 +43,10 @@ export function CoursewareLaunch({ id }: { id: string }) {
             ? '在白板里做一次称象实验'
             : '在白板里打开课件'}
         </LocaleLink>
-        {courseware.id === 'workbuddy-automation' && <WorkBuddySkillInstall />}
+        {courseware.id === 'workbuddy-automation' &&
+          !disabled(rules, 'skill:workbuddy-automation') && (
+            <WorkBuddySkillInstall />
+          )}
       </div>
     </section>
   );

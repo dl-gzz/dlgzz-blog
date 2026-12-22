@@ -1,107 +1,735 @@
-import { publication, setLive } from '@/lib/content-state';
-import { directoryTopics } from '@/lib/directory-tools';
-import { canAccessHermesAdmin } from '@/lib/hermes-admin-access';
-import { getSession } from '@/lib/server';
-import { revalidatePath } from 'next/cache';
-import { notFound } from 'next/navigation';
-
-export async function ContentPanel() {
-  async function change(data: FormData) {
-    'use server';
-    if (!canAccessHermesAdmin((await getSession())?.user)) notFound();
-    const item = data.get('item');
-    const next = data.get('live');
-    if (
-      (item !== 'article' && item !== 'directory') ||
-      (next !== 'true' && next !== 'false')
+'use client';
+import type { Catalog, Entry } from '@/lib/cms';
+import { useState } from 'react';
+import { Search, Plus, ArrowUpRight, Globe2, FileText, X } from 'lucide-react';
+const field = 'w-full rounded-lg border bg-background px-3 py-2 text-sm';
+const btn =
+  'rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50';
+const primary =
+  'inline-flex items-center justify-center gap-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50';
+async function resize(file: File) {
+  if (
+    !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
+    file.size > 10000000
+  )
+    throw Error('请选择 10 MB 以内的 JPG、PNG 或 WebP');
+  const img = await createImageBitmap(file);
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 1440 / Math.max(img.width, img.height));
+  canvas.width = Math.max(1, img.width * scale);
+  canvas.height = Math.max(1, img.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  img.close();
+  return new Promise<Blob>((ok, no) =>
+    canvas.toBlob(
+      (b) => (b && b.size <= 1048576 ? ok(b) : no(Error('图片过大，请换一张'))),
+      'image/webp',
+      0.82
     )
-      notFound();
-    await setLive(item, next === 'true');
-    revalidatePath('/', 'layout');
+  );
+}
+export function ContentPanel({ initial }: { initial: Catalog }) {
+  const [c, set] = useState(initial),
+    [tab, T] = useState(0),
+    [q, Q] = useState(''),
+    [cat, C] = useState(''),
+    [tag, G] = useState(''),
+    [status, S] = useState(''),
+    [edit, E] = useState<Entry>(),
+    [busy, B] = useState(false),
+    [msg, M] = useState(''),
+    [pic, P] = useState(''),
+    [clear, R] = useState(false);
+  const tax = tab === 2 ? 'categories' : 'tags';
+  const rows = c.items.filter(
+    (i) =>
+      !i.deletedAt &&
+      i.kind === (tab ? 'site' : 'article') &&
+      (!cat || cat === i.category) &&
+      (!tag || i.tags.includes(tag)) &&
+      (!status || status === String(i.live)) &&
+      [i.title, i.summary, i.url, ...i.tags]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase())
+  );
+  function open(i?: Entry) {
+    P('');
+    R(false);
+    M('');
+    E(i);
   }
-  const state = await publication();
-  if (!state.available) return <p>数据库不可用，请稍后重试</p>;
-  const topics = await directoryTopics('Lovart', 'https://www.dlgzz.com');
+  async function send(op: Record<string, unknown>, file?: File) {
+    B(true);
+    M('');
+    try {
+      const data = new FormData();
+      data.set('op', JSON.stringify({ ...op, version: c.version }));
+      if (file?.size) data.set('image', await resize(file));
+      const res = await fetch('/api/admin/content', {
+        method: 'POST',
+        body: data,
+      });
+      const out = await res.json();
+      if (!res.ok) throw Error(out.error);
+      set(out);
+      open();
+      M(
+        op.action === 'save' && !op.id
+          ? '已存为草稿，确认后可上架'
+          : '已保存，下一次 MCP 查询生效'
+      );
+    } catch (e) {
+      M(e instanceof Error ? e.message : '保存失败');
+    } finally {
+      B(false);
+    }
+  }
+  const tabs = [
+    '文章',
+    '网站导航',
+    '分类',
+    '标签',
+    '管理 MCP',
+    '白板课件',
+    'Skill',
+    'MCP 知识库',
+    'MCP 工具',
+    '回收站',
+  ];
+  const kinds = ['board', 'skill', 'pack', 'tool'];
+  const assets = c.assets ?? [];
+  const trash = [
+    ...c.items
+      .filter((i) => i.deletedAt)
+      .map((i) => ({
+        ...i,
+        resource: false,
+        label: i.kind === 'article' ? '文章' : '网站导航',
+      })),
+    ...assets
+      .filter((i) => i.deletedAt)
+      .map((i) => ({
+        ...i,
+        resource: true,
+        label: tabs[5 + kinds.indexOf(i.id.split(':')[0])],
+      })),
+  ];
+  const shown = assets.filter(
+    (i) => !i.deletedAt && i.id.startsWith(kinds[tab - 5] + ':')
+  );
+  const resource = (
+    operation: string,
+    id: string,
+    extra: Record<string, unknown> = {}
+  ) => send({ action: 'resource', operation, id, ...extra });
+  const remove = (id: string, title: string, asset = false) => {
+    if (
+      confirm(
+        '将「' +
+          title +
+          '」移至回收站？该项将立即下架。移除网站会解除文章关联，恢复后需手动关联。'
+      )
+    )
+      void (asset ? resource('trash', id) : send({ action: 'trash', id }));
+  };
+  async function upload(file: File, id = '', original = '') {
+    if (file.size > 500000) return M('文件不能超过 500 KB');
+    const title = prompt(
+      '课件标题',
+      original || file.name.replace(/\.json$/i, '')
+    );
+    if (!title?.trim()) return;
+    try {
+      const board = await file.text();
+      JSON.parse(board);
+      await resource(id ? 'edit' : 'upload', id, { board, title });
+    } catch {
+      M('请选择有效的白板 JSON 文件');
+    }
+  }
+  const select = (
+    items: string[],
+    v: string,
+    change: (s: string) => void,
+    label: string
+  ) => (
+    <select
+      aria-label={label}
+      className={field + ' sm:w-auto'}
+      value={v}
+      onChange={(e) => change(e.target.value)}
+    >
+      <option value="">{label}</option>
+      {items.map((t) => (
+        <option key={t}>{t}</option>
+      ))}
+    </select>
+  );
   return (
-    <main className="mx-auto w-full max-w-4xl px-5 py-12">
-      <p className="text-sm font-medium text-blue-600">
-        独立工作者 · 管理工作台
-      </p>
-      <h1 className="mt-3 text-3xl font-bold">内容管理</h1>
-      <p className="mt-3 text-sm text-muted-foreground">
-        文章和导航可独立上下架。下架保留原稿，重新上架即可恢复。
-      </p>
-      <div className="mt-8 divide-y rounded-2xl border bg-card shadow-sm">
-        {(['directory', 'article'] as const).map((item) => {
-          const live = state[item];
-          const site = item === 'directory';
-          return (
-            <form
-              action={change}
-              key={item}
-              className="flex flex-wrap items-center gap-4 p-6"
+    <main className="mx-auto w-full max-w-6xl px-5 py-10 md:px-10">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <p className="mb-2 text-xs font-semibold tracking-widest text-blue-600">
+            独立工作者 / 管理工作台
+          </p>
+          <h1 className="text-3xl font-semibold">内容管理</h1>
+        </div>
+        {tab < 2 && (
+          <button
+            className={primary}
+            onClick={() =>
+              open({
+                id: '',
+                kind: tab ? 'site' : 'article',
+                title: '',
+                summary: '',
+                body: '',
+                tags: [],
+                category: cat || c.categories[0] || '',
+                links: [],
+                live: false,
+                url: '',
+              })
+            }
+          >
+            <Plus size={16} />
+            新建{tab ? '网站' : '文章'}
+          </button>
+        )}
+      </header>
+      <nav className="mt-7 flex flex-wrap gap-x-5 border-b">
+        {[0,1,5,6,7,8,2,3,4,9].map((k) => (
+          <button
+            key={tabs[k]}
+            className={
+              'whitespace-nowrap border-b-2 py-3 text-sm ' +
+              (tab === k
+                ? 'border-blue-600 font-semibold text-blue-600'
+                : 'border-transparent text-muted-foreground')
+            }
+            onClick={() => {
+              T(k);
+              Q('');
+              C('');
+              G('');
+              S('');
+              M('');
+            }}
+          >
+            {tabs[k]}{' '}
+            {k < 2
+              ? c.items.filter(
+                  (i) => !i.deletedAt && i.kind === (k ? 'site' : 'article')
+                ).length
+              : k === 9
+                ? trash.length
+                : ''}
+          </button>
+        ))}
+      </nav>
+      {msg && !edit && (
+        <p role="status" className="mt-4 rounded-lg bg-muted p-3 text-sm">
+          {msg}
+        </p>
+      )}
+      {tab < 2 ? (
+        <>
+          <div className="my-6 flex flex-wrap gap-2">
+            <label className="relative min-w-48 flex-1">
+              <Search
+                className="absolute left-3 top-3 text-muted-foreground"
+                size={16}
+              />
+              <input
+                className={field + ' pl-9'}
+                placeholder="搜索标题、简介、网址"
+                value={q}
+                onChange={(e) => Q(e.target.value)}
+              />
+            </label>
+            {select(c.categories, cat, C, '全部分类')}
+            {select(c.tags, tag, G, '全部标签')}
+            <select
+              className={field + ' sm:w-auto'}
+              value={status}
+              onChange={(e) => S(e.target.value)}
             >
-              <input type="hidden" name="item" value={item} />
-              <input type="hidden" name="live" value={String(!live)} />
-              <div className="min-w-48 flex-1">
-                <div className="text-xs text-muted-foreground">
-                  {site ? '网站导航 · AI设计' : '博客文章'}
+              <option value="">全部状态</option>
+              <option value="true">已上架</option>
+              <option value="false">未上架</option>
+            </select>
+          </div>
+          <div className="divide-y overflow-hidden rounded-2xl border">
+            {rows.map((i) => (
+              <div
+                className="flex flex-wrap items-center gap-4 px-5 py-4"
+                key={i.id}
+              >
+                <div className="grid h-12 w-16 place-items-center overflow-hidden rounded-lg bg-blue-50 text-blue-600">
+                  {i.cover ? (
+                    <img
+                      alt=""
+                      className="size-full object-cover"
+                      src={'/api/cms-cover/' + i.cover}
+                    />
+                  ) : i.kind === 'article' ? (
+                    <FileText size={20} />
+                  ) : (
+                    <Globe2 size={20} />
+                  )}
                 </div>
-                <h2 className="mt-2 font-semibold">
-                  {site ? 'Lovart' : '用 Lovart 做 AI 刊封面：先给标题留个位置'}
-                </h2>
+                <div className="min-w-40 flex-1">
+                  <button
+                    className="text-left text-sm font-medium hover:text-blue-600"
+                    onClick={() => open(i)}
+                  >
+                    {i.title}
+                  </button>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {[i.category, ...i.tags, i.premium ? '会员' : '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <span
+                  className={
+                    'rounded-full px-2 py-1 text-xs ' +
+                    (i.live ? 'bg-emerald-50 text-emerald-700' : 'bg-muted')
+                  }
+                >
+                  {i.live ? '已上架' : '未上架'}
+                </span>
+                {i.live && (
+                  <a
+                    aria-label="查看"
+                    target="_blank"
+                    rel="noreferrer"
+                    href={
+                      i.kind === 'site'
+                        ? '/directory#' + i.id
+                        : '/blog/' + (i.legacy ? '' : 'read/') + i.id
+                    }
+                  >
+                    <ArrowUpRight size={16} />
+                  </a>
+                )}
+                <button
+                  className="text-sm text-blue-600"
+                  onClick={() => open(i)}
+                >
+                  编辑
+                </button>
+                <button
+                  disabled={busy}
+                  className={btn}
+                  onClick={() =>
+                    send({ action: 'toggle', id: i.id, live: !i.live })
+                  }
+                >
+                  {i.live ? '下架' : '上架'}
+                </button>
+                <button
+                  disabled={busy}
+                  className="text-sm text-red-600"
+                  onClick={() => remove(i.id, i.title)}
+                >
+                  删除
+                </button>
               </div>
-              <span
-                className={
-                  live
-                    ? 'rounded-full bg-emerald-50 px-3 py-1 text-sm text-emerald-700'
-                    : 'text-sm text-muted-foreground'
+            ))}
+            {!rows.length && (
+              <p className="p-12 text-center text-muted-foreground">
+                没有符合条件的内容
+              </p>
+            )}
+          </div>
+        </>
+      ) : tab === 9 ? (
+        <section className="mt-6">
+          <p className="mb-4 text-sm text-muted-foreground">
+            恢复后保持下架。这里只管理公共内容，不删除用户作品和知识源文件。
+          </p>
+          {!trash.length && (
+            <p className="p-12 text-center text-muted-foreground">回收站为空</p>
+          )}
+          {trash.map((i) => (
+            <div
+              key={i.label + i.id}
+              className="flex items-center gap-4 border-b py-4 text-sm"
+            >
+              <span className="flex-1">
+                {i.title}
+                <small className="block text-muted-foreground">
+                  {i.label} · {new Date(i.deletedAt!).toLocaleString()}
+                </small>
+              </span>
+              <button
+                className={btn}
+                disabled={busy}
+                onClick={() =>
+                  i.resource
+                    ? resource('restore', i.id)
+                    : send({ action: 'restore', id: i.id })
                 }
               >
-                {live ? '已上架' : '已下架'}
-              </span>
-              {live && (
-                <a
-                  href={site ? '/directory#lovart' : '/blog/lovart-cover'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sm text-blue-600"
-                >
-                  查看 ↗
-                </a>
-              )}
-              <button
-                type="submit"
-                className="rounded-lg border px-4 py-2 text-sm hover:border-blue-500"
+                恢复
+              </button>
+            </div>
+          ))}
+        </section>
+      ) : tab >= 5 ? (
+        <section className="mt-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {
+                [
+                  '上传白板导出的基础图文 JSON，限 500 KB，不含媒体和嵌入内容。',
+                  '控制新增安装和分发，不移除已安装副本。',
+                  '仅控制 MCP 可见范围，保留原有会员权限和向量数据。',
+                  '控制读者 MCP 工具的展示与调用，不改变管理接口。',
+                ][tab - 5]
+              }
+            </p>
+            {tab === 5 && (
+              <label className={primary}>
+                上传课件
+                <input
+                  type="file"
+                  className="sr-only"
+                  accept=".json"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void upload(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            )}
+          </div>
+          <div className="divide-y rounded-2xl border">
+            {shown.map((i) => (
+              <div
+                className="flex flex-wrap items-center gap-3 p-4 text-sm"
+                key={i.id}
               >
-                {live ? '下架' : '上架'}
+                <div className="min-w-44 flex-1 break-all">
+                  {i.title}
+                  {tab === 5 && (
+                    <small className="block text-muted-foreground">
+                      {i.board ? '上传课件' : '内置课件'}
+                    </small>
+                  )}
+                </div>
+                <span
+                  className={
+                    i.live ? 'text-emerald-700' : 'text-muted-foreground'
+                  }
+                >
+                  {i.locked ? '源未启用' : i.live ? '已上架' : '未上架'}
+                </span>
+                {tab === 5 && (
+                  <>
+                    {i.live && (
+                      <a
+                        className="text-blue-600"
+                        target="_blank"
+                        rel="noreferrer"
+                        href={'/whiteboard?courseware=' + i.id.slice(6)}
+                      >
+                        打开
+                      </a>
+                    )}
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        const title = prompt('课件标题', i.title);
+                        if (title?.trim())
+                          void resource('edit', i.id, { title });
+                      }}
+                    >
+                      改名
+                    </button>
+                    {i.board && (
+                      <label className={btn}>
+                        替换
+                        <input
+                          className="sr-only"
+                          type="file"
+                          accept=".json"
+                          disabled={busy}
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) void upload(f, i.id, i.title);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+                {!i.locked && (
+                  <>
+                    <button
+                      disabled={busy}
+                      className={btn}
+                      onClick={() =>
+                        resource('toggle', i.id, { live: !i.live })
+                      }
+                    >
+                      {i.live ? '下架' : '上架'}
+                    </button>
+                    <button
+                      className="text-red-600"
+                      disabled={busy}
+                      onClick={() => remove(i.id, i.title, true)}
+                    >
+                      删除
+                    </button>
+                  </>
+                )}
+              </div>
+            ))}
+            {!shown.length && (
+              <p className="p-10 text-center text-muted-foreground">
+                {tab === 7
+                  ? '当前数据库没有可管理的知识包。'
+                  : '暂无内容'}
+              </p>
+            )}
+          </div>
+        </section>
+      ) : tab === 4 ? (
+        <section className="mt-6 space-y-4 rounded-xl border p-6">
+          <h2 className="font-semibold">AI 管理接口 · 独立授权</h2>
+          <code>/api/admin/mcp</code>
+          <p>
+            支持读取目录和新建草稿。发布、下架由管理员确认，读者 MCP
+            无管理权限。
+          </p>
+          <p className="text-sm text-muted-foreground">
+            仅限配置了独立服务密钥的客户端，不使用会员授权。
+          </p>
+        </section>
+      ) : (
+        <>
+          <form
+            className="my-5 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = e.currentTarget;
+              send({ action: tax, to: new FormData(f).get('name') });
+              f.reset();
+            }}
+          >
+            <input
+              name="name"
+              className={field + ' max-w-sm'}
+              required
+              placeholder={'新' + tabs[tab] + '名称'}
+            />
+            <button disabled={busy} className={primary}>
+              添加
+            </button>
+          </form>
+          {c[tax].map((t) => (
+            <form
+              className="flex items-center gap-3 border-b py-3"
+              key={t}
+              onSubmit={(e) => {
+                e.preventDefault();
+                send({
+                  action: tax,
+                  from: t,
+                  to: new FormData(e.currentTarget).get('name'),
+                });
+              }}
+            >
+              <input
+                className={field + ' max-w-sm'}
+                name="name"
+                required
+                defaultValue={t}
+              />
+              <span className="flex-1 text-sm">
+                {
+                  c.items.filter((i) =>
+                    tab === 2 ? i.category === t : i.tags.includes(t)
+                  ).length
+                }{' '}
+                项
+              </span>
+              <button className={btn} disabled={busy}>
+                重命名
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  if (confirm('删除「' + t + '」？'))
+                    send({ action: tax, from: t });
+                }}
+                className="text-sm text-red-600"
+              >
+                删除
               </button>
             </form>
-          );
-        })}
-      </div>
-      <section className="mt-6 rounded-2xl border border-blue-100 bg-blue-50/50 p-6">
-        <h2 className="font-semibold">MCP 查询预览 · Lovart</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          按当前状态生成，下一次查询生效。
-        </p>
-        {topics[0]?.resources.map((r) => (
-          <a
-            key={r.url}
-            href={
-              r.type === 'website'
-                ? r.url
-                : r.url.replace('https://www.dlgzz.com', '')
-            }
-            target="_blank"
-            rel="noreferrer"
-            className="mt-3 block text-sm text-blue-600"
+          ))}
+        </>
+      )}
+      {edit && (
+        <div className="fixed inset-0 z-[100] flex justify-end bg-black/30">
+          <form
+            role="dialog"
+            aria-label="编辑内容"
+            className="h-full w-full max-w-xl space-y-5 overflow-y-auto bg-background p-7 shadow-xl"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(
+                {
+                  action: 'save',
+                  entry: edit,
+                  id: edit.id || undefined,
+                  clear,
+                },
+                new FormData(e.currentTarget).get('image') as File
+              );
+            }}
           >
-            {r.title} ↗
-          </a>
-        ))}
-        {!topics.length && <p className="mt-4 text-sm">暂无可返回的内容</p>}
-      </section>
+            <div className="flex justify-between">
+              <h2 className="text-xl font-semibold">
+                {edit.id ? '编辑' : '新建'}
+                {tabs[tab]}
+              </h2>
+              <button type="button" aria-label="关闭" onClick={() => open()}>
+                <X />
+              </button>
+            </div>
+            {(
+              ['title', 'summary', ...(tab ? (['url'] as const) : [])] as const
+            ).map((k) => (
+              <label key={k} className="block text-sm">
+                {
+                  { title: '标题', summary: '简介', url: '官网网址（HTTPS）' }[
+                    k
+                  ]
+                }
+                <input
+                  className={field + ' mt-2'}
+                  required={k !== 'summary'}
+                  value={edit[k]}
+                  onChange={(e) => E({ ...edit, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+            <label className="block text-sm">
+              封面图片
+              <input
+                name="image"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="mt-2 block w-full rounded-lg border p-3"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  P(f ? URL.createObjectURL(f) : '');
+                  R(false);
+                }}
+              />
+            </label>
+            {(pic || (edit.cover && !clear)) && (
+              <div>
+                <img
+                  className="max-h-48 rounded-lg"
+                  alt="封面预览"
+                  src={pic || '/api/cms-cover/' + edit.cover}
+                />
+                <button
+                  type="button"
+                  className="text-xs"
+                  onClick={(e) => {
+                    P('');
+                    R(true);
+                    (
+                      e.currentTarget.form!.elements.namedItem(
+                        'image'
+                      ) as HTMLInputElement
+                    ).value = '';
+                  }}
+                >
+                  移除上传的封面
+                </button>
+              </div>
+            )}
+            <label className="block text-sm">
+              分类　
+              {select(
+                c.categories,
+                edit.category,
+                (category) => E({ ...edit, category }),
+                '选择分类'
+              )}
+            </label>
+            {(['tags', 'links'] as const).map((k) =>
+              tab && k === 'links' ? null : (
+                <fieldset key={k} className="flex flex-wrap gap-2">
+                  <legend className="mb-2 text-sm">
+                    {k === 'tags' ? '标签' : '关联网站'} · 可多选
+                  </legend>
+                  {(k === 'tags'
+                    ? c.tags.map((t) => ({ id: t, title: t }))
+                    : c.items.filter((i) => !i.deletedAt && i.kind === 'site')
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      aria-pressed={edit[k].includes(t.id)}
+                      className={
+                        btn +
+                        ' aria-pressed:border-blue-500 aria-pressed:text-blue-600'
+                      }
+                      onClick={() =>
+                        E({
+                          ...edit,
+                          [k]: edit[k].includes(t.id)
+                            ? edit[k].filter((x) => x !== t.id)
+                            : [...edit[k], t.id],
+                        })
+                      }
+                    >
+                      {t.title}
+                    </button>
+                  ))}
+                </fieldset>
+              )
+            )}
+            {!tab &&
+              (edit.legacy ? (
+                <p className="text-sm text-muted-foreground">
+                  原有 MDX 正文及会员权限保留。正文请在源文件中修改。
+                </p>
+              ) : (
+                <textarea
+                  className={field}
+                  rows={10}
+                  required
+                  placeholder="正文 · 支持 Markdown"
+                  value={edit.body}
+                  onChange={(e) => E({ ...edit, body: e.target.value })}
+                />
+              ))}
+            <div className="sticky bottom-0 bg-background py-4">
+              {msg && <p className="mb-2 text-red-600">{msg}</p>}
+              <button className={primary} disabled={busy || !edit.category}>
+                {busy ? '保存中…' : edit.live ? '保存并更新' : '保存草稿'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   );
 }

@@ -1,0 +1,339 @@
+import 'server-only';
+import { getDb } from '@/db';
+import { sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+
+const name = z.string().trim().min(1).max(120);
+const fields = z.object({
+  kind: z.enum(['article', 'site']),
+  title: name,
+  summary: z.string().trim().max(600),
+  category: name,
+  tags: z.array(name).max(20),
+  links: z.array(z.string().max(100)).max(30),
+  url: z.string().max(1000),
+  body: z.string().max(80000),
+});
+export type Entry = z.infer<typeof fields> & {
+  id: string;
+  live: boolean;
+  deletedAt?: string;
+  legacy?: boolean;
+  premium?: boolean;
+  cover?: string;
+};
+export type Asset = {
+  id: string;
+  title: string;
+  live: boolean;
+  deletedAt?: string;
+  board?: string;
+  locked?: boolean;
+};
+export type Catalog = {
+  assets?: Asset[];
+  items: Entry[];
+  categories: string[];
+  tags: string[];
+  version: number;
+};
+export const href = (i: Entry) =>
+  i.kind === 'site'
+    ? '/directory#' + i.id
+    : i.legacy
+      ? '/blog/' + i.id
+      : '/blog/read/' + i.id;
+let ready: Promise<void> | undefined;
+async function init() {
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(490816,1)`);
+    await tx.execute(sql`create schema if not exists onework_private`);
+    await tx.execute(
+      sql`create table if not exists onework_private.cms (id int primary key, doc jsonb not null)`
+    );
+    await tx.execute(
+      sql`create table if not exists onework_private.cms_cover (id uuid primary key, data bytea not null)`
+    );
+    if (
+      (await tx.execute(sql`select id from onework_private.cms where id=1`))
+        .length
+    )
+      return;
+    await tx.execute(
+      sql`create table if not exists onework_private.lovart_publication(item text primary key,live boolean not null)`
+    );
+    const old = await tx.execute(
+      sql`select item,live from onework_private.lovart_publication`
+    );
+    const { blogSource } = await import('./source');
+    const items: Entry[] = blogSource
+      .getPages('zh')
+      .filter((p) => p.data.published)
+      .map((p) => {
+        const id = p.slugs.join('/');
+        return {
+          id,
+          kind: 'article',
+          title: p.data.title,
+          summary: p.data.description || '',
+          category:
+            id === 'lovart-cover'
+              ? 'AI设计'
+              : id.startsWith('workbuddy')
+                ? '办公自动化'
+                : p.data.whiteboard_category === 'education'
+                  ? '教育'
+                  : '其他',
+          tags:
+            id === 'lovart-cover'
+              ? ['Lovart', '封面设计']
+              : id.startsWith('workbuddy')
+                ? ['WorkBuddy']
+                : [],
+          links: p.data.tools || [],
+          body: '',
+          url: '',
+          premium: p.data.premium,
+          legacy: true,
+          live:
+            id !== 'lovart-cover' ||
+            !old.some((r) => r.item === 'article' && !r.live),
+        };
+      });
+    items.unshift({
+      kind: 'site',
+      id: 'lovart',
+      title: 'Lovart',
+      url: 'https://lovart.ai/',
+      summary: 'AI 设计智能体',
+      category: 'AI设计',
+      tags: ['Lovart', '封面设计'],
+      links: [],
+      body: '',
+      live: !old.some((r) => r.item === 'directory' && !r.live),
+    });
+    const doc = {
+      items,
+      categories: ['AI设计', '办公自动化', '教育', '其他'],
+      tags: ['Lovart', '封面设计', 'WorkBuddy'],
+      version: 1,
+    };
+    await tx.execute(
+      sql`insert into onework_private.cms values(1,${JSON.stringify(doc)}::jsonb) on conflict do nothing`
+    );
+  });
+}
+export async function catalog(): Promise<Catalog> {
+  ready ??= init().catch((e) => {
+    ready = undefined;
+    throw e;
+  });
+  await ready;
+  const [r] = await (await getDb()).execute(
+    sql`select doc from onework_private.cms where id=1`
+  );
+  return r.doc as Catalog;
+}
+export async function mutate(input: unknown, file?: File) {
+  const op = z
+    .object({
+      action: z.enum([
+        'save',
+        'trash',
+        'restore',
+        'resource',
+        'toggle',
+        'categories',
+        'tags',
+      ]),
+      operation: z
+        .enum(['trash', 'restore', 'toggle', 'edit', 'upload'])
+        .optional(),
+      title: name.optional(),
+      board: z.string().max(500000).optional(),
+      version: z.number().int(),
+      id: z.string().optional(),
+      live: z.boolean().optional(),
+      from: name.optional(),
+      to: name.optional(),
+      entry: fields.optional(),
+      clear: z.boolean().optional(),
+    })
+    .parse(input);
+  const c = await catalog();
+  if (op.version !== c.version) throw Error('stale');
+  let image: Buffer | undefined;
+  let key = '';
+  if (op.action === 'resource') {
+    const { assets } = await (await import('./cms-resources')).adminCatalog(c);
+    const a = assets.find((i) => i.id === op.id);
+    if (
+      op.operation === 'upload' ||
+      (op.operation === 'edit' && a?.board && op.board)
+    ) {
+      if (!op.title || !op.board || a?.deletedAt) throw Error('invalid');
+      const raw = JSON.parse(op.board);
+      const { validateDocument } = await import(
+        '@/components/own-whiteboard/core/model'
+      );
+      const doc = validateDocument(
+        raw.format === 'oneworker-whiteboard-bundle' &&
+          raw.version === 1 &&
+          raw.assets?.length === 0
+          ? raw.document
+          : raw
+      );
+      if (
+        doc.pages.some((p) =>
+          p.shapes.some(
+            (s) =>
+              ![
+                'text',
+                'note',
+                'rectangle',
+                'rect',
+                'ellipse',
+                'triangle',
+                'line',
+                'arrow',
+                'draw',
+                'highlight',
+                'frame',
+              ].includes(s.type) || s.props.assetId
+          )
+        )
+      )
+        throw Error('board');
+      const board = JSON.stringify(doc);
+      if (op.operation === 'upload')
+        assets.unshift({
+          id: 'board:' + randomUUID(),
+          title: op.title,
+          board,
+          live: false,
+        });
+      else if (a) {
+        a.title = op.title;
+        a.board = board;
+      }
+    } else if (!a || a.locked) throw Error('invalid');
+    else if (op.operation === 'restore' && a.deletedAt) {
+      delete a.deletedAt;
+      a.live = false;
+    } else if (a.deletedAt) throw Error('invalid');
+    else if (op.operation === 'trash') {
+      a.deletedAt = new Date().toISOString();
+      a.live = false;
+    } else if (op.operation === 'toggle' && op.live !== undefined)
+      a.live = op.live;
+    else if (op.operation === 'edit' && a.id.startsWith('board:') && op.title)
+      a.title = op.title;
+    else throw Error('invalid');
+    // Persist only the edited item, never a snapshot of membership or source status.
+    const changed = op.operation === 'upload' ? assets[0] : a;
+    if (!changed) throw Error('invalid');
+    c.assets = [...(c.assets ?? []).filter(row => row.id !== changed.id), changed];
+  } else if (op.action === 'categories' || op.action === 'tags') {
+    const list = c[op.action];
+    const { from, to } = op;
+    if (
+      (!from && !to) ||
+      (from && !list.includes(from)) ||
+      (to && list.includes(to))
+    )
+      throw Error('invalid');
+    if (from) {
+      for (const row of c.items) {
+        if (op.action === 'categories' && row.category === from) {
+          if (!to) throw Error('used');
+          row.category = to;
+        }
+        if (op.action === 'tags' && row.tags.includes(from)) {
+          if (!to) throw Error('used');
+          row.tags = row.tags.map((t) => (t === from ? to : t));
+        }
+      }
+      list.splice(list.indexOf(from), 1);
+    }
+    if (to) list.push(to);
+  } else {
+    const old = c.items.find((i) => i.id === op.id);
+    if (op.id && !old) throw Error('missing');
+    if (op.action === 'restore' && old?.deletedAt) {
+      delete old.deletedAt;
+      old.live = false;
+    } else if (old?.deletedAt) throw Error('invalid');
+    else if (op.action === 'trash' && old) {
+      old.deletedAt = new Date().toISOString();
+      old.live = false;
+      if (old.kind === 'site')
+        for (const row of c.items)
+          row.links = row.links.filter((id) => id !== old.id);
+    } else if (op.action === 'toggle') {
+      if (!old || op.live === undefined) throw Error('invalid');
+      old.live = op.live;
+    } else {
+      if (op.action !== 'save') throw Error('invalid');
+      const e = fields.parse(op.entry);
+      if (old && old.kind !== e.kind) throw Error('invalid');
+      if (
+        !c.categories.includes(e.category) ||
+        e.tags.some((t) => !c.tags.includes(t)) ||
+        e.links.some(
+          (id) =>
+            !c.items.some(
+              (i) => !i.deletedAt && i.kind === 'site' && i.id === id
+            )
+        )
+      )
+        throw Error('invalid');
+      if (e.kind === 'site') {
+        const u = new URL(e.url);
+        if (u.protocol !== 'https:' || u.username || u.password)
+          throw Error('url');
+        e.url = u.href;
+        e.links = [];
+        e.body = '';
+      } else {
+        e.url = '';
+        if (old?.legacy) e.body = '';
+        else if (!e.body.trim()) throw Error('body');
+      }
+      const row: Entry = {
+        ...(old || { id: randomUUID(), live: false }),
+        ...e,
+      };
+      if (op.clear) delete row.cover;
+      if (file?.size) {
+        if (file.size > 1024 * 1024) throw Error('size');
+        image = Buffer.from(await file.arrayBuffer());
+        if (
+          image.toString('ascii', 0, 4) !== 'RIFF' ||
+          image.toString('ascii', 8, 16) !== 'WEBPVP8 ' ||
+          image.readUInt32LE(4) !== image.length - 8 ||
+          image.readUInt16LE(26) > 2048 ||
+          image.readUInt16LE(28) > 2048
+        )
+          throw Error('image');
+        key = randomUUID();
+        row.cover = key;
+      }
+      if (old) c.items[c.items.indexOf(old)] = row;
+      else c.items.unshift(row);
+    }
+  }
+  c.version++;
+  await (await getDb()).transaction(async (tx) => {
+    if (image)
+      await tx.execute(
+        sql`insert into onework_private.cms_cover values(${key},decode(${image.toString('base64')},'base64'))`
+      );
+    const rows = await tx.execute(
+      sql`update onework_private.cms set doc=${JSON.stringify(c)}::jsonb where id=1 and (doc->>'version')::int=${op.version} returning id`
+    );
+    if (!rows.length) throw Error('stale');
+  });
+  return c;
+}

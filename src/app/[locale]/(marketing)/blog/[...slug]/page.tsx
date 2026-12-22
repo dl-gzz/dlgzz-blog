@@ -19,11 +19,7 @@ import {
 } from '@/lib/edu-content';
 import { constructMetadata } from '@/lib/metadata';
 import { hasPaidBlogAccess } from '@/lib/premium-access';
-import {
-  type BlogType,
-  authorSource,
-  blogSource,
-} from '@/lib/source';
+import { type BlogType, authorSource, blogSource } from '@/lib/source';
 import { getUrlWithLocale } from '@/lib/urls/urls';
 import { CalendarIcon, FileTextIcon } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -36,7 +32,7 @@ import ReactMarkdown from 'react-markdown';
 import '@/styles/mdx.css';
 import { InlineTOC } from 'fumadocs-ui/components/inline-toc';
 
-import { visiblePost,publication,listed } from '@/lib/content-state';
+import { visiblePost, publication, listed } from '@/lib/content-state';
 export const dynamic = 'force-dynamic';
 export const dynamicParams = true;
 export const revalidate = 0;
@@ -55,7 +51,10 @@ function toSlugSegments(slug: string | string[]) {
   return Array.isArray(slug) ? slug : [slug];
 }
 
-async function getDatabasePostFromSlug(slug: string | string[], locale: Locale) {
+async function getDatabasePostFromSlug(
+  slug: string | string[],
+  locale: Locale
+) {
   const segments = toSlugSegments(slug);
   if (segments.length !== 1) return null;
   return getDatabaseCoursewarePost(segments[0], locale);
@@ -75,8 +74,10 @@ export async function generateMetadata({
 }: BlogPostPageProps): Promise<Metadata | undefined> {
   const { locale, slug } = await params;
   const slugSegments = toSlugSegments(slug);
-  if (!visiblePost({slugs:slugSegments},(await publication()).article)) notFound();
-  const post = blogSource.getPage(slugSegments, locale);
+  if (!visiblePost({ slugs: slugSegments }, (await publication()).article))
+    notFound();
+  const raw = blogSource.getPage(slugSegments, locale);
+  const post = raw ? (await listed([raw]))[0] : undefined;
   if (!post) {
     const dbPost = await getDatabasePostFromSlug(slugSegments, locale);
     if (!dbPost) {
@@ -112,8 +113,10 @@ interface BlogPostPageProps {
 export default async function BlogPostPage(props: BlogPostPageProps) {
   const { locale, slug } = await props.params;
   const slugSegments = toSlugSegments(slug);
-  if (!visiblePost({slugs:slugSegments},(await publication()).article)) notFound();
-  const post = blogSource.getPage(slugSegments, locale);
+  if (!visiblePost({ slugs: slugSegments }, (await publication()).article))
+    notFound();
+  const raw = blogSource.getPage(slugSegments, locale);
+  const post = raw ? (await listed([raw]))[0] : undefined;
   if (!post) {
     const dbPost = await getDatabasePostFromSlug(slugSegments, locale);
     if (!dbPost) {
@@ -167,13 +170,19 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
   let copyText: string | null = null;
   if (post.data.published) {
     try {
-      copyText = slugSegments.join('/') === 'quote-local' ? quoteTask : buildArticleCopy({
-        title,
-        description,
-        body: await readBlogMarkdown(locale, slugSegments.join('/')),
-        sourceUrl: getUrlWithLocale(`/blog/${slugSegments.join('/')}`, locale),
-        images: heroImages,
-      });
+      copyText =
+        slugSegments.join('/') === 'quote-local'
+          ? quoteTask
+          : buildArticleCopy({
+              title,
+              description,
+              body: await readBlogMarkdown(locale, slugSegments.join('/')),
+              sourceUrl: getUrlWithLocale(
+                `/blog/${slugSegments.join('/')}`,
+                locale
+              ),
+              images: heroImages,
+            });
     } catch {
       // Do not label a truncated DOM fallback as the full article.
       console.error('[blog/copy] Article source unavailable');
@@ -196,14 +205,34 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
               </div>
             </div>
 
+            {post.data.image.startsWith('/api/cms-cover/') && (
+              <img alt="" src={post.data.image} className="rounded-xl" />
+            )}
             <h1 className="text-4xl font-bold">{title}</h1>
             <p className="text-lg text-muted-foreground">{description}</p>
-            {articleTools(post.data.tools,(await publication()).directory).map(tool =>
-              <div key={tool.id} className="flex flex-wrap items-center gap-4 text-sm">
-                <a className="rounded-lg bg-blue-600 px-4 py-2 text-white" href={tool.url} target="_blank" rel="noopener noreferrer">{tool.name} 官网 ↗</a>
-                <LocaleLink className="text-blue-600" href={'/directory#'+tool.id}>查看相关教程 →</LocaleLink>
-              </div>)}
-
+            {articleTools(post.data.tools, (await publication()).directory).map(
+              (tool) => (
+                <div
+                  key={tool.id}
+                  className="flex flex-wrap items-center gap-4 text-sm"
+                >
+                  <a
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-white"
+                    href={tool.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {tool.name} 官网 ↗
+                  </a>
+                  <LocaleLink
+                    className="text-blue-600"
+                    href={'/directory#' + tool.id}
+                  >
+                    查看相关教程 →
+                  </LocaleLink>
+                </div>
+              )
+            )}
           </div>
 
           {copyText ? <CopyArticleButton text={copyText} /> : null}
@@ -266,7 +295,11 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
         <NewsletterCard />
       </div>
 
-      <ArticleChat slug={slugSegments.join('/')} locale={locale} articleTitle={title} />
+      <ArticleChat
+        slug={slugSegments.join('/')}
+        locale={locale}
+        articleTitle={title}
+      />
     </div>
   );
 }

@@ -1,69 +1,44 @@
-import { listed, publication } from './content-state';
-export const directoryTools = [
-  {
-    id: 'lovart',
-    name: 'Lovart',
-    url: 'https://lovart.ai/',
-    category: 'AI设计',
-    categoryEn: 'AI Design',
-  },
-];
-
-export function articleTools(ids: string[] | undefined, directory: boolean) {
-  return directoryTools.filter(
-    (tool) => ids?.includes(tool.id) && (tool.id !== 'lovart' || directory)
-  );
+import { catalog, href, type Entry } from './cms';
+export function articleTools(ids: string[] | undefined, sites: Entry[]) {
+  return sites
+    .filter((s) => ids?.includes(s.id))
+    .map((s) => ({ ...s, name: s.title }));
 }
-
-export function relatedArticles(
-  id: string,
-  posts: readonly {
-    slugs: string[];
-    data: { published: boolean; tools?: string[]; title: string; date: string };
-  }[]
-) {
-  return posts
-    .filter((p) => p.data.published && p.data.tools?.includes(id))
-    .sort((a, b) => b.data.date.localeCompare(a.data.date))
-    .map((p) => ({ title: p.data.title, href: '/blog/' + p.slugs.join('/') }));
-}
-
 export async function directoryTopics(query: string, origin: string) {
-  const normalize = (s: string) =>
+  if (!process.env.DATABASE_URL || /\bd\s*\d+/i.test(query)) return [];
+  const norm = (s: string) =>
     s.normalize('NFKC').toLowerCase().replace(/\s/g, '');
-  if (/\bd\s*\d+/i.test(query.normalize('NFKC'))) return [];
-  const tools = directoryTools.filter((tool) =>
-    [tool.name, tool.category, tool.categoryEn].some((key) =>
-      normalize(query).includes(normalize(key))
+  const q = norm(query);
+  if (q.length < 2) return [];
+  const c = await catalog();
+  const rows = c.items.filter((i) => i.live);
+  return rows
+    .filter((i) =>
+      [i.title, i.category, ...i.tags, i.url].some(
+        (t) => t && (norm(t).includes(q) || q.includes(norm(t)))
+      )
     )
-  );
-  if (!tools.length) return [];
-  const { blogSource } = await import('./source');
-  const posts = await listed(blogSource.getPages('zh'));
-  const { directory } = await publication();
-  return tools
-    .map((tool) => ({
-      id: tool.id,
-      title: tool.name,
+    .slice(0, 5)
+    .map((i) => ({
+      id: i.id,
+      title: i.title,
       resources: [
-        ...(tool.id !== 'lovart' || directory
-          ? [
-              { type: 'website', title: tool.name + ' 官网', url: tool.url },
-              {
-                type: 'directory',
-                title: '相关教程',
-                url: new URL('/directory#' + tool.id, origin).href,
-              },
-            ]
+        ...(i.kind === 'site'
+          ? [{ type: 'website', title: i.title + ' 官网', url: i.url }]
           : []),
-        ...relatedArticles(tool.id, posts)
+        {
+          type: i.kind === 'site' ? 'directory' : 'article',
+          title: i.title,
+          url: new URL(href(i), origin).href,
+        },
+        ...rows
+          .filter((a) => a.links.includes(i.id) || i.links.includes(a.id))
           .slice(0, 3)
           .map((a) => ({
-            type: 'article',
+            type: a.kind === 'site' ? 'website' : 'article',
             title: a.title,
-            url: new URL(a.href, origin).href,
+            url: a.url || new URL(href(a), origin).href,
           })),
       ],
-    }))
-    .filter((topic) => topic.resources.length);
+    }));
 }

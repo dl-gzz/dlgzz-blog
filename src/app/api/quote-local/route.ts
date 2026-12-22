@@ -1,3 +1,4 @@
+import {policies,disabled} from '@/lib/cms-resources';
 import {
   archiveName,
   quoteArchive,
@@ -6,6 +7,7 @@ import {
 } from '@/lib/quote-local/package';
 
 export async function GET(req: Request) {
+ if(['download','archive','cli'].some(k=>new URL(req.url).searchParams.has(k))&&disabled(await policies(),'skill:quote-local'))return new Response(null,{status:404});
   const p = new URL(req.url).searchParams;
   const headers = {
     'Cache-Control': 'private, no-store',

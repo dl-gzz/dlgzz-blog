@@ -1,9 +1,8 @@
 import { ContentPanel } from '@/components/dashboard/content-panel';
-import { canAccessHermesAdmin } from '@/lib/hermes-admin-access';
-import { getSession } from '@/lib/server';
+import { adminCatalog } from '@/lib/cms-resources';
+import { cmsAdmin } from '@/lib/cms-auth';
 import { notFound } from 'next/navigation';
-
 export default async function ContentPage() {
-  if (!canAccessHermesAdmin((await getSession())?.user)) notFound();
-  return <ContentPanel />;
+  if (!(await cmsAdmin())) notFound();
+  return <ContentPanel initial={await adminCatalog()} />;
 }

@@ -1,3 +1,4 @@
+import { catalog, href } from '@/lib/cms';
 import { listed } from '@/lib/content-state';
 import BlogGridWithPagination from '@/components/blog/blog-grid-with-pagination';
 import { BlogColumnNav } from '@/components/blog/blog-column-nav';
@@ -37,13 +38,20 @@ interface BlogPageProps {
   }>;
 }
 
-export default async function BlogPage({ params, searchParams }: BlogPageProps) {
+export default async function BlogPage({
+  params,
+  searchParams,
+}: BlogPageProps) {
   const { locale } = await params;
   const { column: requestedColumn, subcategory } = await searchParams;
   const activeColumn = isBlogColumnId(requestedColumn)
     ? requestedColumn
     : undefined;
-  if ((requestedColumn && !activeColumn) || (subcategory && !isBlogSubcategory(activeColumn, subcategory))) notFound();
+  if (
+    (requestedColumn && !activeColumn) ||
+    (subcategory && !isBlogSubcategory(activeColumn, subcategory))
+  )
+    notFound();
   const localePosts = await listed(blogSource.getPages(locale));
   const publishedPosts = localePosts
     .filter((post) => post.data.published)
@@ -52,6 +60,9 @@ export default async function BlogPage({ params, searchParams }: BlogPageProps) 
   const sortedPosts = publishedPosts.sort((a, b) => {
     return new Date(b.data.date).getTime() - new Date(a.data.date).getTime();
   });
+  const added = (await catalog()).items.filter(
+    (i) => i.kind === 'article' && !i.legacy && i.live
+  );
   const currentPage = 1;
   const blogPageSize = websiteConfig.blog.paginationSize;
   const paginatedLocalePosts = sortedPosts.slice(
@@ -65,6 +76,24 @@ export default async function BlogPage({ params, searchParams }: BlogPageProps) 
   return (
     <>
       <BlogColumnNav active={activeColumn} subcategory={subcategory} />
+      {!activeColumn && added.length > 0 && (
+        <div className="mb-8 grid gap-6 md:grid-cols-3">
+          {added.map((a) => (
+            <a key={a.id} className="rounded-xl border p-5" href={href(a)}>
+              {a.cover && (
+                <img
+                  alt=""
+                  className="mb-4 aspect-video rounded-lg object-cover"
+                  src={'/api/cms-cover/' + a.cover}
+                />
+              )}
+              <span className="text-sm text-blue-600">{a.category}</span>
+              <h2 className="my-2 text-xl font-semibold">{a.title}</h2>
+              {a.summary}
+            </a>
+          ))}
+        </div>
+      )}
       <BlogGridWithPagination
         locale={locale}
         posts={activeColumn ? sortedPosts : paginatedLocalePosts}

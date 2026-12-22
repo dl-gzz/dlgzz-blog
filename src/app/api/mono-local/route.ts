@@ -1,5 +1,7 @@
+import {policies,disabled} from '@/lib/cms-resources';
 import { monoPackage, validDownload } from '@/lib/mono-local/package';
-export function GET(req:Request){
+export async function GET(req:Request){
+ if(new URL(req.url).searchParams.has('cli')&&disabled(await policies(),'skill:mono-local'))return new Response(null,{status:404});
  const params=new URL(req.url).searchParams;
  const pkg=monoPackage();
  if(!params.has('cli')) return new Response(pkg.html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','Referrer-Policy':'no-referrer'}});

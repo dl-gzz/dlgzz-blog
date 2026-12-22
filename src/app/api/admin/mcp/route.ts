@@ -1,0 +1,148 @@
+import { timingSafeEqual } from 'node:crypto';
+import { catalog, mutate } from '@/lib/cms';
+export const runtime = 'nodejs';
+const tools = [
+  {
+    name: 'cms_list',
+    description: '列出分类、标签和内容元数据，不返回正文',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'cms_create_draft',
+    description:
+      '新建未发布的文章或 HTTPS 网站。先用 cms_list 获取版本号和分类。不能修改已有内容或发布。',
+    inputSchema: {
+      type: 'object',
+      required: ['version', 'kind', 'category', 'title'],
+      additionalProperties: false,
+      properties: {
+        version: { type: 'integer' },
+        kind: { enum: ['article', 'site'], type: 'string' },
+        title: { type: 'string' },
+        summary: { type: 'string' },
+        category: { type: 'string' },
+        tags: { type: 'array', items: { type: 'string' } },
+        links: { type: 'array', items: { type: 'string' } },
+        body: { type: 'string', description: '文章必填 Markdown' },
+        coverWebp: {
+          type: 'string',
+          description: '可选 WebP 文件的纯 base64，最大 1 MB',
+        },
+        url: { type: 'string', description: '网站必填 HTTPS 地址' },
+      },
+    },
+  },
+];
+export function GET() {
+  return new Response(null, { status: 405 });
+}
+export async function POST(req: Request) {
+  const secret = process.env.CMS_MCP_TOKEN;
+  const auth = Buffer.from(req.headers.get('authorization') || '');
+  const expected = Buffer.from('Bearer ' + secret);
+  if (
+    !secret ||
+    secret.length < 32 ||
+    auth.length !== expected.length ||
+    !timingSafeEqual(auth, expected)
+  )
+    return new Response(null, { status: 401 });
+  if (
+    req.headers.has('origin') &&
+    req.headers.get('origin') !== new URL(req.url).origin
+  )
+    return new Response(null, { status: 403 });
+  const versions = ['2025-06-18', '2025-03-26', '2024-11-05'];
+  if (
+    !versions.includes(req.headers.get('mcp-protocol-version') || versions[0])
+  )
+    return new Response(null, { status: 400 });
+  const raw = await req.text();
+  if (raw.length > 1550000) return new Response(null, { status: 413 });
+  const m = await Promise.resolve()
+    .then(() => JSON.parse(raw))
+    .catch(() => null);
+  if (m?.jsonrpc !== '2.0' || typeof m.method !== 'string')
+    return new Response(null, { status: 400 });
+  if (m.id === undefined) return new Response(null, { status: 202 });
+  const reply = (result: unknown) =>
+    Response.json({ jsonrpc: '2.0', id: m.id, result });
+  if (m.method === 'initialize')
+    return reply({
+      protocolVersion: versions.includes(m.params?.protocolVersion)
+        ? m.params.protocolVersion
+        : versions[0],
+      capabilities: { tools: {} },
+      serverInfo: { name: 'onework-content-admin', version: '1.0.0' },
+    });
+  if (m.method === 'ping') return reply({});
+  if (m.method === 'tools/list') return reply({ tools });
+  if (
+    m.method !== 'tools/call' ||
+    !tools.some((t) => t.name === m.params?.name)
+  )
+    return Response.json({
+      jsonrpc: '2.0',
+      id: m.id,
+      error: { code: -32601, message: 'Unknown method or tool' },
+    });
+  const result = (data: unknown) =>
+    reply({ content: [{ type: 'text', text: JSON.stringify(data) }] });
+  try {
+    if (m.params.name === 'cms_list') {
+      const { items, assets: _assets, ...meta } = await catalog();
+      return result({
+        ...meta,
+        items: items
+          .filter((i) => !i.deletedAt)
+          .map(({ id, title, live, category, tags, kind }) => ({
+            id,
+            title,
+            live,
+            category,
+            tags,
+            kind,
+          })),
+      });
+    }
+    const {
+      version,
+      kind,
+      title,
+      category,
+      summary = '',
+      url = '',
+      tags = [],
+      links = [],
+      body = '',
+      coverWebp,
+    } = m.params.arguments;
+    const image = coverWebp
+      ? new File(
+          [Uint8Array.from(Buffer.from(coverWebp, 'base64'))],
+          'cover.webp',
+          { type: 'image/webp' }
+        )
+      : undefined;
+    const c = await mutate(
+      {
+        action: 'save',
+        version,
+        entry: { kind, title, category, summary, url, tags, links, body },
+      },
+      image
+    );
+    return result({ id: c.items[0].id, version: c.version, live: false });
+  } catch {
+    return reply({
+      isError: true,
+      content: [
+        { type: 'text', text: '操作未完成，请重新读取版本并检查输入。' },
+      ],
+    });
+  }
+}

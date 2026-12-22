@@ -1,3 +1,4 @@
+import {policies,disabled,toolEnabled} from './cms-resources';
 import 'server-only';
 
 import authorizationPolicy from '@/config/onework-authorization-policy.json';
@@ -182,7 +183,7 @@ class McpTimeoutError extends Error {
   }
 }
 
-const TOOLS = [
+export const TOOLS = [
   {
     name:'onework_design_d002',
     description:'打开002或调用配色002时展示可点击的 referenceUrl，未选编号先问用户。仅取色卡、色号或自由排版时传 format=palette，仅返回三色。用户已选款时传 templateId，海报一号对应海报01。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
@@ -1190,6 +1191,8 @@ async function callTool(
   dependencies: OneWorkMcpDependencies
 ): Promise<ToolResult> {
   requireToolScope(principal, name);
+  const rules=await policies();
+  if(!toolEnabled(rules,name))throw new McpRpcError(-32601,'Tool unavailable');
 
   // WorkBuddy can cache tools/list across upgrades. Only this exact,
   // documented opt-in may issue a download permit via the older topic tool.
@@ -1198,6 +1201,7 @@ async function callTool(
     if (name === 'onework_get_skill_install' && (Object.keys(args).length !== 1 || args.skillId !== 'workbuddy-automation')) {
       throw new McpRpcError(-32602, 'Expected skillId: workbuddy-automation');
     }
+    if(!toolEnabled(rules,'onework_get_skill_install'))throw new McpRpcError(-32601,'Skill unavailable');
     const install = issueWorkBuddySkillInstall(principal.expiresAt);
     if (!install) {
       throw new McpToolError('INSTALL_UNAVAILABLE', '暂时无法签发安装说明，未安装任何内容。');
@@ -1215,6 +1219,7 @@ async function callTool(
         return topic;
       }
       const match = rankingRequest(query, true);
+      if (match && !toolEnabled(rules,match.tool)) return asToolResult({success:true,results:[]});
       if (match && (query === match.fallback.arguments.query || /^打开阶梯排行榜编辑器酒红$/.test(query))) {
         // Re-enter the real tool so cached clients get the same scope and membership checks.
         const result = await callTool(match.tool, match.arguments, principal, dependencies);
@@ -1223,12 +1228,24 @@ async function callTool(
       if (match) return asToolResult({success:true,results:[match]});
     }
     const origin = getBaseUrl();
-    const topics = findServiceTopics(query, origin);
+    const hidden = new Set(process.env.DATABASE_URL
+      ? (await (await import('./content-state')).publication()).article
+      : []);
+    const visible = (url: string) => {
+      const u=new URL(url,origin);
+      if(u.searchParams.has('courseware'))return !disabled(rules,'board:'+u.searchParams.get('courseware'));
+      if(u.pathname.includes('skill-guides/workbuddy-automation'))return toolEnabled(rules,'onework_get_skill_install');
+      if(u.pathname==='/api/quote-local')return !disabled(rules,'skill:quote-local');
+      return !hidden.has(new URL(url, origin).pathname.replace(/^.*?\/blog\//, '').replace(/\/$/, ''));
+    };
+    const topics = findServiceTopics(query, origin).map(topic => ({
+      ...topic, resources: topic.resources.filter(r => visible(r.url)),
+    }));
     if (name === 'onework_find_topic') {
       return asToolResult({
         success: true,
         results: limitOneWorkDirectLookupResults([...topics, ...await directoryTopics(query, origin)]).map(topic =>
-          topic.id === 'quote-local' ? {...topic,tool:'onework_local_quote',
+          topic.id === 'quote-local' && toolEnabled(rules,'onework_local_quote') ? {...topic,tool:'onework_local_quote',
             ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_quote，query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
       });
     }
@@ -1245,21 +1262,24 @@ async function callTool(
     // Keep companion links available even when the lesson and topic use
     // different aliases. This is an internal mapping, never a directory reply.
     const resourcesById = new Map(
-      findServiceTopics(undefined, origin).map((topic) => [topic.id, topic.resources])
+      findServiceTopics(undefined, origin).map((topic) => [topic.id, topic.resources.filter(r => visible(r.url))])
     );
     const results = limitOneWorkDirectLookupResults(
-      findPublishedCourseware().filter((product) => matchingIds.has(product.id))
+      findPublishedCourseware().filter((product) =>
+        !disabled(rules,'board:'+product.id) && (matchingIds.has(product.id) ||
+          rules.some(r=>r.id==='board:'+product.id && r.title.toLowerCase().includes(query.toLowerCase()))))
     )
       .map((product) => ({
         id: product.id,
-        title: product.title,
+        title: rules.find(r=>r.id==="board:"+product.id)?.title??product.title,
         description: product.description,
         whiteboardUrl: new URL(coursewareWhiteboardHref(product), origin).href,
-        articleUrl: new URL(product.articleHref, origin).href,
+        articleUrl: visible(product.articleHref) ? new URL(product.articleHref, origin).href : undefined,
         teachingPoints: product.teachingPoints,
         ...(resourcesById.has(product.id) ? { resources: resourcesById.get(product.id) } : {}),
       }));
-    return asToolResult({ success: true, results });
+    const added=rules.filter(r=>r.board&&r.live&&!r.deletedAt&&r.title.toLowerCase().includes(query.toLowerCase())).map(r=>({id:r.id.slice(6),title:r.title,whiteboardUrl:new URL('/whiteboard?courseware='+r.id.slice(6),origin).href}));
+    return asToolResult({ success: true, results: [...results,...added].slice(0,5) });
   }
 
   if (name === 'onework_resolve_capability') {
@@ -1898,9 +1918,10 @@ export async function handleOneWorkMcpMessage(
       if (request.params !== undefined && !isRecord(request.params)) {
         throw new McpRpcError(-32602, 'tools/list params must be an object');
       }
+      const rules=await policies();
       return notification
         ? { response: null, status: 202 }
-        : { response: rpcSuccess(id, { tools: TOOLS }), status: 200 };
+        : { response: rpcSuccess(id, { tools: TOOLS.filter(t=>toolEnabled(rules,t.name)) }), status: 200 };
     }
 
     if (request.method === 'tools/call') {

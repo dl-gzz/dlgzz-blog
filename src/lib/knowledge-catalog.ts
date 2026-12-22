@@ -1,3 +1,4 @@
+import {policies,disabled} from './cms-resources';
 import 'server-only';
 
 import { getDb } from '@/db';
@@ -225,8 +226,9 @@ export async function listKnowledgeCatalog(
     .from(knowledgePack)
     .where(packFilter)
     .orderBy(asc(knowledgePack.name), asc(knowledgePack.id));
+  const rules=await policies();
   const packRows = selectKnowledgePacksForGrants(
-    rawPackRows,
+    rawPackRows.filter(p=>!disabled(rules,'pack:'+p.id)),
     options.allowedPackIds
   );
 

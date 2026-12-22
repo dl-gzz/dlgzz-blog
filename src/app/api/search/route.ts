@@ -13,77 +13,80 @@ import { createI18nSearchAPI } from 'fumadocs-core/search/server';
  * https://fumadocs.dev/docs/headless/search/orama#special-languages
  * https://docs.orama.com/open-source/supported-languages/using-chinese-with-orama
  */
-import { publication,visiblePost } from '@/lib/content-state';
-const buildSearch = (live:boolean) => createI18nSearchAPI('advanced', {
-  // Pass the i18n config for proper language detection
-  i18n: docsI18nConfig,
+import { publication, visiblePost } from '@/lib/content-state';
+const buildSearch = (live: string[]) =>
+  createI18nSearchAPI('advanced', {
+    // Pass the i18n config for proper language detection
+    i18n: docsI18nConfig,
 
-  // Get all pages from all languages and map them to search indexes
-  // Include docs, blog, and changelog
-  indexes: [
-    // Docs
-    ...source.getLanguages().flatMap(({ language, pages }) =>
-      pages.map((page) => ({
-        title: page.data.title,
-        description: page.data.description,
-        structuredData: page.data.structuredData,
-        id: page.url,
-        url: page.url,
-        locale: language,
-      }))
-    ),
-    // Blog posts
-    ...blogSource.getLanguages().flatMap(({ language, pages }) =>
-      pages.filter((page) => visiblePost(page,live) && page.data.published).map((page) => ({
-        title: page.data.title,
-        description: page.data.description,
-        // This index is shared by all visitors; only title and description
-        // are searchable for a paid article, never full text or headings.
-        structuredData: page.data.premium
-          ? { headings: [], contents: [] }
-          : page.data.structuredData,
-        id: page.url,
-        url: page.url,
-        locale: language,
-      }))
-    ),
-    // Changelog
-    ...changelogSource.getLanguages().flatMap(({ language, pages }) =>
-      pages.map((page) => ({
-        title: page.data.title,
-        description: page.data.description,
-        structuredData: page.data.structuredData,
-        id: page.url,
-        url: page.url,
-        locale: language,
-      }))
-    ),
-  ],
+    // Get all pages from all languages and map them to search indexes
+    // Include docs, blog, and changelog
+    indexes: [
+      // Docs
+      ...source.getLanguages().flatMap(({ language, pages }) =>
+        pages.map((page) => ({
+          title: page.data.title,
+          description: page.data.description,
+          structuredData: page.data.structuredData,
+          id: page.url,
+          url: page.url,
+          locale: language,
+        }))
+      ),
+      // Blog posts
+      ...blogSource.getLanguages().flatMap(({ language, pages }) =>
+        pages
+          .filter((page) => visiblePost(page, live) && page.data.published)
+          .map((page) => ({
+            title: page.data.title,
+            description: page.data.description,
+            // This index is shared by all visitors; only title and description
+            // are searchable for a paid article, never full text or headings.
+            structuredData: page.data.premium
+              ? { headings: [], contents: [] }
+              : page.data.structuredData,
+            id: page.url,
+            url: page.url,
+            locale: language,
+          }))
+      ),
+      // Changelog
+      ...changelogSource.getLanguages().flatMap(({ language, pages }) =>
+        pages.map((page) => ({
+          title: page.data.title,
+          description: page.data.description,
+          structuredData: page.data.structuredData,
+          id: page.url,
+          url: page.url,
+          locale: language,
+        }))
+      ),
+    ],
 
-  // Configure special language tokenizers and search options
-  localeMap: {
-    // Chinese configuration with Mandarin tokenizer
-    zh: {
-      components: {
-        tokenizer: createTokenizer(),
+    // Configure special language tokenizers and search options
+    localeMap: {
+      // Chinese configuration with Mandarin tokenizer
+      zh: {
+        components: {
+          tokenizer: createTokenizer(),
+        },
+        search: {
+          // Lower threshold for better matches with Chinese text
+          threshold: 0,
+          // Lower tolerance for better precision
+          tolerance: 0,
+        },
       },
-      search: {
-        // Lower threshold for better matches with Chinese text
-        threshold: 0,
-        // Lower tolerance for better precision
-        tolerance: 0,
-      },
+
+      // Use the default English tokenizer for English content
+      en: 'english',
     },
 
-    // Use the default English tokenizer for English content
-    en: 'english',
-  },
-
-  // Global search configuration
-  search: {
-    limit: 20,
-  },
-});
+    // Global search configuration
+    search: {
+      limit: 20,
+    },
+  });
 
 /**
  * Fumadocs 15.2.8 fixed the bug that the `locale` is not passed to the search API
@@ -98,10 +101,11 @@ const buildSearch = (live:boolean) => createI18nSearchAPI('advanced', {
  * 3. Fumadocs core searchAPI get `locale` from searchParams, and pass it to the search API
  * https://github.com/fuma-nama/fumadocs/blob/dev/packages/core/src/search/orama/create-endpoint.ts#L19
  */
-let cached: {live:boolean;api:ReturnType<typeof buildSearch>} | undefined;
+let cached: { live: string[]; api: ReturnType<typeof buildSearch> } | undefined;
 export const GET = async (request: Request) => {
   const live = (await publication()).article;
-  if (!cached || cached.live !== live) cached = {live,api:buildSearch(live)};
+  if (!cached || cached.live.join() !== live.join())
+    cached = { live, api: buildSearch(live) };
   const response = await cached.api.GET(request);
   return response;
 };

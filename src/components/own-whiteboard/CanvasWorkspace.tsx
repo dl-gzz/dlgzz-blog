@@ -38,7 +38,6 @@ import ToolsDock from './dock/ToolsDock';
 import {
   coursewareBoardKey,
   coursewareForShape,
-  coursewareWhiteboardHref,
   getCourseware,
   prepareCoursewareBoard,
   isRetiredCoursewareId,
@@ -297,6 +296,7 @@ export default function CanvasWorkspace({
   const bounds = getSelectionBounds(selected, shapes);
   const [tool, setTool] = useState<Tool>('select');
   const [style, setStyle] = useState<ShapeStyle>({ ...DEFAULT_STYLE });
+  const [published,setPublished]=useState<{id:string;title:string;custom?:boolean}[]>([]);
   const [ready, setReady] = useState(false);
   const [storageKey, setStorageKey] = useState('');
   const [saveState, setSaveState] = useState('正在读取…');
@@ -386,7 +386,8 @@ export default function CanvasWorkspace({
     const query = new URLSearchParams(window.location.search);
     const coursewareId = query.get('courseware');
     const courseware = getCourseware(coursewareId);
-    const lessonKey = coursewareBoardKey(coursewareId);
+    const custom=coursewareId&&/^[a-f0-9-]{36}$/.test(coursewareId)?coursewareId:null;
+    const lessonKey = coursewareBoardKey(coursewareId)??(custom?'oneworker-board-v2:upload:'+custom:null);
     setRetiredLesson(isRetiredCoursewareId(coursewareId));
     const identity = [
       query.get('studentId') || 'anonymous',
@@ -399,7 +400,12 @@ export default function CanvasWorkspace({
     setStorageKey(key);
     void (async () => {
       try {
+        const listing = await fetch('/api/cms-boards'+(custom?'?id='+custom:''),{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+        if(cancelled)return;
+        setPublished(listing?.boards??[]);
+        if((custom&&!listing?.board)||(courseware&&!listing?.boards.some((b:{id:string})=>b.id===courseware.id)))throw Error(listing?'课件已下架，已有画布未删除':'无法确认课件状态，请刷新重试');
         let stored = await loadBoard(key);
+        if(!stored&&custom)stored=validateDocument(JSON.parse(listing.board));
         if (!stored && !lessonKey && !query.has('board')) {
           const legacy = localStorage.getItem(
             `dlgzz-own-whiteboard-v1:${identity}`
@@ -2266,28 +2272,7 @@ export default function CanvasWorkspace({
             导出 / 备份
           </button>
           <hr />
-          <button
-            type="button"
-            onClick={() => {
-              const lesson = getCourseware('cao-chong');
-              if (lesson) leaveCanvas(() => {
-                window.location.assign(getLocalePathname({ locale, href: coursewareWhiteboardHref(lesson) }));
-              });
-            }}
-          >
-            <BookOpen size={15} />
-            打开《曹冲称象》
-          </button>
-          {(['workbuddy-first-task', 'workbuddy-automation'] as const).map((id) => {
-            const lesson = getCourseware(id);
-            if (!lesson) return null;
-            return <button type="button" key={id} onClick={() => leaveCanvas(() =>
-              window.location.assign(getLocalePathname({ locale, href: coursewareWhiteboardHref(lesson) }))
-            )}>
-              <BookOpen size={15} />
-              {id === 'workbuddy-first-task' ? '打开《WorkBuddy 新建任务栏》' : '打开《WorkBuddy 自动化排班台》'}
-            </button>;
-          })}
+          {published.map(lesson=><button type="button" key={lesson.id} onClick={()=>leaveCanvas(()=>window.location.assign(getLocalePathname({locale,href:'/whiteboard?courseware='+encodeURIComponent(lesson.id)})))}><BookOpen size={15}/>打开《{lesson.title}》</button>)}
           <button type="button" onClick={() => leaveCanvas(onOpenLesson)}>
             <BookOpen size={15} />
             原有课堂
