@@ -378,14 +378,18 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 disabled={busy || ('locked' in i && !!i.locked)}
                 onClick={() => {
                   const scope = 'kind' in i ? i.legacy : !i.board;
-                  const confirmation = prompt(
+                  const confirmed = confirm(
                     '永久删除' + i.label + '「' + i.title + '」？\n' +
                     (scope ? '永久移除入口，保留源内容。' : '将清除该条目的后台数据及未共用的封面。') +
-                    '\n此操作无法撤销。请输入完整标题确认：'
+                    '\n此操作无法撤销。'
                   );
-                  if (confirmation === null) return;
-                  if (confirmation !== i.title) return M('标题不一致，未删除');
-                  void send({action: 'purge', target: i.resource ? 'asset' : 'entry', id: i.id, confirmation});
+                  if (!confirmed) return;
+                  void send({
+                    action: 'purge',
+                    target: i.resource ? 'asset' : 'entry',
+                    id: i.id,
+                    confirmation: i.title,
+                  });
                 }}
               >
                 永久删除

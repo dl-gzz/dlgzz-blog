@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   } catch (e) {
     const reason = e instanceof Error ? e.message : '';
     if (reason === 'purge')
-      return Response.json({ error: '请确认标题与回收站条目一致，并刷新检查状态' }, { status: 400 });
+      return Response.json({ error: '回收站条目已变化或不可删除，请刷新后重试' }, { status: 400 });
     return Response.json(
       {
         error:
