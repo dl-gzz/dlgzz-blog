@@ -78,6 +78,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
       set(out);
       open();
       M(
+        op.action === 'purge' ? '已永久删除，无法从回收站恢复' :
         op.action === 'save' && !op.id
           ? '已存为草稿，确认后可上架'
           : '已保存，下一次 MCP 查询生效'
@@ -351,7 +352,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
       ) : tab === 9 ? (
         <section className="mt-6">
           <p className="mb-4 text-sm text-muted-foreground">
-            恢复后保持下架。这里只管理公共内容，不删除用户作品和知识源文件。
+            恢复后保持下架。永久删除无法撤销。内置内容仅永久移除入口，保留源文件、知识库和会员权益。
           </p>
           {!trash.length && (
             <p className="p-12 text-center text-muted-foreground">回收站为空</p>
@@ -377,6 +378,23 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 }
               >
                 恢复
+              </button>
+              <button
+                className={btn + ' text-red-600 hover:bg-red-50'}
+                disabled={busy || ('locked' in i && !!i.locked)}
+                onClick={() => {
+                  const scope = 'kind' in i ? i.legacy : !i.board;
+                  const confirmation = prompt(
+                    '永久删除' + i.label + '「' + i.title + '」？\n' +
+                    (scope ? '永久移除入口，保留源内容。' : '将清除该条目的后台数据及未共用的封面。') +
+                    '\n此操作无法撤销。请输入完整标题确认：'
+                  );
+                  if (confirmation === null) return;
+                  if (confirmation !== i.title) return M('标题不一致，未删除');
+                  void send({action: 'purge', target: i.resource ? 'asset' : 'entry', id: i.id, confirmation});
+                }}
+              >
+                永久删除
               </button>
             </div>
           ))}

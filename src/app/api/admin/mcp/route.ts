@@ -94,7 +94,7 @@ export async function POST(req: Request) {
     reply({ content: [{ type: 'text', text: JSON.stringify(data) }] });
   try {
     if (m.params.name === 'cms_list') {
-      const { items, assets: _assets, ...meta } = await catalog();
+      const { items, assets: _assets, retiredPosts: _retired, ...meta } = await catalog();
       return result({
         ...meta,
         items: items

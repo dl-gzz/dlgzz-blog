@@ -2,7 +2,7 @@ import { catalog } from './cms';
 export async function publication() {
   const c = await catalog();
   return {
-    article: c.items.filter((i) => i.legacy && !i.live).map((i) => i.id),
+    article: [...(c.retiredPosts ?? []), ...c.items.filter((i) => i.legacy && !i.live).map((i) => i.id)],
     directory: c.items.filter((i) => i.kind === 'site' && i.live),
   };
 }
@@ -17,6 +17,7 @@ export async function listed<
 >(posts: T[]) {
   const c = await catalog();
   return posts.flatMap((p) => {
+    if (c.retiredPosts?.includes(p.slugs.join('/'))) return [];
     const i = c.items.find((i) => i.legacy && i.id === p.slugs.join('/'));
     if (!i) return [p];
     if (!i.live) return [];

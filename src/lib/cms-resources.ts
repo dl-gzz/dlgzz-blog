@@ -43,7 +43,7 @@ export async function adminCatalog(input?: Catalog) {
     };
   });
   assets.push(...(c.assets || []).filter((a) => a.board));
-  return { ...c, assets };
+  return { ...c, assets: assets.filter((a) => !a.retired) };
 }
 export async function policies() {
   if (!process.env.DATABASE_URL) return [] as Asset[];

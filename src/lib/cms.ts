@@ -30,8 +30,10 @@ export type Asset = {
   deletedAt?: string;
   board?: string;
   locked?: boolean;
+  retired?: boolean;
 };
 export type Catalog = {
+  retiredPosts?: string[];
   assets?: Asset[];
   items: Entry[];
   categories: string[];
@@ -143,6 +145,7 @@ export async function mutate(input: unknown, file?: File) {
         'save',
         'trash',
         'restore',
+        'purge',
         'resource',
         'toggle',
         'categories',
@@ -154,6 +157,8 @@ export async function mutate(input: unknown, file?: File) {
       title: name.optional(),
       board: z.string().max(500000).optional(),
       version: z.number().int(),
+      target: z.enum(['entry', 'asset']).optional(),
+      confirmation: z.string().optional(),
       id: z.string().optional(),
       live: z.boolean().optional(),
       from: name.optional(),
@@ -166,7 +171,28 @@ export async function mutate(input: unknown, file?: File) {
   if (op.version !== c.version) throw Error('stale');
   let image: Buffer | undefined;
   let key = '';
-  if (op.action === 'resource') {
+  let unusedCover: string | undefined;
+  if (op.action === 'purge') {
+    if (!op.id || !op.target) throw Error('invalid');
+    const asset = op.target === 'asset';
+    const rows = asset
+      ? (await (await import('./cms-resources')).adminCatalog(c)).assets
+      : c.items;
+    const item = rows.find((row) => row.id === op.id);
+    if (!item?.deletedAt || item.live || ('locked' in item && item.locked)
+      || op.confirmation !== item.title) throw Error('purge');
+    if (asset) {
+      c.assets = (c.assets ?? []).filter((row) => row.id !== item.id);
+      // Built-ins are regenerated from the registry. Keep only a denial rule.
+      if (!('board' in item && item.board))
+        c.assets.push({ id: item.id, title: '', live: false, retired: true });
+    } else if ('kind' in item) {
+      c.items = c.items.filter((row) => row.id !== item.id);
+      if (item.legacy) (c.retiredPosts ??= []).push(item.id);
+      if (item.cover && !c.items.some((row) => row.cover === item.cover))
+        unusedCover = item.cover;
+    } else throw Error('invalid');
+  } else if (op.action === 'resource') {
     const { assets } = await (await import('./cms-resources')).adminCatalog(c);
     const a = assets.find((i) => i.id === op.id);
     if (
@@ -261,6 +287,7 @@ export async function mutate(input: unknown, file?: File) {
   } else {
     const old = c.items.find((i) => i.id === op.id);
     if (op.id && !old) throw Error('missing');
+    if (old?.deletedAt && op.action !== 'restore') throw Error('invalid');
     if (op.action === 'restore' && old?.deletedAt) {
       delete old.deletedAt;
       old.live = false;
@@ -334,6 +361,8 @@ export async function mutate(input: unknown, file?: File) {
       sql`update onework_private.cms set doc=${JSON.stringify(c)}::jsonb where id=1 and (doc->>'version')::int=${op.version} returning id`
     );
     if (!rows.length) throw Error('stale');
+    if (unusedCover)
+      await tx.execute(sql`delete from onework_private.cms_cover where id=${unusedCover}::uuid`);
   });
   return c;
 }
