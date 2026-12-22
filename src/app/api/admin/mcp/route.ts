@@ -4,7 +4,7 @@ export const runtime = 'nodejs';
 const tools = [
   {
     name: 'cms_list',
-    description: '列出分类、标签和内容元数据，不返回正文',
+    description: '列出标签和内容元数据，不返回正文',
     inputSchema: {
       type: 'object',
       properties: {},
@@ -14,17 +14,16 @@ const tools = [
   {
     name: 'cms_create_draft',
     description:
-      '新建未发布的文章或 HTTPS 网站。先用 cms_list 获取版本号和分类。不能修改已有内容或发布。',
+      '新建未发布的文章或 HTTPS 网站。先用 cms_list 获取版本号。不能修改已有内容或发布。',
     inputSchema: {
       type: 'object',
-      required: ['version', 'kind', 'category', 'title'],
+      required: ['version', 'kind', 'title'],
       additionalProperties: false,
       properties: {
         version: { type: 'integer' },
         kind: { enum: ['article', 'site'], type: 'string' },
         title: { type: 'string' },
         summary: { type: 'string' },
-        category: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
         links: { type: 'array', items: { type: 'string' } },
         body: { type: 'string', description: '文章必填 Markdown' },
@@ -99,11 +98,10 @@ export async function POST(req: Request) {
         ...meta,
         items: items
           .filter((i) => !i.deletedAt)
-          .map(({ id, title, live, category, tags, kind }) => ({
+          .map(({ id, title, live, tags, kind }) => ({
             id,
             title,
             live,
-            category,
             tags,
             kind,
           })),
@@ -113,7 +111,6 @@ export async function POST(req: Request) {
       version,
       kind,
       title,
-      category,
       summary = '',
       url = '',
       tags = [],
@@ -132,7 +129,7 @@ export async function POST(req: Request) {
       {
         action: 'save',
         version,
-        entry: { kind, title, category, summary, url, tags, links, body },
+        entry: { kind, title, summary, url, tags, links, body },
       },
       image
     );

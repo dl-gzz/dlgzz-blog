@@ -35,7 +35,6 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
   const [c, set] = useState(initial),
     [tab, T] = useState(0),
     [q, Q] = useState(''),
-    [cat, C] = useState(''),
     [tag, G] = useState(''),
     [status, S] = useState(''),
     [edit, E] = useState<Entry>(),
@@ -43,12 +42,11 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
     [msg, M] = useState(''),
     [pic, P] = useState(''),
     [clear, R] = useState(false);
-  const tax = tab === 2 ? 'categories' : 'tags';
+  const tax = 'tags';
   const rows = c.items.filter(
     (i) =>
       !i.deletedAt &&
       i.kind === (tab ? 'site' : 'article') &&
-      (!cat || cat === i.category) &&
       (!tag || i.tags.includes(tag)) &&
       (!status || status === String(i.live)) &&
       [i.title, i.summary, i.url, ...i.tags]
@@ -92,7 +90,6 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
   const tabs = [
     '文章',
     '网站导航',
-    '分类',
     '标签',
     '管理 MCP',
     '白板课件',
@@ -116,11 +113,11 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
       .map((i) => ({
         ...i,
         resource: true,
-        label: tabs[5 + kinds.indexOf(i.id.split(':')[0])],
+        label: tabs[4 + kinds.indexOf(i.id.split(':')[0])],
       })),
   ];
   const shown = assets.filter(
-    (i) => !i.deletedAt && i.id.startsWith(kinds[tab - 5] + ':')
+    (i) => !i.deletedAt && i.id.startsWith(kinds[tab - 4] + ':')
   );
   const resource = (
     operation: string,
@@ -190,7 +187,6 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 summary: '',
                 body: '',
                 tags: [],
-                category: cat || c.categories[0] || '',
                 links: [],
                 live: false,
                 url: '',
@@ -203,7 +199,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
         )}
       </header>
       <nav className="mt-7 flex flex-wrap gap-x-5 border-b">
-        {[0,1,5,6,7,8,2,3,4,9].map((k) => (
+        {[0,1,4,5,6,7,2,3,8].map((k) => (
           <button
             key={tabs[k]}
             className={
@@ -215,7 +211,6 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
             onClick={() => {
               T(k);
               Q('');
-              C('');
               G('');
               S('');
               M('');
@@ -226,7 +221,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               ? c.items.filter(
                   (i) => !i.deletedAt && i.kind === (k ? 'site' : 'article')
                 ).length
-              : k === 9
+              : k === 8
                 ? trash.length
                 : ''}
           </button>
@@ -252,7 +247,6 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 onChange={(e) => Q(e.target.value)}
               />
             </label>
-            {select(c.categories, cat, C, '全部分类')}
             {select(c.tags, tag, G, '全部标签')}
             <select
               className={field + ' sm:w-auto'}
@@ -291,7 +285,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                     {i.title}
                   </button>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {[i.category, ...i.tags, i.premium ? '会员' : '']
+                    {[...i.tags, i.premium ? '会员' : '']
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
@@ -349,7 +343,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
             )}
           </div>
         </>
-      ) : tab === 9 ? (
+      ) : tab === 8 ? (
         <section className="mt-6">
           <p className="mb-4 text-sm text-muted-foreground">
             恢复后保持下架。永久删除无法撤销。内置内容仅永久移除入口，保留源文件、知识库和会员权益。
@@ -399,7 +393,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
             </div>
           ))}
         </section>
-      ) : tab >= 5 ? (
+      ) : tab >= 4 ? (
         <section className="mt-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
@@ -409,10 +403,10 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                   '控制新增安装和分发，不移除已安装副本。',
                   '仅控制 MCP 可见范围，保留原有会员权限和向量数据。',
                   '控制读者 MCP 工具的展示与调用，不改变管理接口。',
-                ][tab - 5]
+                ][tab - 4]
               }
             </p>
-            {tab === 5 && (
+            {tab === 4 && (
               <label className={primary}>
                 上传课件
                 <input
@@ -437,7 +431,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               >
                 <div className="min-w-44 flex-1 break-all">
                   {i.title}
-                  {tab === 5 && (
+                  {tab === 4 && (
                     <small className="block text-muted-foreground">
                       {i.board ? '上传课件' : '内置课件'}
                     </small>
@@ -450,7 +444,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 >
                   {i.locked ? '源未启用' : i.live ? '已上架' : '未上架'}
                 </span>
-                {tab === 5 && (
+                {tab === 4 && (
                   <>
                     {i.live && (
                       <a
@@ -514,14 +508,14 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
             ))}
             {!shown.length && (
               <p className="p-10 text-center text-muted-foreground">
-                {tab === 7
+                {tab === 6
                   ? '当前数据库没有可管理的知识包。'
                   : '暂无内容'}
               </p>
             )}
           </div>
         </section>
-      ) : tab === 4 ? (
+      ) : tab === 3 ? (
         <section className="mt-6 space-y-4 rounded-xl border p-6">
           <h2 className="font-semibold">AI 管理接口 · 独立授权</h2>
           <code>/api/admin/mcp</code>
@@ -576,7 +570,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               <span className="flex-1 text-sm">
                 {
                   c.items.filter((i) =>
-                    tab === 2 ? i.category === t : i.tags.includes(t)
+                    i.tags.includes(t)
                   ).length
                 }{' '}
                 项
@@ -682,15 +676,6 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 </button>
               </div>
             )}
-            <label className="block text-sm">
-              分类　
-              {select(
-                c.categories,
-                edit.category,
-                (category) => E({ ...edit, category }),
-                '选择分类'
-              )}
-            </label>
             {(['tags', 'links'] as const).map((k) =>
               tab && k === 'links' ? null : (
                 <fieldset key={k} className="flex flex-wrap gap-2">
@@ -741,7 +726,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               ))}
             <div className="sticky bottom-0 bg-background py-4">
               {msg && <p className="mb-2 text-red-600">{msg}</p>}
-              <button className={primary} disabled={busy || !edit.category}>
+              <button className={primary} disabled={busy}>
                 {busy ? '保存中…' : edit.live ? '保存并更新' : '保存草稿'}
               </button>
             </div>

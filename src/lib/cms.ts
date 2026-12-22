@@ -9,7 +9,6 @@ const fields = z.object({
   kind: z.enum(['article', 'site']),
   title: name,
   summary: z.string().trim().max(600),
-  category: name,
   tags: z.array(name).max(20),
   links: z.array(z.string().max(100)).max(30),
   url: z.string().max(1000),
@@ -36,7 +35,6 @@ export type Catalog = {
   retiredPosts?: string[];
   assets?: Asset[];
   items: Entry[];
-  categories: string[];
   tags: string[];
   version: number;
 };
@@ -80,14 +78,6 @@ async function init() {
           kind: 'article',
           title: p.data.title,
           summary: p.data.description || '',
-          category:
-            id === 'lovart-cover'
-              ? 'AI设计'
-              : id.startsWith('workbuddy')
-                ? '办公自动化'
-                : p.data.whiteboard_category === 'education'
-                  ? '教育'
-                  : '其他',
           tags:
             id === 'lovart-cover'
               ? ['Lovart', '封面设计']
@@ -110,7 +100,6 @@ async function init() {
       title: 'Lovart',
       url: 'https://lovart.ai/',
       summary: 'AI 设计智能体',
-      category: 'AI设计',
       tags: ['Lovart', '封面设计'],
       links: [],
       body: '',
@@ -118,7 +107,6 @@ async function init() {
     });
     const doc = {
       items,
-      categories: ['AI设计', '办公自动化', '教育', '其他'],
       tags: ['Lovart', '封面设计', 'WorkBuddy'],
       version: 1,
     };
@@ -136,7 +124,11 @@ export async function catalog(): Promise<Catalog> {
   const [r] = await (await getDb()).execute(
     sql`select doc from onework_private.cms where id=1`
   );
-  return r.doc as Catalog;
+  const doc = r.doc as Catalog & { categories?: string[] };
+  // Retire the old taxonomy on the next normal save, without touching tags.
+  delete doc.categories;
+  for (const item of doc.items) delete (item as Entry & { category?: string }).category;
+  return doc;
 }
 export async function mutate(input: unknown, file?: File) {
   const op = z
@@ -148,7 +140,6 @@ export async function mutate(input: unknown, file?: File) {
         'purge',
         'resource',
         'toggle',
-        'categories',
         'tags',
       ]),
       operation: z
@@ -261,7 +252,7 @@ export async function mutate(input: unknown, file?: File) {
     const changed = op.operation === 'upload' ? assets[0] : a;
     if (!changed) throw Error('invalid');
     c.assets = [...(c.assets ?? []).filter(row => row.id !== changed.id), changed];
-  } else if (op.action === 'categories' || op.action === 'tags') {
+  } else if (op.action === 'tags') {
     const list = c[op.action];
     const { from, to } = op;
     if (
@@ -272,11 +263,7 @@ export async function mutate(input: unknown, file?: File) {
       throw Error('invalid');
     if (from) {
       for (const row of c.items) {
-        if (op.action === 'categories' && row.category === from) {
-          if (!to) throw Error('used');
-          row.category = to;
-        }
-        if (op.action === 'tags' && row.tags.includes(from)) {
+        if (row.tags.includes(from)) {
           if (!to) throw Error('used');
           row.tags = row.tags.map((t) => (t === from ? to : t));
         }
@@ -306,7 +293,6 @@ export async function mutate(input: unknown, file?: File) {
       const e = fields.parse(op.entry);
       if (old && old.kind !== e.kind) throw Error('invalid');
       if (
-        !c.categories.includes(e.category) ||
         e.tags.some((t) => !c.tags.includes(t)) ||
         e.links.some(
           (id) =>

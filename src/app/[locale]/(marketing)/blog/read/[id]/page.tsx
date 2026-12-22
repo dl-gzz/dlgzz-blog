@@ -13,7 +13,7 @@ export default async function Article({
   if (!a) notFound();
   return (
     <article className="prose mx-auto px-6 py-12 dark:prose-invert">
-      <p>{[a.category, ...a.tags].join(' · ')}</p>
+      {a.tags.length > 0 && <p>{a.tags.join(' · ')}</p>}
       <h1>{a.title}</h1>
       <p>{a.summary}</p>
       {a.cover && <img alt="" src={'/api/cms-cover/' + a.cover} />}

@@ -14,7 +14,7 @@ export async function directoryTopics(query: string, origin: string) {
   const rows = c.items.filter((i) => i.live);
   return rows
     .filter((i) =>
-      [i.title, i.category, ...i.tags, i.url].some(
+      [i.title, ...i.tags, i.url].some(
         (t) => t && (norm(t).includes(q) || q.includes(norm(t)))
       )
     )
