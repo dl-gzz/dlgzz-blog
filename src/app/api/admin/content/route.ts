@@ -32,9 +32,7 @@ export async function POST(req: Request) {
             ? '只支持不含媒体、嵌入或外部资源的基础图文白板'
             : reason === 'stale'
               ? '内容已有变化，请刷新后重试'
-              : reason === 'used'
-                ? '仍有内容在使用，请先更换标签'
-                : '保存失败，请检查名称、正文、封面或 HTTPS 网址',
+              : '保存失败，请检查名称、正文、封面或 HTTPS 网址',
       },
       { status: 400 }
     );

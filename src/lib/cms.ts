@@ -264,8 +264,9 @@ export async function mutate(input: unknown, file?: File) {
     if (from) {
       for (const row of c.items) {
         if (row.tags.includes(from)) {
-          if (!to) throw Error('used');
-          row.tags = row.tags.map((t) => (t === from ? to : t));
+          row.tags = to
+            ? row.tags.map((t) => (t === from ? to : t))
+            : row.tags.filter((t) => t !== from);
         }
       }
       list.splice(list.indexOf(from), 1);

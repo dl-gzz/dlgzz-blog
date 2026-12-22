@@ -548,7 +548,9 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               添加
             </button>
           </form>
-          {c[tax].map((t) => (
+          {c[tax].map((t) => {
+            const count = c.items.filter((i) => i.tags.includes(t)).length;
+            return (
             <form
               className="flex items-center gap-3 border-b py-3"
               key={t}
@@ -568,12 +570,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 defaultValue={t}
               />
               <span className="flex-1 text-sm">
-                {
-                  c.items.filter((i) =>
-                    i.tags.includes(t)
-                  ).length
-                }{' '}
-                项
+                {count} 项
               </span>
               <button className={btn} disabled={busy}>
                 重命名
@@ -582,7 +579,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 type="button"
                 disabled={busy}
                 onClick={() => {
-                  if (confirm('删除「' + t + '」？'))
+                  if (confirm(`删除标签「${t}」？将解除 ${count} 条关联，保留文章、网站和其他标签。此操作无法撤销。`))
                     send({ action: tax, from: t });
                 }}
                 className="text-sm text-red-600"
@@ -590,7 +587,8 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 删除
               </button>
             </form>
-          ))}
+            );
+          })}
         </>
       )}
       {edit && (
