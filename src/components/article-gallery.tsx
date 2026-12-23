@@ -1,4 +1,5 @@
 'use client';
+import { typeOfLabel } from '@/lib/template-label';
 import { useRef, useState } from 'react';
 
 export function ArticleGallery({
@@ -8,6 +9,12 @@ export function ArticleGallery({
   palette?: string[];
   originals?: { label: string; url: string }[];
 }) {
+  const groups = new Map<string, NonNullable<typeof originals>>();
+  for (const item of originals ?? []) {
+    const type = typeOfLabel(item.label);
+    if (!groups.has(type)) groups.set(type, []);
+    groups.get(type)!.push(item);
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, set] = useState<{ label: string; url?: string }>();
   const [zoom, toggle] = useState(false);
@@ -35,29 +42,39 @@ export function ArticleGallery({
           </button>
         ))}
       </div>
-      {originals?.map((item) => (
-        <figure className="mt-12 sm:mt-16" key={item.label}>
-          <figcaption className="mb-3 text-xl font-semibold">
-            {item.label}
-          </figcaption>
-          <button
-            type="button"
-            className={
-              item.label.startsWith('PPT')
-                ? 'block w-full cursor-zoom-in'
-                : 'block w-full max-w-[510px] cursor-zoom-in'
-            }
-            aria-label={'放大' + item.label}
-            onClick={() => show(item)}
-          >
-            <img
-              className="m-0 block h-auto w-full"
-              src={item.url}
-              referrerPolicy="no-referrer"
-              alt={item.label}
-            />
-          </button>
-        </figure>
+      {Array.from(groups, ([type, items]) => (
+        <div
+          key={type}
+          className={
+            'mt-12 grid gap-6 sm:mt-16 ' +
+            (items.length > 1 ? 'sm:grid-cols-2' : '')
+          }
+        >
+          {items.map((item) => (
+            <figure className="m-0 min-w-0" key={item.label}>
+              <figcaption className="mb-3 text-xl font-semibold">
+                {item.label}
+              </figcaption>
+              <button
+                type="button"
+                className={
+                  item.label.startsWith('PPT')
+                    ? 'block w-full cursor-zoom-in'
+                    : 'block w-full max-w-[510px] cursor-zoom-in'
+                }
+                aria-label={'放大' + item.label}
+                onClick={() => show(item)}
+              >
+                <img
+                  className="m-0 block h-auto w-full"
+                  src={item.url}
+                  referrerPolicy="no-referrer"
+                  alt={item.label}
+                />
+              </button>
+            </figure>
+          ))}
+        </div>
       ))}
       <dialog
         ref={dialog}

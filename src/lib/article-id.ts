@@ -1,3 +1,4 @@
+import {keyOf,labelPattern} from './template-label';
 export function articleCodes(text: string) {
   const codes = [
     ...new Set(
@@ -34,17 +35,18 @@ export function validateArticle(
   const id = articleId(row.title);
   const colors=row.palette??[];
   const templates=row.originals??[];
-  if(row.id==='d002' && (id!=='D002'||colors.length!==3||templates.length!==3||
+  if(row.id==='d002' && (id!=='D002'||colors.length!==3||templates.length<3||
     !['海报01','PPT01','封面01'].every(label=>templates.some(t=>t.label===label))))
     throw Error('请检查三色、模板编号或关联网站');
   if (row.kind === 'article' && !row.legacy && (articleCodes(row.title).length > 1 ||
       (id && !/^D(?:\d{3}|[1-9]\d{3,})$/.test(id)))) throw Error('编号无效');
+  if(new Set(templates.map(t=>keyOf(t.label))).size!==templates.length ||
+    templates.some(t=>!labelPattern.test(t.label) || t.label!==t.label.normalize('NFKC') ||
+      (/^https:/i.test(t.url) && (new URL(t.url).username || new URL(t.url).password))))
+    throw Error('请检查三色、模板编号或关联网站');
   if (row.mcp && (
     (!colors.length && !row.links?.length && !templates.length) ||
-    (colors.length && (colors.length!==3 || new Set(colors.map(s=>s.toUpperCase())).size!==3)) ||
-    new Set(templates.map(t=>t.label)).size!==templates.length ||
-    templates.some(t=>! /^(海报|PPT|封面)(?!00)\d{2}$/.test(t.label) ||
-      new URL(t.url).username || new URL(t.url).password)
+    (colors.length && (colors.length!==3 || new Set(colors.map(s=>s.toUpperCase())).size!==3))
   )) throw Error('请检查三色、模板编号或关联网站');
   if (
     row.mcp &&

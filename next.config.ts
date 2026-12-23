@@ -8,6 +8,13 @@ import createNextIntlPlugin from 'next-intl/plugin';
 const nextConfig: NextConfig = {
   // Docker standalone output
   ...(process.env.DOCKER_BUILD === 'true' && { output: 'standalone' }),
+  // Native sharp loads libvips relative to its addon, outside JS tracing.
+  outputFileTracingIncludes: {
+    '/api/admin/*': [
+      './node_modules/.pnpm/@img+sharp-*/node_modules/@img/sharp-libvips-*/lib/**/*',
+      './node_modules/@img/sharp-libvips-*/lib/**/*',
+    ],
+  },
 
   /* config options here */
   devIndicators: false,

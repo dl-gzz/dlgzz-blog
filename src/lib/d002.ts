@@ -5,8 +5,25 @@ export function numberedDesign(id:string) {
   const label=id.toUpperCase().replace(/^(?:D?002配色[·、，, ]*|D002 +)/,'').replace('杂志','封面').replace(/ /g,'');
   return (Object.keys(templateIds) as (keyof typeof templateIds)[]).find(k=>templateIds[k]===label || legacy[k]===label);
 }
+// Parse only an ordinal immediately after the type. Never take a prefix of a quantity.
+export function templateNumber(suffix:string) {
+  const match=/^(第?)([0-9零〇一二三四五六七八九十百千万两几多]+)(.*)$/u.exec(suffix);
+  if(!match)return;
+  const [,ordinal,n,tail]=match;
+  if(!ordinal && /^(张|幅|份|件|个|套|款式|款图|页|组|种|次|[xX×])/.test(tail))return;
+  if(/^\d{1,2}$/.test(n))return n.padStart(2,'0');
+  const digit=(ch:string)=>'零一二三四五六七八九'.indexOf(ch);
+  if(/^[零〇][一二三四五六七八九]$/.test(n))return '0'+digit(n[1]);
+  if(!ordinal && tail && !/^(号|款|[，。！？、,.!?])/.test(tail))return;
+  if(/^[一二三四五六七八九]$/.test(n))return '0'+digit(n);
+  if(/^[一二三四五六七八九]?十[一二三四五六七八九]?$/.test(n)){
+    const [t,u]=n.split('十');
+    return String((t?digit(t):1)*10+(u?digit(u):0));
+  }
+}
 function labels(query:string) {
-  query=query.normalize('NFKC').replace(/(海报|封面|杂志|PPT)\s*第?\s*(零?[一二]|0?[12])(?:号|款)?(?![0-9])/gi,(_,kind,n)=>kind+'0'+(/[一1]/.test(n)?1:2));
+  query=query.normalize('NFKC').replace(/(海报|封面|杂志|PPT)\s*(第?[0-9零〇一二三四五六七八九十百千万两几多]+)/gi,
+    (all,kind,n,offset,source)=>{const id=templateNumber(n+source.slice(offset+all.length));return id?kind+id:kind+' ';});
   return Array.from(query.matchAll(labelPattern),m=>m[1]);
 }
 export function isD002(query: string) {
@@ -50,10 +67,12 @@ export function designKind(text:string):keyof typeof designs {
   return 'poster';
 }
 
+export function paletteOnly(text:string){
+  const compact=text.normalize('NFKC').replace(/\s/g,'').replace(/配色(?:002|零零二)/g,'配色').replace(/D\d{3,}的?/gi,'');
+  return /自由排版|仅色卡|只需色卡|只要色值|palette|(?:只|仅)(?:想|需要|要|取|看|给我|使用|用|拿|参考|借用|提供){0,3}(?:这[套组个])?(?:配色|色号|色卡|颜色)|不(?:想|需要)?(?:使用|套用|套|用|要|参考)(?:任何|你们的|这个|原)?模板|(?:版式|排版|布局|构图)(?:自由|自己|自行)/i.test(compact);
+}
 export function selection(text:string):{templateId?:string,format?:string} {
-  const compact=text.normalize('NFKC').replace(/配色(?:002|零零二)/g,'配色').replace(/\s/g,'');
-  if (/palette|(?:只|仅)(?:想|需要|要|取|看|给我|使用|用|拿|参考|借用|提供){0,3}(?:这[套组个])?(?:配色|色号|色卡|颜色)|不(?:想|需要)?(?:使用|套用|套|用|要|参考)(?:任何|你们的|这个|原)?模板|(?:版式|排版|布局|构图)(?:自由|自己|自行)/i.test(compact))
-    return {format:'palette'};
+  if(paletteOnly(text))return {format:'palette'};
   const exact=numberedDesign(labels(text)[0] ?? text.match(/D002-\d+/i)?.[0] ?? '');
   if(exact)return {templateId:templateIds[exact]};
   if(!/海报|poster|封面|杂志|雜誌|cover|magazine|ppt|演示文稿|幻灯片|汇报页|slides/i.test(text))return /色号|色卡|色值/.test(text)?{format:'palette'}:{};

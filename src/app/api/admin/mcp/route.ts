@@ -1,3 +1,4 @@
+import {labelPattern} from '@/lib/template-label';
 import { timingSafeEqual } from 'node:crypto';
 import { catalog, mutate } from '@/lib/cms';
 export const runtime = 'nodejs';
@@ -43,6 +44,7 @@ const tools = [
           }}
         },
         originals: {
+          description:'完整原稿列表，保留已有编号和地址。新编号为类型名加两位序号，url 可为 HTTPS 或 JPEG/PNG/WebP data URL，单次合计最多 1 MiB。同步填写 templateRules。',
           type: 'array',
           items: {
             type: 'object',
@@ -164,10 +166,14 @@ export async function POST(req: Request) {
         if(!changes.templateRules || typeof changes.templateRules!=='object'||Array.isArray(changes.templateRules))throw Error('invalid');
         const rules={...row.templateRules};
         for(const [label,rule] of Object.entries(changes.templateRules)){
-          if(!/^(海报|PPT|封面)\d{2}$/.test(label)||!rule||typeof rule!=='object'||Array.isArray(rule))throw Error('invalid');
+          if(!labelPattern.test(label)||!rule||typeof rule!=='object'||Array.isArray(rule))throw Error('invalid');
           rules[label]={...rules[label],...rule};
         }
         changes.templateRules=rules;
+      }
+      if(Array.isArray(changes.originals)){
+        const keys=new Set(changes.originals.map((o:{label:string})=>o.label));
+        changes.templateRules=Object.fromEntries(Object.entries(changes.templateRules??row.templateRules??{}).filter(([k])=>keys.has(k)));
       }
       const saved = await mutate({
         action: 'save',

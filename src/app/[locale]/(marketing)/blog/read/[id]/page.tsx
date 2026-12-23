@@ -9,10 +9,10 @@ export default async function Article({
   const { id } = await params;
   const c = await catalog();
   const a = c.items.find(
-    (x) => x.id === id && !x.legacy && x.kind === 'article' && x.live
+    (x) => x.id === id && !x.legacy && x.kind === 'article' && x.live && !x.deletedAt && !x.premium
   );
   if (!a) notFound();
-  const isPalette = a.id === 'd002';
+  const isPalette = a.id === 'd002' || (a.palette?.length===3 && !!a.originals?.length);
   return (
     <article
       className={

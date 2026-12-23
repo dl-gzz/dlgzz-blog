@@ -1,3 +1,13 @@
+import {choose,formatFor,spokenLabel} from './template-choice';
+import {originalData} from './cms-original';
+import {keyOf,storedImage} from './template-label';
+async function attachOriginal(result:ToolResult,url?:string){
+  if(url && new URL(url).origin===new URL(getBaseUrl()).origin){
+    const data=await originalData(new URL(url).pathname,true);
+    if(data)result.content.push({type:'image',mimeType:'image/webp',data});
+  }
+  return result;
+}
 import { serviceByCode } from './article-search'
 import {paths} from './d002-cms';
 import {publishedD002} from './article-search';
@@ -24,7 +34,7 @@ import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
 import { readFile as readReference } from 'node:fs/promises';
-import { d002, templateIds, numberedDesign, selection, isD002 } from '@/lib/d002';
+import { d002, templateIds, numberedDesign, isD002 } from '@/lib/d002';
 import { rankingRequest, rankingDesign } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
 import {
@@ -128,7 +138,7 @@ export interface OneWorkMcpRuntimeOptions {
 }
 
 interface ToolResult {
-  content: Array<{ type: 'text'; text: string } | {type:'image';mimeType:'image/jpeg';data:string}>;
+  content: Array<{ type: 'text'; text: string } | {type:'image';mimeType:'image/jpeg'|'image/webp';data:string}>;
   structuredContent: Record<string, unknown>;
   isError?: boolean;
 }
@@ -191,8 +201,8 @@ class McpTimeoutError extends Error {
 export const TOOLS = [
   {
     name:'onework_design_d002',
-    description:'打开或调用 D002 配色时展示可点击的 referenceUrl，未选编号先问用户。仅取色卡、色号或自由排版时传 format=palette，仅返回三色。用户已选款时传 templateId，海报一号对应海报01。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
-    inputSchema:{type:'object',additionalProperties:false,properties:{templateId:{type:'string',enum:Object.values(templateIds)},format:{type:'string',enum:['poster','ppt','cover','palette']}}},
+    description:'打开或调用 D002 配色时展示可点击的 referenceUrl，未选编号先问用户。仅取色卡、色号或自由排版时传 format=palette，仅返回三色。用户已选款时传 templateId，海报一号对应海报01，其他类型按完整编号如电商主图01，不得简化为封面或海报。缺类型时传空对象，缺款式时仅传 format，按返回的问题询问用户。否则按目标选择 poster 海报、ppt 演示文稿或 cover 封面及杂志，每次返回三色与一张对应原稿，智能体用当前对话内容直接制作成品。无需上传正文。',
+    inputSchema:{type:'object',additionalProperties:false,properties:{templateId:{type:'string',maxLength:40},format:{type:'string',maxLength:40}}},
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
   },
   {
@@ -1189,11 +1199,19 @@ function serializeKnowledgeResult(
   };
 }
 
+function routesToD002(text:string){
+  const code=articleId(text);
+  return articleCodes(text).length<=1 && (isD002(text) ||
+    (code==='D002'&&!/D002-/i.test(text)) ||
+    (!code&&/配色\s*(?:002|零零二)(?!\d)/.test(text)));
+}
+
 async function callTool(
   name: OneWorkMcpToolName,
   args: Record<string, unknown>,
   principal: OneWorkOAuthPrincipal,
-  dependencies: OneWorkMcpDependencies
+  dependencies: OneWorkMcpDependencies,
+  designQuery?:string
 ): Promise<ToolResult> {
   requireToolScope(principal, name);
   const rules=await policies();
@@ -1225,10 +1243,10 @@ async function callTool(
         if(!item)return asToolResult({success:true,results:[]})
         if(!hasScope(principal,'onework:knowledge'))throw new McpRpcError(-32003,'Scope required')
         if(!await dependencies.isQuoteMember?.(principal.userId))throw new McpToolError('MEMBERSHIP_REQUIRED','需要有效网站会员权益')
-        return asToolResult({success:true,results:[item]})
+        return attachOriginal(asToolResult({success:true,results:[item]}),item.originals[0]?.url)
       }
-      if (isD002(query)) {
-        const result = await callTool(d002.tool, selection(query), principal, dependencies);
+      if (routesToD002(query)) {
+        const result = await callTool(d002.tool, {}, principal, dependencies,query);
         const topic = asToolResult({success:true,results:result.structuredContent?.unavailable?[]:[result.structuredContent]});
         topic.content.push(...result.content.filter(item=>item.type==='image'));
         return topic;
@@ -1322,13 +1340,13 @@ async function callTool(
     ) {
       throw new McpRpcError(-32602, 'executionRequested must be a boolean');
     }
-    if (!kind && !skillId && isD002(goal)) {
+    if (!kind && !skillId && routesToD002(goal)) {
       const entry=await (dependencies.getD002??publishedD002)();
       if(!entry || !toolEnabled(rules,d002.tool))return asToolResult({success:false,unavailable:true});
       return asToolResult({success:true,resolution:{
         intent:entry.title, route:'action', risk:'read_only',
-        capabilities:[{id:d002.id,operation:d002.tool,tool:d002.tool,arguments:selection(goal),reason:entry.title}],
-        fallback:{tool:'onework_find_topic',arguments:{query:selection(goal).templateId ?? ('D002 '+(selection(goal).format ?? ''))}},
+        capabilities:[{id:d002.id,operation:d002.tool,tool:d002.tool,arguments:choose(goal,entry.originals,true),reason:entry.title}],
+        fallback:{tool:'onework_find_topic',arguments:{query:goal}},
         instructions:'先调用工具。返回问题时仅追问缺失选项，已有明确选款则按原稿制作。',successCriteria:['按需交付 D002 三色或设计成品'],
         missingCapabilities:[],requiresConfirmation:false
       }});
@@ -1585,37 +1603,41 @@ async function callTool(
   }
 
   if (name === d002.tool) {
-    const selected = typeof args.templateId==='string' ? numberedDesign(args.templateId) : undefined;
-    if (args.templateId!==undefined && (!selected || (args.format!==undefined && args.format!==selected)))
-      throw new McpRpcError(-32602,'Invalid or conflicting D002 template');
-    const format = selected ?? args.format;
-    if (Object.keys(args).some(key=>key!=='format' && key!=='templateId') || (format!==undefined && !selected && format!=='poster' && format!=='ppt' && format!=='cover' && format!=='palette'))
-      throw new McpRpcError(-32602,'Invalid D002 format');
-    const access = await dependencies.getAccountAccess(principal.userId);
-    const now = Date.now();
-    if (!access.entitlements.some(e=>e.status==='active' && (!e.startsAt || e.startsAt.getTime()<=now) && (!e.expiresAt || e.expiresAt.getTime()>now)))
+    if(!await dependencies.isQuoteMember?.(principal.userId))
       throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
     const entry=await (dependencies.getD002??publishedD002)();
     if(!entry?.mcp || !entry.live || entry.deletedAt || entry.palette?.length!==3)
       return asToolResult({success:false,unavailable:true});
+    const originals=entry.originals??[];
+    if(designQuery)args=choose(designQuery,originals,true);
+    const id=args.templateId;
+    const legacy=typeof id==='string'?numberedDesign(id):undefined;
+    const selected=typeof id==='string'?originals.find(o=>keyOf(o.label)===keyOf(id))??spokenLabel(id,originals)??
+      originals.find(o=>legacy&&o.label===templateIds[legacy]):undefined;
+    const format=selected?formatFor(selected.label):args.format;
+    if(Object.keys(args).some(k=>k!=='format'&&k!=='templateId')||
+      (id!==undefined && !selected && !designQuery)||
+      (selected&&args.format!==undefined&&args.format!==format)||
+      (format!==undefined&&format!=='palette'&&!originals.some(o=>formatFor(o.label)===format)))
+      throw new McpRpcError(-32602,'Invalid design: '+originals.map(o=>o.label).join('、'));
     const [teal,lemon,cream]=entry.palette;
     const palette={cream,teal,lemon};
-    if (format==='palette')
+    if (!selected && format==='palette')
       return asToolResult({success:true,chargedCalls:0,id:d002.id,referenceUrl:d002.referenceUrl,format,palette});
     if (!selected) {
-      const templates=Object.entries(templateIds).filter(([key])=>!format || key===format)
-        .map(([,id])=>({id,name:entry.templateRules?.[id]?.reference||id}));
+      const templates=originals.filter(o=>!format||formatFor(o.label)===format)
+        .map(({label:id})=>({id,name:entry.templateRules?.[id]?.reference||id}));
       const options=[...templates,{id:'palette',name:'仅使用配色',format:'palette'}];
-      const question=`[查看 ${entry.title}参考图](${d002.referenceUrl}) 想用哪个编号（${templates.map(t=>t.id).join('、')}），还是只用配色？`;
+      const question=`[查看 ${entry.title}参考图](${d002.referenceUrl}) ${id!==undefined?"该款不存在。":""}想用哪个编号（${templates.map(t=>t.id).join('、')}），还是只用配色？`;
       return asToolResult({success:true,title:entry.title,body:entry.body,usage:entry.usage,needsSelection:true,referenceUrl:d002.referenceUrl,options,question,
         instructions:'先展示可点击的参考链接，再问编号和需要放入的内容。只问缺失的信息，保留已给的内容。即使只有一款也不代选。只用颜色时传 format=palette，不传 templateId。选模板时结合上一轮类型理解口头选款，按对应 templateId 再调用。无需点击或复制。'});
     }
-    if(format!=='poster' && format!=='ppt' && format!=='cover') throw new McpRpcError(-32602,'Invalid design');
-    const original=entry.originals?.find(o=>o.label===templateIds[format]);
-    if(!original)return asToolResult({success:false,unavailable:true});
+    const original={...selected,url:new URL(selected.url,d002.referenceUrl).href};
     const design=entry.templateRules?.[original.label];
     if(!design)return asToolResult({success:false,unavailable:true});
-    const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,title:entry.title,body:entry.body,instructions:entry.usage,palette,original,templateId:templateIds[format],format,design});
+    const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,title:entry.title,body:entry.body,instructions:entry.usage,palette,original,templateId:original.label,format,design});
+    if(storedImage.test(selected.url))return attachOriginal(result,new URL(selected.url,getBaseUrl()).href);
+    if((format!=='poster'&&format!=='ppt'&&format!=='cover')||original.label!==templateIds[format])return result;
     if(original.url!==new URL(paths[format],d002.referenceUrl).href)return result;
     const image = await readReference(process.cwd()+'/src/lib/d002-images/'+format+'.jpg');
     result.content.push({type:'image',mimeType:'image/jpeg',data:image.toString('base64')});

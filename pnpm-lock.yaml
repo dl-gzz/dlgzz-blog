@@ -303,6 +303,9 @@ importers:
       s3mini:
         specifier: ^0.2.0
         version: 0.2.0
+      sharp:
+        specifier: 0.35.0
+        version: 0.35.0
       shiki:
         specifier: ^2.4.2
         version: 2.5.0

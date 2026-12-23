@@ -1,4 +1,5 @@
 'use client';
+import {labelPattern} from '@/lib/template-label';
 import {articleId} from '@/lib/article-id';
 import type { Catalog, Entry } from '@/lib/cms';
 import { useState } from 'react';
@@ -731,16 +732,52 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               ))}
             {!tab && !edit.legacy && <fieldset className="space-y-2">
               <label>色号（选填）<input className={field} placeholder="#78C6C4 #E8E760 #FFFBDC" defaultValue={edit.palette?.join(' ')} onChange={e=>E({...edit,palette:e.target.value.trim().split(/[,，\s]+/).filter(Boolean)})}/></label>
-              <label>原稿（选填，每行一个编号和 HTTPS 地址）<textarea className={field} placeholder="海报01 https://…" defaultValue={edit.originals?.map(o=>o.label+' '+o.url).join('\n')} onChange={e=>E({...edit,originals:e.target.value.split('\n').filter(s=>s.trim()).map(s=>{const [label,...rest]=s.trim().split(/\s+/);return {label,url:rest.join(' ')}})})}/></label>
+              <button className={btn} type="button" disabled={(edit.originals?.length??0)>=99} onClick={()=>E({...edit,originals:[...edit.originals??[],{label:'',url:''}]})}>＋ 添加模板</button>
+              <p className="text-xs text-muted-foreground">每类从 01 开始，例如海报02、电商主图01。保存后编号固定。上传 JPG、PNG 或 WebP，也可填 HTTPS 原稿地址。每次保存新图合计不超过 1 MB。</p>
             </fieldset>}
-            {!tab && !edit.legacy && edit.originals?.map(({label},index)=>{
-              if(!/^(海报|PPT|封面)(?!00)\d{2}$/.test(label))return null;
+            {!tab && !edit.legacy && edit.originals?.map(({label,url},index)=>{
               const rule=edit.templateRules?.[label];
-              return <details key={label+index} className="rounded-lg border p-3">
-                <summary className="cursor-pointer">{label} · 智能体专属规则（不公开）</summary>
+              const locked=c.items.find(i=>i.id===edit.id)?.originals?.some(o=>o.label===label);
+              function change(next:string,src:string,remove=false){
+                if(!edit)return;
+                const originals=[...edit.originals??[]];
+                const rules={...edit.templateRules};
+                if(remove)originals.splice(index,1);
+                else originals[index]={label:next,url:src};
+                if(remove||label!==next){
+                  delete rules[label];
+                  if(rule&&!remove)rules[next]=rule;
+                }
+                E({...edit,originals,templateRules:rules});
+              }
+              return <details key={index} open={!locked} className="min-w-0 rounded-lg border p-3">
+                <summary className="cursor-pointer">{label||'新模板'} · 智能体专属规则（不公开）</summary>
+                <label className="mt-3 block text-sm">稳定编号<input className={field} readOnly={!!locked} required value={label} placeholder="电商主图01"
+                  onChange={e=>{
+                    const next=e.target.value;
+                    if(edit.originals?.some((t,i)=>i!==index&&t.label===next)){M('编号重复，请换一个编号');return;}
+                    M('');change(next,url);
+                  }}/></label>
+                {!labelPattern.test(label)&&<p className="text-sm text-blue-600">请填写类型名和两位序号，例如：电商主图01</p>}
+                <label className="mt-3 block text-sm">上传原稿<input type="file" accept="image/png,image/jpeg,image/webp" className={field} onChange={async e=>{
+                  const file=e.target.files?.[0];if(!file)return;
+                  B(true);M('');
+                  try{
+                    const blob=file.size<=1048576?file:await resize(file);
+                    if(!['image/png','image/jpeg','image/webp'].includes(blob.type))throw Error();
+                    const src=await new Promise<string>((resolve,reject)=>{
+                      const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);
+                    });
+                    E(current=>current?.originals?.[index]?.label===label?{...current,originals:current.originals.map((o,i)=>i===index?{...o,url:src}:o)}:current);
+                  }catch{M('图片无效或过大，请换一张 JPG、PNG 或 WebP');}finally{B(false)}
+                }}/></label>
+                {url.startsWith('data:')&&<img alt="待保存原稿" className="mt-2 max-h-36" src={url}/>}
+                {url.startsWith('/')&&<p className="text-xs">已保存原稿，可重新上传替换</p>}
+                <label className="mt-2 block text-sm">或使用 HTTPS 原稿<input className={field} type="url" required={!url} value={url.startsWith('/')||url.startsWith('data:')?'':url} onChange={e=>change(label,e.target.value)}/></label>
+                {!(edit.id==='d002'&&['海报01','PPT01','封面01'].includes(label))&&<button type="button" className={btn} onClick={()=>change(label,url,true)}>移除此款</button>}
                 {(['layout','colors','output','reference','name'] as const).map(key=>
                   <label className="mt-3 block text-sm" key={key}>
-                    {{layout:'构图、字体、留白和图片处理',colors:'颜色用途',output:'输出规格',reference:'原稿名称',name:'模板名称'}[key]}
+                    {{layout:'构图、字体、留白和图片处理',colors:'颜色用途',output:'输出尺寸与格式',reference:'原稿名称',name:'模板名称'}[key]}
                     <textarea className={field} rows={key==='layout'?4:2}
                       value={rule?.[key]??''}
                       onChange={e=>E({...edit,templateRules:{...edit.templateRules,[label]:{layout:'',...rule,[key]:e.target.value}}})}/>

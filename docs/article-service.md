@@ -10,6 +10,18 @@
 
 ## D002 维护约定
 
+### 05c349d 后的通用多款模板（本地开发）
+
+后台编辑一篇配色文章，选择「添加模板」。每款用类型名和两位序号（01–99），如海报02、电商主图01、小红书封面01。每篇最多 99 款。编号是关联原稿和规则的稳定键，保存后编辑器锁定；改名称不改编号。不要重新分配已用编号。原三款必须保留。填入构图、颜色用途、输出尺寸与格式等；同类型并排，窄屏换行。规则只在授权的管理接口与会员查询中提供。
+
+管理 MCP 先 cms_get，再按 version 使用 cms_update_draft（只写草稿）或 cms_create_draft。originals 是完整数组，先保留原条目，再追加 {"label":"电商主图01","url":"data:image/png;base64,…"} 或 HTTPS 链接。templateRules 按编号局部合并，例如 {"电商主图01":{"name":"商品白底图","layout":"主物居中","colors":"黄色点缀","output":"800×800 PNG"}}。管理员审核发布。遇到冲突重新读取，不盲重试。
+
+单次上传合计 1 MiB，较大文件分次保存。管理页可预压缩，服务端限 1600 万像素，验证并转为 WebP，写入私有 cms_original 表，与版本更新同事务。上线前确认数据库角色具备建表权限。公开图片仅对已发布非付费文章可用，下架或删除后不可访问；已公开并另存的图片不能撤回。HTTPS 外链由其原站控制，只传链接不代抓。旧三款默认原图仍附原 JPEG。上传原稿由会员 MCP 直接附一张 WebP。
+
+会员调用 onework_find_topic，query 为「用 D002 配色，参考电商主图01，帮我设计一张咖啡豆商品主图。」；旧 onework_design_d002 支持 templateId 为电商主图01。旧客户端如缓存三款枚举，用主题查询传原句即可。D003 等通过主题查询，无需新工具。未选款展示参考页并追问；仅配色不附图。D002 同样要求网站会员，单知识包不代替会员。
+
+隔离测试：MEMBERSHIP_TEST_DEPS 指向已安装 @electric-sql/pglite 0.5.8 的目录，CMS_BROWSER_DEPS 指向含 playwright 的模块目录（需要 Chrome）。执行 node --import tsx scripts/test-cms-original.cjs。省略 CMS_BROWSER_DEPS 仅跑接口和服务端渲染。另跑 node scripts/test-article-service.cjs、pnpm run test:onework:mcp、pnpm exec tsc --noEmit。测试使用进程内 PGlite、模拟管理员会话与会员身份，不接生产库。
+
 首次 catalog 初始化在事务和行锁下执行 migrateD002，写入 d002Migrated 并增加版本；重复执行、下架、回收及永久删除均不再补种。不要清空该标记。若历史数据已有冲突编号，保留原记录，先人工核对。博客与站内搜索指向 /blog/read/d002，/d002/index.html 仅作兼容跳转。
 
 后台编辑 D002 配色时，三色顺序为青绿、柠檬黄、奶油白对应的三个角色；保留海报01、PPT01、封面01。旧工具及主题按当前文章读数据，关闭 MCP 不下架网页。默认原稿对应 poster.png、slide.png、portrait.png，旧协议附各自 JPEG；换为其他 HTTPS 地址后只提供新链接，不由服务器抓取或发送旧附件。d002.ts 仅提供原有模板的初始值。原稿静态文件本身公开。
@@ -35,3 +47,9 @@ D：独立授权 /api/admin/mcp，cms_list 读 version 和站点 id，cms_create
     git diff --check
 
 测试使用内存模拟数据库、回环 HTTP、临时令牌及模拟权益。未覆盖真实数据库并发、浏览器、线上 OAuth 或发布。勿将本地预览授权改动带入发布。
+
+### 模板原图与选款回归
+
+原图解码使用应用直接依赖 sharp，运行时使用 Node。隔离副本执行 pnpm install --frozen-lockfile，保留目标系统的可选原生依赖，勿跨平台复制 node_modules 或依赖 Next 私有模块。执行 pnpm exec next dev，打开 /admin/content 并检查后台 API 无编译错误。另在干净副本执行 pnpm content 和 DOCKER_BUILD=true pnpm build，将 .next/standalone 整体复制到没有父级依赖的目录，从该目录运行 node server.js，并用本地 JPEG 验证 sharp 可转 WebP。容器仍需在目标 Linux 架构复测。
+
+在临时 PGlite 环境运行 MEMBERSHIP_TEST_DEPS=/临时依赖目录 node --import tsx scripts/test-cms-original.cjs。数量“一张”、模糊“十几”不能代选；“零二”是 02。提到色卡且明确指定模板时按款返回，明确只用配色或自由排版则不发模板。核对解析、主题查询、旧入口三者一致。

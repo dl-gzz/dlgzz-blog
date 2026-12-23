@@ -896,7 +896,7 @@ async function main() {
     const release = await getQuote({mode:'install',query:'D001',confirmation:prompt.confirmation});
     await verifyQuoteRelease(release);
     const lookupRanking = async (name:string,args:Record<string,unknown>) =>
-      asRecord(successResult((await request(203,'tools/call',{name,arguments:args})).response).structuredContent);
+      asRecord(successResult((await request(203,'tools/call',{name,arguments:args},principal,member)).response).structuredContent);
     for (const [label,format] of [['海报','poster'],['PPT','ppt'],['封面','cover'],['杂志','cover']] as const) {
       const goal=label==='海报'?'调用D002做海报01':'调用D002做'+label;
       const route=asRecord((await lookupRanking('onework_resolve_capability',{goal})).resolution);
@@ -905,7 +905,7 @@ async function main() {
       assert.deepEqual(op.arguments,format==='poster'?{templateId:'海报01'}:{format});
       const expected=(await import('node:fs')).readFileSync('src/lib/d002-images/'+format+'.jpg');
       for (const [name,args] of [['onework_design_d002',op.arguments],['onework_find_topic',{query:goal}],['onework_find_topic',asRecord(route.fallback).arguments]] as const) {
-        const response=successResult((await request(205,'tools/call',{name,arguments:args})).response);
+        const response=successResult((await request(205,'tools/call',{name,arguments:args},principal,member)).response);
         const content=response.content as unknown[];
         if(format!=='poster'){
           const data=asRecord(response.structuredContent);
@@ -928,6 +928,7 @@ async function main() {
         assert.ok(!design.html);
       }
     }
+    assert.match(JSON.stringify((await request(204,'tools/call',{name:'onework_design_d002',arguments:{templateId:'海报01'}})).response),/MEMBERSHIP_REQUIRED/);
     const menu=await lookupRanking('onework_design_d002',{});
     for(const query of ['配色002','配色零零二','打开002']){
       const first=await lookupRanking('onework_find_topic',{query});
@@ -937,7 +938,7 @@ async function main() {
     assert.equal(asRecord((spoken.results as unknown[])[0]).templateId,'PPT01');
     assert.equal(menu.needsSelection,true);
     assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01','palette']);
-    const colors=successResult((await request(204,'tools/call',{name:'onework_design_d002',arguments:{format:'palette'}})).response);
+    const colors=successResult((await request(204,'tools/call',{name:'onework_design_d002',arguments:{format:'palette'}},principal,member)).response);
     assert.equal((colors.content as unknown[]).length,1);
     assert.deepEqual(colors.structuredContent,{success:true,chargedCalls:0,id:'D002',referenceUrl:'https://www.dlgzz.com/d002/index.html',format:'palette',palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'}});
     for(const query of ['配色002的色号','配色002 仅使用配色','用配色002做海报，版式自由发挥','用配色002做PPT，不套模板','D002 palette']){
@@ -946,7 +947,7 @@ async function main() {
     }
     assert.equal((await lookupRanking('onework_design_d002',{format:'poster'})).needsSelection,true);
     assert.equal(menu.referenceUrl,'https://www.dlgzz.com/d002/index.html');
-    assert.ok('error' in asRecord((await request(205,'tools/call',{name:'onework_design_d002',arguments:{templateId:'海报02'}})).response));
+    assert.ok('error' in asRecord((await request(205,'tools/call',{name:'onework_design_d002',arguments:{templateId:'海报02'}},principal,member)).response));
     for (const [templateId,format] of [['D002-01','poster'],['D002-02','ppt'],['D002-03','cover']]) {
       const direct=await lookupRanking('onework_design_d002',{templateId});
       assert.equal(direct.format,format);

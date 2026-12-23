@@ -1,12 +1,17 @@
+import { choose, formatFor } from './template-choice';
 import { articleId, validateArticle } from './article-id';
 import { catalog, href } from './cms';
-export async function publishedD002(){
-  const a=await byCode('D002',true);
-  return a?.id==='d002'?a:undefined;
+export async function publishedD002() {
+  const a = await byCode('D002', true);
+  return a?.id === 'd002' ? a : undefined;
 }
-export async function byCode(id: string, forMember = false, data?:Awaited<ReturnType<typeof catalog>>) {
+export async function byCode(
+  id: string,
+  forMember = false,
+  data?: Awaited<ReturnType<typeof catalog>>
+) {
   if (!id) return;
-  const { items } = data ?? await catalog();
+  const { items } = data ?? (await catalog());
   return items.find(
     (i) =>
       i.kind === 'article' &&
@@ -18,45 +23,52 @@ export async function byCode(id: string, forMember = false, data?:Awaited<Return
   );
 }
 export async function serviceByCode(id: string, origin: string, query = id) {
-  const data=await catalog();
-  const a = await byCode(id, true,data);
+  const data = await catalog();
+  const a = await byCode(id, true, data);
   if (!a) return;
-  const sites=data.items.filter(s=>s.kind==='site' && s.live && !s.deletedAt && a.links.includes(s.id));
-  try { validateArticle(data.items,{...a,links:sites.map(s=>s.id)},a); } catch { return; }
-  const text = query.normalize('NFKC');
-  const onlyColors =
-    /(?:只|仅)(?:用|要|取|看|使用)?(?:配色|色卡|色号|颜色)|自由排版|版式自由|^(?:D\d+\s*)?(?:色卡|色号)$/i.test(
-      text
-    );
-  const requested = text
-    .replace(/(海报|PPT|封面|杂志)\s*([一二三四五六七八九])号/gi,(_,kind,n)=>kind+('一二三四五六七八九'.indexOf(n)+1))
-    .match(/(?:海报|PPT|封面|杂志)\s*0?\d+/i)?.[0]
-    .replace(/\s/g, '')
-    .replace('杂志', '封面')
-    .replace(/\d+$/, (n) => n.padStart(2, '0'))
-    .toUpperCase();
+  const sites = data.items.filter(
+    (s) => s.kind === 'site' && s.live && !s.deletedAt && a.links.includes(s.id)
+  );
+  try {
+    validateArticle(data.items, { ...a, links: sites.map((s) => s.id) }, a);
+  } catch {
+    return;
+  }
   const templates = a.originals ?? [];
-  const selected = templates.filter((t) => t.label.toUpperCase() === requested);
-  const choices = templates.map((t) => t.label);
+  const { format, templateId: requested } = choose(query, templates);
+  const onlyColors = format === 'palette';
+  const selected = templates.filter((t) => t.label === requested);
+  const choices = templates
+    .filter((t) => !format || formatFor(t.label) === format)
+    .map((t) => t.label);
   return {
     resources: [
       { type: 'article', title: a.title, url: new URL(href(a), origin).href },
-      ...onlyColors?[]:sites.map(s=>({type:'website',title:s.title,url:s.url})),
+      ...(onlyColors
+        ? []
+        : sites.map((s) => ({ type: 'website', title: s.title, url: s.url }))),
     ],
     id,
     title: a.title,
     url: new URL(href(a), origin).href,
     palette: a.palette,
-    originals: onlyColors ? [] : selected,
-    design: !onlyColors && selected.length===1 ? a.templateRules?.[selected[0].label] : undefined,
-    choices: onlyColors ? [] : choices,
+    originals: onlyColors
+      ? []
+      : selected.map((o) => ({ ...o, url: new URL(o.url, origin).href })),
+    design:
+      !onlyColors && selected.length === 1
+        ? a.templateRules?.[selected[0].label]
+        : undefined,
+    choices: onlyColors || selected.length ? [] : choices,
+    needsSelection: !onlyColors && !!templates.length && !selected.length,
+    referenceUrl: new URL(href(a), origin).href,
     next: onlyColors
       ? '仅使用色卡，不追问模板'
       : requested && !selected.length
         ? '该款不存在，列出可用编号，不代选'
-      : choices.length && !selected.length
-        ? '展示文章链接，询问模板编号或仅用配色，不代选'
-        : '仅追问缺失内容',
+        : choices.length && !selected.length
+          ? '展示文章链接，询问模板编号或仅用配色，不代选'
+          : '仅追问缺失内容',
     body: onlyColors ? undefined : a.body,
     usage: onlyColors ? undefined : a.usage,
     tags: a.tags,
