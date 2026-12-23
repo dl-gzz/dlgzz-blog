@@ -11,7 +11,7 @@ export async function directoryTopics(query: string, origin: string) {
   const q = norm(query);
   if (q.length < 2) return [];
   const c = await catalog();
-  const rows = c.items.filter((i) => i.live);
+  const rows = c.items.filter((i) => i.live && !i.deletedAt && !i.premium && i.mcp !== false);
   return rows
     .filter((i) =>
       [i.title, ...i.tags, i.url].some(

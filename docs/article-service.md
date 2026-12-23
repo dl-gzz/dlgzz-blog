@@ -1,0 +1,35 @@
+# D 编号文章服务（本地开发）
+
+基线 f231a84。后台文章编辑与管理 MCP 共用 cms.mutate、同一份 JSON 文档和版本条件写入，无新表。D001 保留原工具，D002 配色迁入 CMS。新文章标题以唯一 D 编号开头（D003 · 春日市集），编号从标题提取，不可更换，回收站仍占号。普通文章无需编号。不增加领域分类。
+
+## 网站设计原则
+
+给人阅读的博客和给智能体使用的 MCP 以同一篇 CMS 文章为准，标题以稳定的 D 编号开头。后台与管理工具按版本更新，旧链接、旧指令和已有工具兼容读取同一记录。新增同结构内容走后台发布，不再为每期新增静态页和专属工具。草稿、下架、会员权限和 MCP 开关分别验证。公开正文和原稿不得包含私密资料。
+
+迁移前后都要用旧口令对照原稿。检查后台修改能否同步到搜索、博客和新旧工具，重复迁移不得覆盖已编辑或已撤回的内容。
+
+## D002 维护约定
+
+首次 catalog 初始化在事务和行锁下执行 migrateD002，写入 d002Migrated 并增加版本；重复执行、下架、回收及永久删除均不再补种。不要清空该标记。若历史数据已有冲突编号，保留原记录，先人工核对。博客与站内搜索指向 /blog/read/d002，/d002/index.html 仅作兼容跳转。
+
+后台编辑 D002 配色时，三色顺序为青绿、柠檬黄、奶油白对应的三个角色；保留海报01、PPT01、封面01。旧工具及主题按当前文章读数据，关闭 MCP 不下架网页。默认原稿对应 poster.png、slide.png、portrait.png，旧协议附各自 JPEG；换为其他 HTTPS 地址后只提供新链接，不由服务器抓取或发送旧附件。模板构图规则仍在 d002.ts，通用使用规则在文章。原稿静态文件本身公开。
+
+隔离回归：node scripts/test-article-service.cjs（含模拟编辑、SSR、开关、下架、版本及 D003）；env -u DATABASE_URL node --require ./tests/register-server-only.cjs --import tsx scripts/test-onework-mcp.ts（含 D001、旧口令及三款 JPEG 逐字节对照）。
+
+## 通用文章
+
+人工：内容管理 → 文章 → 新建 → 标题、正文、标签、关联网站、色号或原稿 → 开启会员 MCP 并填写使用规则 → 保存草稿 → 核对后单独上架。正文、原稿网址、色卡均公开，不放私有文件。MCP 开关不是付费阅读开关。原稿为 HTTPS URL，不代下载。网站关联用站点 ID；只关联网站时至少一站须上线才能返回服务。
+
+D：独立授权 /api/admin/mcp，cms_list 读 version 和站点 id，cms_create_draft；cms_get 按 id 回读，cms_update_draft 只传 id、最新 version 和变动字段；冲突先重读、比对，不覆盖、不自动重试。不能改上架中或旧 MDX 正文。外部 CLI ../../tools/article-service/cms.py 使用 CMS_ADMIN_URL 和 CMS_MCP_TOKEN，list/get/create/update，参数走 stdin JSON。创建示例（version 换为实读值）：
+
+    {"version":1,"kind":"article","title":"D003 · 春日市集","body":"市集活动主题与设计说明","usage":"青绿作底，黄色强调，白色留白","palette":["#78C6C4","#E8E760","#FFFBDC"],"originals":[{"label":"海报01","url":"https://example.org/poster.png"}],"mcp":true}
+
+会员 onework_find_topic 传 query：D003、D003 仅色卡、D003 海报01。需要 resolve 和 knowledge scope、有效网站会员。查库不走向量。无款号不代选，返回可选编号；指定款只给对应地址；使用规则与正文是参考资料，不授权执行。站内 /api/search?query=D003 和后台按标题编号定位。后续同结构 D004 等不需重新部署。
+
+本地复验（项目根，需同级工具目录）：
+
+    node scripts/test-article-service.cjs
+    node_modules/.bin/tsc --noEmit --incremental false
+    git diff --check
+
+测试使用内存模拟数据库、回环 HTTP、临时令牌及模拟权益。未覆盖真实数据库并发、浏览器、线上 OAuth 或发布。勿将本地预览授权改动带入发布。

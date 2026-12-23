@@ -3,6 +3,15 @@ import { catalog, mutate } from '@/lib/cms';
 export const runtime = 'nodejs';
 const tools = [
   {
+    name: 'cms_get',
+    description: '读取当前文章和版本',
+    inputSchema: {
+      type: 'object',
+      required: ['id'],
+      properties: { id: { type: 'string' } },
+    },
+  },
+  {
     name: 'cms_list',
     description: '列出标签和内容元数据，不返回正文',
     inputSchema: {
@@ -26,6 +35,17 @@ const tools = [
         summary: { type: 'string' },
         tags: { type: 'array', items: { type: 'string' } },
         links: { type: 'array', items: { type: 'string' } },
+        palette: { type: 'array', items: { type: 'string' } },
+        originals: {
+          type: 'array',
+          items: {
+            type: 'object',
+            required: ['label', 'url'],
+            properties: { label: { type: 'string' }, url: { type: 'string' } },
+          },
+        },
+        mcp: { type: 'boolean' },
+        usage: { type: 'string' },
         body: { type: 'string', description: '文章必填 Markdown' },
         coverWebp: {
           type: 'string',
@@ -36,6 +56,17 @@ const tools = [
     },
   },
 ];
+const draft = tools.find((t) => t.name === 'cms_create_draft')!;
+const update = {
+  name: 'cms_update_draft',
+  description: '按版本局部修改未发布文章',
+  inputSchema: {
+    type: 'object',
+    required: ['id', 'version'],
+    properties: { ...draft.inputSchema.properties, id: { type: 'string' } },
+  },
+};
+const available = [...tools, update];
 export function GET() {
   return new Response(null, { status: 405 });
 }
@@ -79,10 +110,10 @@ export async function POST(req: Request) {
       serverInfo: { name: 'onework-content-admin', version: '1.0.0' },
     });
   if (m.method === 'ping') return reply({});
-  if (m.method === 'tools/list') return reply({ tools });
+  if (m.method === 'tools/list') return reply({ tools: available });
   if (
     m.method !== 'tools/call' ||
-    !tools.some((t) => t.name === m.params?.name)
+    !available.some((t) => t.name === m.params?.name)
   )
     return Response.json({
       jsonrpc: '2.0',
@@ -93,7 +124,12 @@ export async function POST(req: Request) {
     reply({ content: [{ type: 'text', text: JSON.stringify(data) }] });
   try {
     if (m.params.name === 'cms_list') {
-      const { items, assets: _assets, retiredPosts: _retired, ...meta } = await catalog();
+      const {
+        items,
+        assets: _assets,
+        retiredPosts: _retired,
+        ...meta
+      } = await catalog();
       return result({
         ...meta,
         items: items
@@ -107,7 +143,30 @@ export async function POST(req: Request) {
           })),
       });
     }
+    if (['cms_get', 'cms_update_draft'].includes(m.params.name)) {
+      const c = await catalog();
+      const { id, version, ...changes } = m.params.arguments;
+      const row = c.items.find(
+        (i) => i.id === id && !i.deletedAt && i.kind === 'article'
+      );
+      if (!row) throw Error('missing');
+      if (m.params.name === 'cms_get')
+        return result({ version: c.version, entry: row });
+      if (row.live || row.legacy || version !== c.version || changes.coverWebp)
+        throw Error('invalid');
+      const saved = await mutate({
+        action: 'save',
+        id,
+        version,
+        entry: { ...row, ...changes },
+      });
+      return result({ version: saved.version, id, live: false });
+    }
     const {
+      palette,
+      originals,
+      mcp,
+      usage,
       version,
       kind,
       title,
@@ -129,7 +188,19 @@ export async function POST(req: Request) {
       {
         action: 'save',
         version,
-        entry: { kind, title, summary, url, tags, links, body },
+        entry: {
+          palette,
+          originals,
+          mcp,
+          usage,
+          kind,
+          title,
+          summary,
+          url,
+          tags,
+          links,
+          body,
+        },
       },
       image
     );

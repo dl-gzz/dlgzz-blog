@@ -21,9 +21,9 @@ export function isD002(query: string) {
 
 export const d002 = {
   referenceUrl:'https://www.dlgzz.com/d002/index.html',
-  id:'D002', title:'当配色走进生活', tool:'onework_design_d002' as const,
+  id:'D002', title:'D002 配色', tool:'onework_design_d002' as const,
   palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'},
-  instructions:'展示可点击的配色002参考链接。已选模板时不要再问编号。缺少作品内容才询问主题或素材。先按三色和各自用途分配画面，再看所附唯一原稿的构图、质感和层次，用对话中的新内容创作。不要复制示例文字、品牌或数据。核对文案和可读性，使用可用工具直接交付文件，不返回白板。若无法生成请说明。'
+  instructions:'展示可点击的D002 配色参考链接。已选模板时不要再问编号。缺少作品内容才询问主题或素材。先按三色和各自用途分配画面，再看所附唯一原稿的构图、质感和层次，用对话中的新内容创作。不要复制示例文字、品牌或数据。核对文案和可读性，使用可用工具直接交付文件，不返回白板。若无法生成请说明。'
 };
 export const designs = {
   poster:{

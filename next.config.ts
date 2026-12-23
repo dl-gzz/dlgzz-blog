@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
   // instead of silently installing an incompatible legacy Skill.
   async redirects() {
     return [
+      {source:'/d002/index.html',destination:'/blog/read/d002',permanent:false},
       ...['/blog/zhi-shu-wen-ti', '/zh/blog/zhi-shu-wen-ti'].map((source) => ({
         source,
         destination: '/blog/zhi-shu-shi-yan',

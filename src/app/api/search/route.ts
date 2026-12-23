@@ -1,3 +1,6 @@
+import {articleId} from '@/lib/article-id'
+import {byCode} from '@/lib/article-search'
+import {href} from '@/lib/cms'
 import { docsI18nConfig } from '@/lib/docs/i18n';
 import { blogSource, changelogSource, source } from '@/lib/source';
 import { createTokenizer } from '@orama/tokenizers/mandarin';
@@ -103,6 +106,12 @@ const buildSearch = (live: string[]) =>
  */
 let cached: { live: string[]; api: ReturnType<typeof buildSearch> } | undefined;
 export const GET = async (request: Request) => {
+  const id=articleId(new URL(request.url).searchParams.get('query')??'')
+  if(id){
+    if(id==='D001')return Response.json((await publication()).article.includes('quote-local')?[]:[{id,type:'page',content:'D001 · 报价小程序',url:'/blog/quote-local'}])
+    const a=await byCode(id)
+    if(a||id!=='D001')return Response.json(a?[{id,type:'page',content:a.title,url:href(a)}]:[])
+  }
   const live = (await publication()).article;
   if (!cached || cached.live.join() !== live.join())
     cached = { live, api: buildSearch(live) };

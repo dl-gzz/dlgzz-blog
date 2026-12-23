@@ -1,0 +1,102 @@
+'use client';
+import { useRef, useState } from 'react';
+
+export function ArticleGallery({
+  palette,
+  originals,
+}: {
+  palette?: string[];
+  originals?: { label: string; url: string }[];
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [view, set] = useState<{ label: string; url?: string }>();
+  const [zoom, toggle] = useState(false);
+  function show(item: NonNullable<typeof view>) {
+    toggle(false);
+    set(item);
+    dialog.current?.showModal();
+    dialog.current?.scrollTo(0, 0);
+  }
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+        {palette?.map((color) => (
+          <button
+            type="button"
+            className="cursor-zoom-in text-left font-mono text-xs sm:text-sm"
+            key={color}
+            onClick={() => show({ label: color })}
+          >
+            <span
+              className="mb-2 block h-16 w-full rounded-lg border sm:h-24"
+              style={{ backgroundColor: color }}
+            />
+            {color}
+          </button>
+        ))}
+      </div>
+      {originals?.map((item) => (
+        <figure className="mt-12 sm:mt-16" key={item.label}>
+          <figcaption className="mb-3 text-xl font-semibold">
+            {item.label}
+          </figcaption>
+          <button
+            type="button"
+            className={
+              item.label.startsWith('PPT')
+                ? 'block w-full cursor-zoom-in'
+                : 'block w-full max-w-[510px] cursor-zoom-in'
+            }
+            aria-label={'放大' + item.label}
+            onClick={() => show(item)}
+          >
+            <img
+              className="m-0 block h-auto w-full"
+              src={item.url}
+              referrerPolicy="no-referrer"
+              alt={item.label}
+            />
+          </button>
+        </figure>
+      ))}
+      <dialog
+        ref={dialog}
+        aria-label="放大预览"
+        className="m-auto max-h-[94dvh] max-w-[95vw] overflow-auto rounded-xl backdrop:bg-black/70"
+        onClick={(e) => {
+          if (e.target === dialog.current) dialog.current.close();
+        }}
+      >
+        <button
+          className="fixed right-5 top-5 z-10 rounded-full bg-white px-4 py-2 text-black"
+          onClick={() => dialog.current?.close()}
+        >
+          关闭
+        </button>
+        {view?.url ? (
+          <button aria-label="切换缩放" onClick={() => toggle(!zoom)}>
+            <img
+              className={
+                zoom
+                  ? 'm-0 w-[180vw] max-w-none'
+                  : 'm-0 max-h-[88dvh] max-w-[92vw]'
+              }
+              alt={view.label}
+              src={view.url}
+              referrerPolicy="no-referrer"
+            />
+          </button>
+        ) : (
+          <div
+            className="grid h-[65dvh] w-[80vw] place-items-center"
+            style={{ backgroundColor: view?.label }}
+          >
+            <code className="rounded bg-white p-3 text-black">
+              {view?.label}
+            </code>
+          </div>
+        )}
+      </dialog>
+    </>
+  );
+}

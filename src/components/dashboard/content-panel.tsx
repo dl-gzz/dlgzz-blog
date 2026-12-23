@@ -1,4 +1,5 @@
 'use client';
+import {articleId} from '@/lib/article-id';
 import type { Catalog, Entry } from '@/lib/cms';
 import { useState } from 'react';
 import { Search, Plus, ArrowUpRight, Globe2, FileText, X } from 'lucide-react';
@@ -49,10 +50,10 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
       i.kind === (tab ? 'site' : 'article') &&
       (!tag || i.tags.includes(tag)) &&
       (!status || status === String(i.live)) &&
-      [i.title, i.summary, i.url, ...i.tags]
+      (articleId(q)?articleId(i.title)===articleId(q):[i.title, i.summary, i.url, ...i.tags]
         .join(' ')
         .toLowerCase()
-        .includes(q.trim().toLowerCase())
+        .includes(q.trim().toLowerCase()))
   );
   function open(i?: Entry) {
     P('');
@@ -524,7 +525,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
           <h2 className="font-semibold">AI 管理接口 · 独立授权</h2>
           <code>/api/admin/mcp</code>
           <p>
-            支持读取目录和新建草稿。发布、下架由管理员确认，读者 MCP
+            支持读取目录、读取文章及按版本新建或更新草稿。发布、下架由管理员确认，读者 MCP
             无管理权限。
           </p>
           <p className="text-sm text-muted-foreground">
@@ -726,6 +727,15 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                   onChange={(e) => E({ ...edit, body: e.target.value })}
                 />
               ))}
+            {!tab && !edit.legacy && <fieldset className="space-y-2">
+              <label>色号（选填）<input className={field} placeholder="#78C6C4 #E8E760 #FFFBDC" defaultValue={edit.palette?.join(' ')} onChange={e=>E({...edit,palette:e.target.value.trim().split(/[,，\s]+/).filter(Boolean)})}/></label>
+              <label>原稿（选填，每行一个编号和 HTTPS 地址）<textarea className={field} placeholder="海报01 https://…" defaultValue={edit.originals?.map(o=>o.label+' '+o.url).join('\n')} onChange={e=>E({...edit,originals:e.target.value.split('\n').filter(s=>s.trim()).map(s=>{const [label,...rest]=s.trim().split(/\s+/);return {label,url:rest.join(' ')}})})}/></label>
+            </fieldset>}
+            {!tab && !edit.legacy && <fieldset className="space-y-2">
+              <label><input type="checkbox" checked={!!edit.mcp} onChange={e=>E({...edit,mcp:e.target.checked})}/> 开启会员 MCP</label>
+              {edit.mcp && <><p>标题格式为 D003 · 文章名，首次保存后编号不可改。填写正文、使用规则，并提供关联网站、三个不同色号或原稿（海报01、PPT01、封面01 等）。上架后会员可调用。正文和图片会公开展示。</p>
+              <textarea className={field} rows={4} placeholder="智能体使用规则" required value={edit.usage??''} onChange={e=>E({...edit,usage:e.target.value})}/></>}
+            </fieldset>}
             <div className="sticky bottom-0 bg-background py-4">
               {msg && <p className="mb-2 text-red-600">{msg}</p>}
               <button className={primary} disabled={busy}>

@@ -23,6 +23,8 @@ export async function POST(req: Request) {
     );
   } catch (e) {
     const reason = e instanceof Error ? e.message : '';
+    if (['编号无效','编号不可变','编号已占用','请检查三色、模板编号或关联网站','请填写 D 编号、标题、正文与使用规则'].includes(reason))
+      return Response.json({error:reason},{status:400});
     if (reason === 'purge')
       return Response.json({ error: '回收站条目已变化或不可删除，请刷新后重试' }, { status: 400 });
     return Response.json(

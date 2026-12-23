@@ -72,6 +72,7 @@ function accountAccess(packIds = ['pack.test']) {
 }
 
 const dependencies = {
+  getD002:async()=> (await import('@/lib/d002-cms')).seedD002(),
   async resolveCapability(
     _input: Parameters<OneWorkMcpDependencies['resolveCapability']>[0],
     userId: string

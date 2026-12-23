@@ -1,4 +1,6 @@
 import 'server-only';
+import {validateArticle} from './article-id';
+import {migrateD002} from './d002-cms';
 import { getDb } from '@/db';
 import { sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -12,6 +14,10 @@ const fields = z.object({
   tags: z.array(name).max(20),
   links: z.array(z.string().max(100)).max(30),
   url: z.string().max(1000),
+  palette:z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(12).optional(),
+  originals:z.array(z.object({label:name,url:z.string().url().refine(s=>s.startsWith('https://'))})).max(20).optional(),
+  mcp:z.boolean().optional(),
+  usage:z.string().trim().max(8000).optional(),
   body: z.string().max(80000),
 });
 export type Entry = z.infer<typeof fields> & {
@@ -32,6 +38,7 @@ export type Asset = {
   retired?: boolean;
 };
 export type Catalog = {
+  d002Migrated?: boolean;
   retiredPosts?: string[];
   assets?: Asset[];
   items: Entry[];
@@ -56,11 +63,12 @@ async function init() {
     await tx.execute(
       sql`create table if not exists onework_private.cms_cover (id uuid primary key, data bytea not null)`
     );
-    if (
-      (await tx.execute(sql`select id from onework_private.cms where id=1`))
-        .length
-    )
+    const [existing]=await tx.execute(sql`select doc from onework_private.cms where id=1 for update`);
+    if(existing){
+      const current=existing.doc as Catalog;
+      if(migrateD002(current)) await tx.execute(sql`update onework_private.cms set doc=${JSON.stringify(current)}::jsonb where id=1`);
       return;
+    }
     await tx.execute(
       sql`create table if not exists onework_private.lovart_publication(item text primary key,live boolean not null)`
     );
@@ -110,6 +118,7 @@ async function init() {
       tags: ['Lovart', '封面设计', 'WorkBuddy'],
       version: 1,
     };
+    migrateD002(doc);
     await tx.execute(
       sql`insert into onework_private.cms values(1,${JSON.stringify(doc)}::jsonb) on conflict do nothing`
     );
@@ -288,6 +297,7 @@ export async function mutate(input: unknown, file?: File) {
           row.links = row.links.filter((id) => id !== old.id);
     } else if (op.action === 'toggle') {
       if (!old || op.live === undefined) throw Error('invalid');
+      if (op.live && old.mcp) validateArticle(c.items,old,old);
       old.live = op.live;
     } else {
       if (op.action !== 'save') throw Error('invalid');
@@ -319,6 +329,7 @@ export async function mutate(input: unknown, file?: File) {
         ...(old || { id: randomUUID(), live: false }),
         ...e,
       };
+      validateArticle(c.items,row,old);
       if (op.clear) delete row.cover;
       if (file?.size) {
         if (file.size > 1024 * 1024) throw Error('size');
