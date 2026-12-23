@@ -8,6 +8,13 @@ import { z } from 'zod';
 
 const name = z.string().trim().min(1).max(120);
 const fields = z.object({
+  templateRules:z.record(z.string().regex(/^(海报|PPT|封面)(?!00)\d{2}$/),z.object({
+    name:z.string().trim().max(120).optional(),
+    reference:z.string().trim().max(240).optional(),
+    output:z.string().trim().max(240).optional(),
+    colors:z.string().trim().max(2000).optional(),
+    layout:z.string().trim().min(1).max(4000),
+  })).optional(),
   kind: z.enum(['article', 'site']),
   title: name,
   summary: z.string().trim().max(600),
@@ -330,6 +337,12 @@ export async function mutate(input: unknown, file?: File) {
         ...e,
       };
       validateArticle(c.items,row,old);
+      if(row.templateRules){
+        const labels=new Set(row.originals?.map(t=>t.label));
+        if(Object.keys(row.templateRules).some(k=>!labels.has(k)))throw Error('请检查三色、模板编号或关联网站');
+      }
+      if(row.id==='d002' && row.originals?.some(t=>!row.templateRules?.[t.label]?.layout))
+        throw Error('请检查三色、模板编号或关联网站');
       if (op.clear) delete row.cover;
       if (file?.size) {
         if (file.size > 1024 * 1024) throw Error('size');

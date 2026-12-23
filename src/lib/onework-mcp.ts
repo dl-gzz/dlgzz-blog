@@ -24,7 +24,7 @@ import { getKnowledgeSource } from '@/lib/knowledge-source';
 import { listOneWorkAccess } from '@/lib/onework-access';
 import { ALL_PACKS_GRANT } from '@/lib/onework-constants';
 import { readFile as readReference } from 'node:fs/promises';
-import { d002, templateIds, numberedDesign, designs, selection, isD002 } from '@/lib/d002';
+import { d002, templateIds, numberedDesign, selection, isD002 } from '@/lib/d002';
 import { rankingRequest, rankingDesign } from '@/lib/ranking-local';
 import { resolveDispatch } from '@/lib/onework-dispatcher';
 import {
@@ -1603,8 +1603,8 @@ async function callTool(
     if (format==='palette')
       return asToolResult({success:true,chargedCalls:0,id:d002.id,referenceUrl:d002.referenceUrl,format,palette});
     if (!selected) {
-      const templates=Object.entries(designs).filter(([key])=>!format || key===format)
-        .map(([key,value])=>({id:templateIds[key as keyof typeof templateIds],name:value.reference}));
+      const templates=Object.entries(templateIds).filter(([key])=>!format || key===format)
+        .map(([,id])=>({id,name:entry.templateRules?.[id]?.reference||id}));
       const options=[...templates,{id:'palette',name:'仅使用配色',format:'palette'}];
       const question=`[查看 ${entry.title}参考图](${d002.referenceUrl}) 想用哪个编号（${templates.map(t=>t.id).join('、')}），还是只用配色？`;
       return asToolResult({success:true,title:entry.title,body:entry.body,usage:entry.usage,needsSelection:true,referenceUrl:d002.referenceUrl,options,question,
@@ -1613,7 +1613,9 @@ async function callTool(
     if(format!=='poster' && format!=='ppt' && format!=='cover') throw new McpRpcError(-32602,'Invalid design');
     const original=entry.originals?.find(o=>o.label===templateIds[format]);
     if(!original)return asToolResult({success:false,unavailable:true});
-    const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,title:entry.title,body:entry.body,instructions:entry.usage,palette,original,templateId:templateIds[format],format,design:designs[format]});
+    const design=entry.templateRules?.[original.label];
+    if(!design)return asToolResult({success:false,unavailable:true});
+    const result = asToolResult({success:true,version:'1.4.0',chargedCalls:0,...d002,title:entry.title,body:entry.body,instructions:entry.usage,palette,original,templateId:templateIds[format],format,design});
     if(original.url!==new URL(paths[format],d002.referenceUrl).href)return result;
     const image = await readReference(process.cwd()+'/src/lib/d002-images/'+format+'.jpg');
     result.content.push({type:'image',mimeType:'image/jpeg',data:image.toString('base64')});

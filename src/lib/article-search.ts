@@ -48,6 +48,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
     url: new URL(href(a), origin).href,
     palette: a.palette,
     originals: onlyColors ? [] : selected,
+    design: !onlyColors && selected.length===1 ? a.templateRules?.[selected[0].label] : undefined,
     choices: onlyColors ? [] : choices,
     next: onlyColors
       ? '仅使用色卡，不追问模板'

@@ -607,7 +607,9 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               send(
                 {
                   action: 'save',
-                  entry: edit,
+                  entry: {...edit,templateRules:edit.templateRules && Object.fromEntries(
+                    Object.entries(edit.templateRules).filter(([key])=>edit.originals?.some(o=>o.label===key))
+                  )},
                   id: edit.id || undefined,
                   clear,
                 },
@@ -731,6 +733,20 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               <label>色号（选填）<input className={field} placeholder="#78C6C4 #E8E760 #FFFBDC" defaultValue={edit.palette?.join(' ')} onChange={e=>E({...edit,palette:e.target.value.trim().split(/[,，\s]+/).filter(Boolean)})}/></label>
               <label>原稿（选填，每行一个编号和 HTTPS 地址）<textarea className={field} placeholder="海报01 https://…" defaultValue={edit.originals?.map(o=>o.label+' '+o.url).join('\n')} onChange={e=>E({...edit,originals:e.target.value.split('\n').filter(s=>s.trim()).map(s=>{const [label,...rest]=s.trim().split(/\s+/);return {label,url:rest.join(' ')}})})}/></label>
             </fieldset>}
+            {!tab && !edit.legacy && edit.originals?.map(({label},index)=>{
+              if(!/^(海报|PPT|封面)(?!00)\d{2}$/.test(label))return null;
+              const rule=edit.templateRules?.[label];
+              return <details key={label+index} className="rounded-lg border p-3">
+                <summary className="cursor-pointer">{label} · 智能体专属规则（不公开）</summary>
+                {(['layout','colors','output','reference','name'] as const).map(key=>
+                  <label className="mt-3 block text-sm" key={key}>
+                    {{layout:'构图、字体、留白和图片处理',colors:'颜色用途',output:'输出规格',reference:'原稿名称',name:'模板名称'}[key]}
+                    <textarea className={field} rows={key==='layout'?4:2}
+                      value={rule?.[key]??''}
+                      onChange={e=>E({...edit,templateRules:{...edit.templateRules,[label]:{layout:'',...rule,[key]:e.target.value}}})}/>
+                  </label>)}
+              </details>
+            })}
             {!tab && !edit.legacy && <fieldset className="space-y-2">
               <label><input type="checkbox" checked={!!edit.mcp} onChange={e=>E({...edit,mcp:e.target.checked})}/> 开启会员 MCP</label>
               {edit.mcp && <><p>标题格式为 D003 · 文章名，首次保存后编号不可改。填写正文、使用规则，并提供关联网站、三个不同色号或原稿（海报01、PPT01、封面01 等）。上架后会员可调用。正文和图片会公开展示。</p>

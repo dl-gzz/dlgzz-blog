@@ -36,6 +36,12 @@ const tools = [
         tags: { type: 'array', items: { type: 'string' } },
         links: { type: 'array', items: { type: 'string' } },
         palette: { type: 'array', items: { type: 'string' } },
+        templateRules: {
+          type:'object', description:'按原稿编号逐款更新，未提供的款号保留原值。每款含 layout 构图、colors 用色、output 规格、reference 参考名、name 类型。',
+          additionalProperties:{type:'object',required:['layout'],properties:{
+            layout:{type:'string'},colors:{type:'string'},output:{type:'string'},reference:{type:'string'},name:{type:'string'}
+          }}
+        },
         originals: {
           type: 'array',
           items: {
@@ -154,6 +160,15 @@ export async function POST(req: Request) {
         return result({ version: c.version, entry: row });
       if (row.live || row.legacy || version !== c.version || changes.coverWebp)
         throw Error('invalid');
+      if(changes.templateRules!==undefined){
+        if(!changes.templateRules || typeof changes.templateRules!=='object'||Array.isArray(changes.templateRules))throw Error('invalid');
+        const rules={...row.templateRules};
+        for(const [label,rule] of Object.entries(changes.templateRules)){
+          if(!/^(海报|PPT|封面)\d{2}$/.test(label)||!rule||typeof rule!=='object'||Array.isArray(rule))throw Error('invalid');
+          rules[label]={...rules[label],...rule};
+        }
+        changes.templateRules=rules;
+      }
       const saved = await mutate({
         action: 'save',
         id,
@@ -163,6 +178,7 @@ export async function POST(req: Request) {
       return result({ version: saved.version, id, live: false });
     }
     const {
+      templateRules,
       palette,
       originals,
       mcp,
@@ -189,6 +205,7 @@ export async function POST(req: Request) {
         action: 'save',
         version,
         entry: {
+          templateRules,
           palette,
           originals,
           mcp,

@@ -12,7 +12,9 @@
 
 首次 catalog 初始化在事务和行锁下执行 migrateD002，写入 d002Migrated 并增加版本；重复执行、下架、回收及永久删除均不再补种。不要清空该标记。若历史数据已有冲突编号，保留原记录，先人工核对。博客与站内搜索指向 /blog/read/d002，/d002/index.html 仅作兼容跳转。
 
-后台编辑 D002 配色时，三色顺序为青绿、柠檬黄、奶油白对应的三个角色；保留海报01、PPT01、封面01。旧工具及主题按当前文章读数据，关闭 MCP 不下架网页。默认原稿对应 poster.png、slide.png、portrait.png，旧协议附各自 JPEG；换为其他 HTTPS 地址后只提供新链接，不由服务器抓取或发送旧附件。模板构图规则仍在 d002.ts，通用使用规则在文章。原稿静态文件本身公开。
+后台编辑 D002 配色时，三色顺序为青绿、柠檬黄、奶油白对应的三个角色；保留海报01、PPT01、封面01。旧工具及主题按当前文章读数据，关闭 MCP 不下架网页。默认原稿对应 poster.png、slide.png、portrait.png，旧协议附各自 JPEG；换为其他 HTTPS 地址后只提供新链接，不由服务器抓取或发送旧附件。d002.ts 仅提供原有模板的初始值。原稿静态文件本身公开。
+
+后台「智能体专属规则」和管理 MCP 共用文章 templateRules，以海报01、PPT01、封面01等原稿编号为键，字段为 layout（构图、字体和留白）、colors、reference、output、name。首次读取旧版 D002 时在锁内补种；规则已有值则不重置。公开页面只接收色卡、原稿编号和 URL，不传规则。管理工具仅允许按版本改草稿，例如 cms_update_draft 的参数 {"id":"d002","version":42,"templateRules":{"海报01":{"layout":"标题置顶"}}}，先读实际版本，不自动下架或覆盖。线上文章由管理员手工编辑。使用 node scripts/test-article-service.cjs 验证旧数据迁移、修改同步、跨款隔离和公开正文不变。
 
 隔离回归：node scripts/test-article-service.cjs（含模拟编辑、SSR、开关、下架、版本及 D003）；env -u DATABASE_URL node --require ./tests/register-server-only.cjs --import tsx scripts/test-onework-mcp.ts（含 D001、旧口令及三款 JPEG 逐字节对照）。
 

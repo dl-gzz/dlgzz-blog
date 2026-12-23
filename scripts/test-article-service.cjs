@@ -72,6 +72,7 @@ async function call(name, args, auth = token) {
     version: 1,
     kind: 'article',
     title: 'D003 · 春日市集',
+    templateRules:{海报01:{layout:'海报独享'},PPT01:{layout:'幻灯片独享'}},
     body: '市集活动原稿',
     usage: '按内容设计海报',
     mcp: true,
@@ -133,7 +134,7 @@ async function call(name, args, auth = token) {
   assert.equal(await call('create_draft', { ...a, version }), 'error');
   assert.equal(await serviceByCode('D003', base), undefined);
   assert.equal(
-    (await call('update_draft', { id, version, body: '新版' })).version,
+    (await call('update_draft', { id, version, body: '新版',templateRules:{海报01:{layout:'新海报独享'}} })).version,
     3
   );
   assert.equal(
@@ -166,6 +167,10 @@ async function call(name, args, auth = token) {
   assert.equal((await search('D003'))[0].content, a.title);
   assert.deepEqual(await search('D0030'), []);
   assert.match(JSON.stringify(await member('D003 海报01')), /demo.png/);
+  assert.match(JSON.stringify(await member('D003 海报01')), /新海报独享/);
+  assert.doesNotMatch(JSON.stringify(await member('D003 海报01')), /幻灯片独享/);
+  assert.match(JSON.stringify(await member('D003 PPT01')), /幻灯片独享/);
+  assert.doesNotMatch(JSON.stringify(await member('D003 仅色卡')), /独享/);
   assert.doesNotMatch(JSON.stringify(await member('D003 海报一号')), /ppt.png/);
   assert.deepEqual((await serviceByCode('D003',base,'D003 海报99')).originals,[]);
   assert.deepEqual((await serviceByCode('D003',base,'D003')).originals,[]);
@@ -201,12 +206,21 @@ async function call(name, args, auth = token) {
   assert.equal((await search('D003'))[0].content,a.title);
   const site=await call('create_draft',{kind:'site',version:7,title:'测试站',url:'https://example.org/'});
   await mutate({action:'toggle',version:site.version,id:site.id,live:true});
-  const linked=await call('create_draft',{...a,version:9,title:'D005 · 网站',links:[site.id],palette:[],originals:[]});
+  const linked=await call('create_draft',{...a,templateRules:{},version:9,title:'D005 · 网站',links:[site.id],palette:[],originals:[]});
   await mutate({action:'toggle',version:linked.version,id:linked.id,live:true});
   assert.equal((await serviceByCode('D005',base)).resources[1].url,'https://example.org/');
   await mutate({action:'toggle',version:11,id:site.id,live:false});
   assert.equal(await serviceByCode('D005',base),undefined);
   const {migrateD002}=require('../src/lib/d002-cms.ts');
+  const legacy=structuredClone(doc);
+  const old=legacy.items.find(i=>i.id==='d002');
+  delete old.templateRules;
+  old.live=false;old.body='保留旧文';
+  assert.ok(migrateD002(legacy));
+  assert.equal(old.live,false);
+  assert.equal(old.body,'保留旧文');
+  assert.equal(Object.keys(old.templateRules).length,3);
+  assert.equal(migrateD002(legacy),false);
   assert.equal(doc.items.filter(i=>i.id==='d002').length,1);
   assert.equal((await search('D002'))[0].url,'/blog/read/d002');
   const edit=async patch=>mutate({action:'save',version:doc.version,id:'d002',entry:{...doc.items.find(i=>i.id==='d002'),...patch}});
@@ -217,6 +231,16 @@ async function call(name, args, auth = token) {
   const page=require('../src/app/[locale]/(marketing)/blog/read/[id]/page.tsx').default;
   const render=async()=>require('react-dom/server').renderToStaticMarkup(await page({params:Promise.resolve({id:'d002'})}));
   const html=await render();
+  const rules=structuredClone(doc.items.find(i=>i.id==='d002').templateRules);
+  rules.海报01.layout='专属测试构图';
+  await edit({templateRules:rules});
+  assert.equal(await render(),html);
+  for(const r of [await member('配色002 海报01'),await member({templateId:'D002-01'},true,true)]){
+    assert.match(JSON.stringify(r),/专属测试构图/);
+    assert.doesNotMatch(JSON.stringify(r),/左四成|刊头/);
+  }
+  for(const query of ['配色002 PPT01','配色002 封面01','D002 只用配色','打开002'])
+    assert.doesNotMatch(JSON.stringify(await member(query)),/专属测试构图/);
   for(const value of ['D002 新标题','新版正文','#123456','poster.png','slide.png','portrait.png','放大预览'])assert.ok(html.includes(value),value);
   assert.match(require('node:fs').readFileSync('public/d002/index.html','utf8'),/url=\/blog\/read\/d002/);
   assert.match(JSON.stringify(await member('配色002')),/新版正文/);
