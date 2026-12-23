@@ -2,6 +2,15 @@
 import { typeOfLabel } from '@/lib/template-label';
 import { useRef, useState } from 'react';
 
+function paletteRank(type: string) {
+  if (type === '海报') return 0;
+  if (type === '封面' || type === '杂志封面') return 1;
+  if (type === '小红书封面') return 2;
+  if (type.startsWith('douyin:')) return 3;
+  if (type === '电商主图') return 4;
+  return type === 'PPT' ? 6 : 5;
+}
+
 export function ArticleGallery({
   palette,
   originals,
@@ -17,6 +26,9 @@ export function ArticleGallery({
     const row=groups.get(type)!;
     if(kind==='抖音封面')row.unshift(item);else row.push(item);
   }
+  const rows = Array.from(groups);
+  const isPalette = palette?.length === 3;
+  if (isPalette) rows.sort(([a], [b]) => paletteRank(a) - paletteRank(b));
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, set] = useState<{ label: string; url?: string }>();
   const [zoom, toggle] = useState(false);
@@ -44,13 +56,15 @@ export function ArticleGallery({
           </button>
         ))}
       </div>
-      {Array.from(groups, ([type, items]) => (
+      {rows.map(([type, items]) => (
         <div
           key={type}
           style={type.startsWith('douyin:')&&items.length===2?{gridTemplateColumns:'minmax(0,941fr) minmax(0,2229.333333fr)',columnGap:'clamp(8px,2vw,24px)'}:undefined}
           className={
             'mt-12 grid gap-6 sm:mt-16 ' +
-            (items.length > 1 ? 'sm:grid-cols-2' : '')
+            (isPalette && type === 'PPT'
+              ? 'grid-cols-1'
+              : items.length > 1 ? 'sm:grid-cols-2' : '')
           }
         >
           {items.map((item) => (
