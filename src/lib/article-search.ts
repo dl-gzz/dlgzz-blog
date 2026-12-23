@@ -39,7 +39,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
   const onlyColors = format === 'palette';
   const selected = templates.filter((t) => t.label === requested);
   const choices = templates
-    .filter((t) => !format || formatFor(t.label) === format)
+    .filter((t) => !format || formatFor(t.label) === format || (format==='cover' && t.label.includes('封面')))
     .map((t) => t.label);
   return {
     resources: [
@@ -54,7 +54,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
     palette: a.palette,
     originals: onlyColors
       ? []
-      : selected.map((o) => ({ ...o, url: new URL(o.url, origin).href })),
+      : selected.map((o) => ({ ...o, pages:o.pages?.map(p=>new URL(p,origin).href), url: new URL(o.url, origin).href })),
     design:
       !onlyColors && selected.length === 1
         ? a.templateRules?.[selected[0].label]

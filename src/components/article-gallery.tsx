@@ -7,13 +7,15 @@ export function ArticleGallery({
   originals,
 }: {
   palette?: string[];
-  originals?: { label: string; url: string }[];
+  originals?: { label: string; url: string; pages?: string[] }[];
 }) {
   const groups = new Map<string, NonNullable<typeof originals>>();
   for (const item of originals ?? []) {
-    const type = typeOfLabel(item.label);
+    const kind = typeOfLabel(item.label);
+    const type = /^抖音(横)?封面$/.test(kind) ? 'douyin:'+item.label.slice(-2) : kind;
     if (!groups.has(type)) groups.set(type, []);
-    groups.get(type)!.push(item);
+    const row=groups.get(type)!;
+    if(kind==='抖音封面')row.unshift(item);else row.push(item);
   }
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, set] = useState<{ label: string; url?: string }>();
@@ -45,6 +47,7 @@ export function ArticleGallery({
       {Array.from(groups, ([type, items]) => (
         <div
           key={type}
+          style={type.startsWith('douyin:')&&items.length===2?{gridTemplateColumns:'minmax(0,941fr) minmax(0,2229.333333fr)',columnGap:'clamp(8px,2vw,24px)'}:undefined}
           className={
             'mt-12 grid gap-6 sm:mt-16 ' +
             (items.length > 1 ? 'sm:grid-cols-2' : '')
@@ -52,13 +55,13 @@ export function ArticleGallery({
         >
           {items.map((item) => (
             <figure className="m-0 min-w-0" key={item.label}>
-              <figcaption className="mb-3 text-xl font-semibold">
+              <figcaption className={type.startsWith('douyin:')?'mb-3 text-xs font-semibold sm:text-xl':'mb-3 text-xl font-semibold'}>
                 {item.label}
               </figcaption>
               <button
                 type="button"
                 className={
-                  item.label.startsWith('PPT')
+                  item.label.startsWith('PPT') || type.startsWith('douyin:')
                     ? 'block w-full cursor-zoom-in'
                     : 'block w-full max-w-[510px] cursor-zoom-in'
                 }
@@ -72,6 +75,12 @@ export function ArticleGallery({
                   alt={item.label}
                 />
               </button>
+              {item.pages?.map((url,i)=>{
+                const label=item.label+' 第'+(i+2)+'页';
+                return <button key={i} type="button" className="mt-4 block w-full cursor-zoom-in" aria-label={'放大'+label} onClick={()=>show({label,url})}>
+                  <img className="m-0 block h-auto w-full" src={url} alt={label} />
+                </button>
+              })}
             </figure>
           ))}
         </div>

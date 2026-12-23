@@ -229,7 +229,7 @@ async function call(name, args, auth = token) {
     usage: '说明',
     mcp: true,
     palette: entry.palette,
-    originals: [{ label: '茶席桌旗01', url: image }],
+    originals: [{ label: '茶席桌旗01', url: image, pages:[image] }],
     templateRules: { 茶席桌旗01: rule },
   };
   assert.equal(
@@ -243,6 +243,8 @@ async function call(name, args, auth = token) {
   assert.ok(draft.id);
   const draftURL = (await catalog()).items[0].originals[0].url;
   assert.equal((await read(draftURL)).status, 404);
+  const pageURL=(await catalog()).items[0].originals[0].pages[0];
+  assert.equal((await read(pageURL)).status,404);
   const update = await call('update_draft', {
     ...draft,
     templateRules: { 茶席桌旗01: { layout: '新布局' } },
@@ -257,6 +259,12 @@ async function call(name, args, auth = token) {
   const x = (await member('D003 茶席桌旗01')).response.result;
   assert.equal(x.structuredContent.results[0].design.layout, '新布局');
   assert.equal(x.content[1].data, bytes.toString('base64'));
+  assert.equal(x.content.length,3);
+  assert.equal(x.content[2].data,bytes.toString('base64'));
+  assert.equal((await read(pageURL)).status,200);
+  assert.equal((await member('D003 只用配色')).response.result.content.length,1);
+  await mutate({action:'toggle',id:draft.id,version:(await catalog()).version,live:false});
+  assert.equal((await read(pageURL)).status,404);
   await mutate({
     action: 'toggle',
     id: 'd002',

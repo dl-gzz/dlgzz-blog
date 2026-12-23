@@ -42,6 +42,7 @@ export async function originalData(path: string, member = false) {
       and a->>'kind'='article' and a->>'live'='true' and not (a ? 'deletedAt')
       and a->>'premium' is distinct from 'true'
       and (not ${member}::boolean or a->>'mcp'='true')
-      and a->'originals' @> ${JSON.stringify([{ url: path }])}::jsonb`);
+      and (a->'originals' @> ${JSON.stringify([{url:path}])}::jsonb
+        or a->'originals' @> ${JSON.stringify([{pages:[path]}])}::jsonb)`);
   return row?.payload ? String(row.payload).replace(/\s/g, '') : undefined;
 }

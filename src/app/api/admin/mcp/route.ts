@@ -49,7 +49,7 @@ const tools = [
           items: {
             type: 'object',
             required: ['label', 'url'],
-            properties: { label: { type: 'string' }, url: { type: 'string' } },
+            properties: { pages: {type:'array',items:{type:'string'},maxItems:7,description:'首图以外的后续页，上传 data URL 或保留原存储路径'}, label: { type: 'string' }, url: { type: 'string' } },
           },
         },
         mcp: { type: 'boolean' },

@@ -743,7 +743,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 const originals=[...edit.originals??[]];
                 const rules={...edit.templateRules};
                 if(remove)originals.splice(index,1);
-                else originals[index]={label:next,url:src};
+                else originals[index]={...originals[index],label:next,url:src};
                 if(remove||label!==next){
                   delete rules[label];
                   if(rule&&!remove)rules[next]=rule;
@@ -759,7 +759,8 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                     M('');change(next,url);
                   }}/></label>
                 {!labelPattern.test(label)&&<p className="text-sm text-blue-600">请填写类型名和两位序号，例如：电商主图01</p>}
-                <label className="mt-3 block text-sm">上传原稿<input type="file" accept="image/png,image/jpeg,image/webp" className={field} onChange={async e=>{
+                {(['url','pages'] as const).map(slot=>
+                <label key={slot} className="mt-3 block text-sm">{slot==="url"?"上传原稿":"追加下一页"}<input type="file" accept="image/png,image/jpeg,image/webp" className={field} onChange={async e=>{
                   const file=e.target.files?.[0];if(!file)return;
                   B(true);M('');
                   try{
@@ -768,9 +769,14 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                     const src=await new Promise<string>((resolve,reject)=>{
                       const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);
                     });
-                    E(current=>current?.originals?.[index]?.label===label?{...current,originals:current.originals.map((o,i)=>i===index?{...o,url:src}:o)}:current);
+                    E(current=>current?.originals?.[index]?.label===label?{...current,originals:current.originals.map((o,i)=>i===index?slot==='url'?{...o,url:src}:{...o,pages:[...o.pages??[],src]}:o)}:current);
                   }catch{M('图片无效或过大，请换一张 JPG、PNG 或 WebP');}finally{B(false)}
-                }}/></label>
+                }}/></label>)}
+                {edit.originals?.[index].pages?.map((page,j)=><div key={j}>
+                  <span>第 {j+2} 页</span>
+                  {page.startsWith('data:')&&<img src={page} alt="追加页" className="max-h-20"/>}
+                  <button type="button" className={btn} onClick={()=>E({...edit,originals:edit.originals?.map((o,i)=>i===index?{...o,pages:o.pages?.filter((_,k)=>k!==j)}:o)})}>移除此页</button>
+                </div>)}
                 {url.startsWith('data:')&&<img alt="待保存原稿" className="mt-2 max-h-36" src={url}/>}
                 {url.startsWith('/')&&<p className="text-xs">已保存原稿，可重新上传替换</p>}
                 <label className="mt-2 block text-sm">或使用 HTTPS 原稿<input className={field} type="url" required={!url} value={url.startsWith('/')||url.startsWith('data:')?'':url} onChange={e=>change(label,e.target.value)}/></label>

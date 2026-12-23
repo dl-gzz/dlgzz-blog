@@ -1199,6 +1199,10 @@ function serializeKnowledgeResult(
   };
 }
 
+function paletteQuery(text:string){
+  return text.replace(/配色\s*([0-9零一二三四五六七八九]{3,})(?![0-9零一二三四五六七八九])/g,(_,digits:string)=>
+    'D'+digits.replace(/[零一二三四五六七八九]/g,c=>String('零一二三四五六七八九'.indexOf(c)))+' 配色');
+}
 function routesToD002(text:string){
   const code=articleId(text);
   return articleCodes(text).length<=1 && (isD002(text) ||
@@ -1235,15 +1239,18 @@ async function callTool(
   if (name === 'onework_find_courseware' || name === 'onework_find_topic') {
     const query = parseDirectLookupQuery(args);
     if (name === 'onework_find_topic') {
-      const code=articleId(query)
-      if(articleCodes(query).length>1)return asToolResult({success:true,results:[]})
+      const normalized=paletteQuery(query)
+      const code=articleId(normalized)
+      if(articleCodes(normalized).length>1)return asToolResult({success:true,results:[]})
       if(code && !['D001','D002'].includes(code)){
         if(!process.env.DATABASE_URL)return asToolResult({success:true,results:[]})
         const item=await serviceByCode(code,getBaseUrl(),query)
         if(!item)return asToolResult({success:true,results:[]})
         if(!hasScope(principal,'onework:knowledge'))throw new McpRpcError(-32003,'Scope required')
         if(!await dependencies.isQuoteMember?.(principal.userId))throw new McpToolError('MEMBERSHIP_REQUIRED','需要有效网站会员权益')
-        return attachOriginal(asToolResult({success:true,results:[item]}),item.originals[0]?.url)
+        const result=await attachOriginal(asToolResult({success:true,results:[item]}),item.originals[0]?.url)
+        for(const page of item.originals[0]?.pages??[])await attachOriginal(result,page)
+        return result
       }
       if (routesToD002(query)) {
         const result = await callTool(d002.tool, {}, principal, dependencies,query);
@@ -1339,6 +1346,14 @@ async function callTool(
       typeof args.executionRequested !== 'boolean'
     ) {
       throw new McpRpcError(-32602, 'executionRequested must be a boolean');
+    }
+    const requestedArticle=articleId(paletteQuery(goal));
+    if(!kind && !skillId && requestedArticle && !['D001','D002'].includes(requestedArticle) && toolEnabled(rules,'onework_find_topic')){
+      const call={tool:'onework_find_topic',arguments:{query:goal}};
+      return asToolResult({success:true,resolution:{
+        intent:goal,route:'action',risk:'read_only',capabilities:[{...call,id:requestedArticle,operation:call.tool,reason:'按编号查询'}],
+        fallback:call,instructions:'按查询结果展示参考页，不代选模板。',successCriteria:['按需取色或使用选定模板'],missingCapabilities:[],requiresConfirmation:false
+      }});
     }
     if (!kind && !skillId && routesToD002(goal)) {
       const entry=await (dependencies.getD002??publishedD002)();

@@ -74,7 +74,7 @@ module.exports = async function browserTest({
       const last = p.locator('details').last();
       const label = width === 390 ? '烘焙包装01' : '烘焙包装02';
       await last.getByPlaceholder('电商主图01').fill(label);
-      await last.locator('input[type=file]').setInputFiles(file);
+      await last.getByLabel('上传原稿',{exact:true}).setInputFiles(file);
       await last.getByAltText('待保存原稿').waitFor();
       await last
         .locator('textarea')
@@ -115,6 +115,21 @@ module.exports = async function browserTest({
         )
       );
       console.log('PASS Chrome upload, query, grouping and zoom', width, label);
+      if(process.env.PALETTE_FIXTURE){
+        const dir=process.env.PALETTE_FIXTURE;
+        const data=require(dir+'/模板资料.json');
+        const src=f=>'data:image/png;base64,'+require('fs').readFileSync(dir+'/'+f,'base64');
+        await p.evaluate(originals=>window.gallery({originals}),data.originals.map(o=>({label:o.label,url:src(o.file),pages:o.pages?.slice(1).map(src)})));
+        await p.getByAltText('PPT01 第2页').waitFor();
+        await p.evaluate(()=>Promise.all([...document.images].map(i=>i.decode())));
+        const [left,right]=await Promise.all(['抖音封面01','抖音横封面01'].map(name=>p.getByAltText(name,{exact:true}).boundingBox()));
+        assert.ok(left.x<right.x && Math.abs(left.y-right.y)<1 && Math.abs(left.height-right.height)<1,JSON.stringify([left,right]));
+        for(const name of ['抖音封面01','抖音横封面01','PPT01','PPT01 第2页']){
+          await p.getByRole('button',{name:'放大'+name,exact:true}).click();
+          await p.getByText('关闭',{exact:true}).click();
+        }
+        console.log('PASS paired covers and two PPT pages',width,left.height,right.height);
+      }
       await p.close();
     }
   } finally {

@@ -9,6 +9,8 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 
 const name = z.string().trim().min(1).max(120);
+const pageUrl = z.string().max(1400000).refine(s=>s.startsWith('data:image/')||storedImage.test(s));
+const images = (t:{url:string;pages?:string[]})=>[t.url,...(t.pages??[])];
 const fields = z.object({
   templateRules:z.record(z.string().regex(labelPattern),z.object({
     name:z.string().trim().max(120).optional(),
@@ -24,7 +26,7 @@ const fields = z.object({
   links: z.array(z.string().max(100)).max(30),
   url: z.string().max(1000),
   palette:z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).max(12).optional(),
-  originals:z.array(z.object({label:name,url:z.string().max(1400000).refine(s=>s.startsWith('data:image/')||storedImage.test(s)||(s.length<=2048&&s.startsWith('https://')&&URL.canParse(s)))})).max(99).optional(),
+  originals:z.array(z.object({label:name,pages:z.array(pageUrl).max(7).optional(),url:z.string().max(1400000).refine(s=>s.startsWith('data:image/')||storedImage.test(s)||(s.length<=2048&&s.startsWith('https://')&&URL.canParse(s)))})).max(99).optional(),
   mcp:z.boolean().optional(),
   usage:z.string().trim().max(8000).optional(),
   body: z.string().max(80000),
@@ -342,14 +344,16 @@ export async function mutate(input: unknown, file?: File) {
         ...e,
       };
       if(row.originals?.length && (row.kind!=='article'||row.legacy||row.premium))throw Error('invalid');
-      if((row.originals??[]).reduce((n,t)=>n+(t.url.startsWith('data:')?Buffer.byteLength(t.url.slice(t.url.indexOf(',')+1),'base64'):0),0)>1048576)throw Error('image');
-      for(const t of row.originals??[]){
-        if(t.url.startsWith('https:')&&storedImage.test(new URL(t.url).pathname))throw Error('invalid');
-        if(storedImage.test(t.url)&&!previous.some(o=>o.label===t.label&&o.url===t.url))throw Error('invalid');
-        if(t.url.startsWith('data:')){
+      const slots=(row.originals??[]).flatMap(t=>images(t).map((url,index)=>({t,index,url})));
+      if(slots.reduce((n,{url})=>n+(url.startsWith('data:')?Buffer.byteLength(url.slice(url.indexOf(',')+1),'base64'):0),0)>1048576)throw Error('image');
+      for(const {t,url,index} of slots){
+        if(url.startsWith('https:')&&storedImage.test(new URL(url).pathname))throw Error('invalid');
+        if(storedImage.test(url)&&!previous.some(o=>o.label===t.label&&images(o).includes(url)))throw Error('invalid');
+        if(url.startsWith('data:')){
           const id=randomUUID();
-          uploads.set(id,await decodeOriginal(t.url));
-          t.url='/api/cms-original/'+id;
+          uploads.set(id,await decodeOriginal(url));
+          if(index) t.pages![index-1]='/api/cms-original/'+id;
+          else t.url='/api/cms-original/'+id;
         }
       }
       validateArticle(c.items,row,old);
@@ -389,7 +393,7 @@ export async function mutate(input: unknown, file?: File) {
     );
     if (!rows.length) throw Error('stale');
     for(const [id,bytes] of uploads)await tx.execute(sql`insert into onework_private.cms_original values(${id},decode(${bytes.toString('base64')},'base64'))`);
-    for(const {url} of previous)if(storedImage.test(url)&&!c.items.some(i=>i.originals?.some(t=>t.url===url)))
+    for(const url of previous.flatMap(images))if(storedImage.test(url)&&!c.items.some(i=>i.originals?.some(t=>images(t).includes(url))))
       await tx.execute(sql`delete from onework_private.cms_original where id::text=${url.split('/').pop()}`);
     if (unusedCover)
       await tx.execute(sql`delete from onework_private.cms_cover where id=${unusedCover}::uuid`);

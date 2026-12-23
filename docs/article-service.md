@@ -50,6 +50,8 @@ D：独立授权 /api/admin/mcp，cms_list 读 version 和站点 id，cms_create
 
 ### 模板原图与选款回归
 
+每款 url 是首图，pages 是按顺序追加的最多七张图片，后台「追加下一页」或管理 MCP 使用 data URL，更新时保留后台存储路径。单次新图总计仍限 1 MiB，可分次保存草稿。会员主题查询仅对选中的款号附加后续页。配色加数字可按 D 编号查询；抖音封面和抖音横封面同序号组成一排，依次为 9:16、4:3。设置 PALETTE_FIXTURE 指向含模板资料.json 和原图的目录，可配合 CMS_BROWSER_DEPS 执行下方浏览器联测。
+
 原图解码使用应用直接依赖 sharp，运行时使用 Node。隔离副本执行 pnpm install --frozen-lockfile，保留目标系统的可选原生依赖，勿跨平台复制 node_modules 或依赖 Next 私有模块。执行 pnpm exec next dev，打开 /admin/content 并检查后台 API 无编译错误。另在干净副本执行 pnpm content 和 DOCKER_BUILD=true pnpm build，将 .next/standalone 整体复制到没有父级依赖的目录，从该目录运行 node server.js，并用本地 JPEG 验证 sharp 可转 WebP。容器仍需在目标 Linux 架构复测。
 
 在临时 PGlite 环境运行 MEMBERSHIP_TEST_DEPS=/临时依赖目录 node --import tsx scripts/test-cms-original.cjs。数量“一张”、模糊“十几”不能代选；“零二”是 02。提到色卡且明确指定模板时按款返回，明确只用配色或自由排版则不发模板。核对解析、主题查询、旧入口三者一致。
