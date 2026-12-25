@@ -200,7 +200,7 @@ async function main() {
 
     const registered = await registerOneWorkOAuthClient({
       clientName: 'OAuth E2E Client',
-      redirectUris: [redirectUri, deviceRedirectUri],
+      redirectUris: [redirectUri, deviceRedirectUri, 'http://127.0.0.1:51481/callback/MZ2X5wUs4oCb'],
       // WorkBuddy 5.3.13 的真实 DCR 形状：只声明 authorization_code。
       grantTypes: ['authorization_code'],
       responseTypes: ['code'],
@@ -289,6 +289,16 @@ async function main() {
       });
     }
 
+    const callback = 'http://127.0.0.1:51481/callback/MZ2X5wUs4oCb';
+    await expectOAuthError(
+      () => issueAuthorization('changed-path', registered.client_id, callback + 'X'),
+      'invalid_request'
+    );
+    await prepareOneWorkAuthorizationRequest(new URLSearchParams({
+      client_id: registered.client_id, response_type: 'code', redirect_uri: callback,
+      code_challenge: createS256CodeChallenge(randomBytes(48).toString('base64url')),
+      code_challenge_method: 'S256', state: 'codex-test-' + suffix,
+    }));
     const verifier = randomBytes(48).toString('base64url');
     await expectOAuthError(
       () =>

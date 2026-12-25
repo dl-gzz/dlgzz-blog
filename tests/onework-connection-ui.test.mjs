@@ -104,11 +104,16 @@ test('authorized account can manage connections; setup varies by client and usag
   for (const [client, prompt] of [
     ['workbuddy', 'WorkBuddy 桌面端'],
     ['doubao', '火山方舟的自定义'],
-    ['openclaw', 'openclaw mcp add'],
+    ['codex', 'codex mcp add one-worker-os --url https://www.dlgzz.com/mcp'],
     ['other', 'mcpServers'],
   ]) {
     const page = render(state, client);
     assert.ok(page.includes(prompt));
+    if (client === 'codex') {
+      assert.match(page, /login --oauth-client-registration dcr one-worker-os/);
+      assert.match(page, /D002 只用配色/);
+      assert.doesNotMatch(page, /OpenClaw|WorkBuddy 自动化/);
+    }
     assert.match(page, /断开连接/);
     assert.doesNotMatch(page, /知识检索用量|输入会员兑换码/);
   }

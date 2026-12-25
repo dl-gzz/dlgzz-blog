@@ -24,7 +24,7 @@ import { useState } from 'react';
 
 const ONEWORK_MCP_URL = 'https://www.dlgzz.com/mcp';
 
-type ClientKey = 'workbuddy' | 'doubao' | 'openclaw' | 'other';
+type ClientKey = 'workbuddy' | 'doubao' | 'codex' | 'other';
 
 const CLIENT_OPTIONS = [
   {
@@ -44,11 +44,11 @@ const CLIENT_OPTIONS = [
     authorize: '保存后点击「连接」或「登录」，在浏览器中确认账号和权限。',
   },
   {
-    key: 'openclaw',
-    title: 'OpenClaw',
+    key: 'codex',
+    title: 'Codex',
     icon: BoxesIcon,
-    setup: '把提示词发给 OpenClaw，按提示添加 one-worker-os 并发起登录。',
-    authorize: '打开 OpenClaw 提供的授权页，核对账号和权限后点击「允许连接」。',
+    setup: '把提示词发给本机 Codex，按提示配置独立工作者 MCP。',
+    authorize: '在 www.dlgzz.com 核对本人账号和权限后授权。若提示回调未注册，请停止并重新发起动态注册，不要手改回调地址。',
   },
   {
     key: 'other',
@@ -74,12 +74,7 @@ MCP 地址：${ONEWORK_MCP_URL}
 地址：${ONEWORK_MCP_URL}
 
 保存后点击连接或登录，浏览器打开 OAuth 页面后由我本人确认授权。`,
-  openclaw: `请在当前 OpenClaw 中添加 OneWorkOS 远程 MCP：
-
-openclaw mcp add one-worker-os --url ${ONEWORK_MCP_URL} --transport streamable-http --auth oauth
-openclaw mcp login one-worker-os
-
-授权页面打开后由我本人确认，不要复制或回显任何令牌。`,
+  codex: `请在本机 Codex 接入独立工作者 MCP：保留已有配置，若同名地址不符先停下询问，未配置才执行 codex mcp add one-worker-os --url ${ONEWORK_MCP_URL}；如尚未授权且未自动启动登录，执行 codex mcp login --oauth-client-registration dcr one-worker-os，由我本人在 www.dlgzz.com 确认授权，不要读取或输出凭据，失败请停止并报告脱敏错误；连接后如需新会话请提醒我，再通过此 MCP 调用 onework_design_d002（format 为 palette，D002 只用配色），返回实际三色和文章链接，不用网页代替。`,
   other: JSON.stringify(
     {
       mcpServers: {
@@ -221,6 +216,9 @@ export function OneWorkAccessPanel({
   }
 
   const other = selectedClient === 'other';
+  const testPrompt = selectedClient === 'codex'
+    ? '请用独立工作者 MCP 查询 D002 只用配色，返回三色和文章链接，不要用网页搜索代替。'
+    : TEST_PROMPT;
   const copyLabel = other ? '复制配置' : '复制接入提示词';
   return (
     <div className="space-y-6">
@@ -425,12 +423,12 @@ export function OneWorkAccessPanel({
               <h2 className="text-lg font-semibold">回到智能体，试问一句</h2>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 p-4">
                 <p className="min-w-0 flex-1 basis-64 text-sm leading-6">
-                  {TEST_PROMPT}
+                  {testPrompt}
                 </p>
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => void copyText(TEST_PROMPT, '测试问题已复制。')}
+                  onClick={() => void copyText(testPrompt, '测试问题已复制。')}
                 >
                   <CopyIcon />
                   复制问题
