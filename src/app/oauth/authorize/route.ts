@@ -7,6 +7,7 @@ import {
   prepareOneWorkAuthorizationRequest,
 } from '@/lib/onework-oauth';
 import { getSession } from '@/lib/server';
+import { authorizationParams, authorizationSearch } from '@/lib/onework-oauth-query';
 import { type NextRequest, NextResponse } from 'next/server';
 
 export const runtime = 'nodejs';
@@ -30,16 +31,15 @@ function oauthError(error: unknown) {
  * POST from that page.
  */
 export async function GET(request: NextRequest) {
+  const params = authorizationParams(request);
   let authorizationRequest: Awaited<
     ReturnType<typeof prepareOneWorkAuthorizationRequest>
   >;
   try {
-    authorizationRequest = await prepareOneWorkAuthorizationRequest(
-      request.nextUrl.searchParams
-    );
+    authorizationRequest = await prepareOneWorkAuthorizationRequest(params);
   } catch (error) {
-    const clientId = request.nextUrl.searchParams.get('client_id') || '';
-    const redirectUri = request.nextUrl.searchParams.get('redirect_uri') || '';
+    const clientId = params.get('client_id') || '';
+    const redirectUri = params.get('redirect_uri') || '';
     const client = await getOneWorkOAuthClient(clientId).catch(() => null);
     if (
       error instanceof OneWorkOAuthError &&
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
         buildOneWorkOAuthRedirect(redirectUri, {
           error: error.code,
           error_description: error.message,
-          state: request.nextUrl.searchParams.get('state') || undefined,
+          state: params.get('state') || undefined,
         })
       );
     }
@@ -63,12 +63,12 @@ export async function GET(request: NextRequest) {
     const loginUrl = new URL('/auth/login', issuer);
     loginUrl.searchParams.set(
       'callbackUrl',
-      `${request.nextUrl.pathname}${request.nextUrl.search}`
+      '/oauth/authorize' + authorizationSearch(params)
     );
     return NextResponse.redirect(loginUrl);
   }
 
-  if (request.nextUrl.searchParams.get('prompt') === 'none') {
+  if (params.get('prompt') === 'none') {
     return NextResponse.redirect(
       buildOneWorkOAuthRedirect(authorizationRequest.redirectUri, {
         error: 'interaction_required',
@@ -79,8 +79,6 @@ export async function GET(request: NextRequest) {
   }
 
   const consentUrl = new URL('/onework/oauth/authorize', issuer);
-  for (const [key, value] of request.nextUrl.searchParams.entries()) {
-    consentUrl.searchParams.append(key, value);
-  }
+  consentUrl.search = authorizationSearch(params);
   return NextResponse.redirect(consentUrl);
 }

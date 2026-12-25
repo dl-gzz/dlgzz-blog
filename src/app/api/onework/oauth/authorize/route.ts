@@ -1,5 +1,6 @@
 import authorizationPolicy from '@/config/onework-authorization-policy.json';
 import { requireSameOrigin, requireSession } from '@/lib/api-security';
+import { authorizationParams } from '@/lib/onework-oauth-query';
 import {
   OneWorkOAuthError,
   buildOneWorkOAuthRedirect,
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest) {
   if ('response' in auth) return auth.response;
   try {
     const prepared = await prepareOneWorkAuthorizationRequest(
-      request.nextUrl.searchParams
+      authorizationParams(request)
     );
     const [eligible, connections] = await Promise.all([
       userHasActiveOneWorkEntitlement(auth.session.user.id),
