@@ -55,13 +55,23 @@ export default async function BlogPage({ params }: BlogPageProps) {
         <div className="mb-8 grid gap-6 md:grid-cols-3">
           {added.map((a) => (
             <a key={a.id} className="rounded-xl border p-5" href={href(a)}>
-              {a.cover && (
+              {a.cover ? (
                 <img
                   alt=""
                   className="mb-4 aspect-video rounded-lg object-cover"
                   src={'/api/cms-cover/' + a.cover}
                 />
-              )}
+              ) : !a.premium && a.palette?.length === 3 ? (
+                <div
+                  role="img"
+                  aria-label={`配色：${a.palette.join('、')}`}
+                  className="mb-4 grid aspect-video grid-cols-3 overflow-hidden rounded-lg ring-1 ring-black/5"
+                >
+                  {a.palette.map((color, index) => (
+                    <span key={index} style={{ backgroundColor: color }} />
+                  ))}
+                </div>
+              ) : null}
               <h2 className="my-2 text-xl font-semibold">{a.title}</h2>
               {a.summary}
             </a>
