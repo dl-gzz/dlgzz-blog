@@ -15,6 +15,7 @@ export function getNavbarLinks(): NestedMenuItem[] {
   const t = useTranslations('Marketing.navbar');
 
   return [
+    { title: '技能库', href: '/skills', external: false },
     {
       title: t('magazine.title'),
       href: Routes.Magazine,

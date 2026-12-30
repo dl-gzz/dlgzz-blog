@@ -112,6 +112,10 @@ export const GET = async (request: Request) => {
     const a=await byCode(id)
     if(a||id!=='D001')return Response.json(a?[{id,type:'page',content:a.title,url:href(a)}]:[])
   }
+  if(new URL(request.url).searchParams.get('query')?.trim()==='小招'){
+    const a=await (await import('@/lib/xiaozhao')).publishedSkill();
+    if(a)return Response.json([{id:a.id,type:'page',content:a.title,url:a.articleUrl}]);
+  }
   const live = (await publication()).article;
   if (!cached || cached.live.join() !== live.join())
     cached = { live, api: buildSearch(live) };

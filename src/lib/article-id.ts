@@ -23,6 +23,7 @@ export function validateArticle(
     title: string;
     kind: string;
     legacy?: boolean;
+    skillId?: string;
     body: string;
     mcp?: boolean;
     usage?: string;
@@ -45,7 +46,7 @@ export function validateArticle(
       (/^https:/i.test(t.url) && (new URL(t.url).username || new URL(t.url).password))))
     throw Error('请检查三色、模板编号或关联网站');
   if (row.mcp && (
-    (!colors.length && !row.links?.length && !templates.length) ||
+    (!colors.length && !row.links?.length && !templates.length && !row.skillId) ||
     (colors.length && (colors.length!==3 || new Set(colors.map(s=>s.toUpperCase())).size!==3))
   )) throw Error('请检查三色、模板编号或关联网站');
   if (

@@ -62,7 +62,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
     choices: onlyColors || selected.length ? [] : choices,
     needsSelection: !onlyColors && !!templates.length && !selected.length,
     referenceUrl: new URL(href(a), origin).href,
-    next: onlyColors
+    next: a.skillId?'明确要求安装后调用 onework_get_skill_install，skillId: '+a.skillId:onlyColors
       ? '仅使用色卡，不追问模板'
       : requested && !selected.length
         ? '该款不存在，列出可用编号，不代选'

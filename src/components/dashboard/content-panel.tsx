@@ -1,4 +1,5 @@
 'use client';
+import seed from '../../../skill-releases/onework-xiaozhao/article.json';
 import {labelPattern} from '@/lib/template-label';
 import {articleId} from '@/lib/article-id';
 import type { Catalog, Entry } from '@/lib/cms';
@@ -68,7 +69,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
     try {
       const data = new FormData();
       data.set('op', JSON.stringify({ ...op, version: c.version }));
-      if (file?.size) data.set('image', await resize(file));
+      if (file?.size) data.set('image', op.action==='importSkill'?file:await resize(file));
       const res = await fetch('/api/admin/content', {
         method: 'POST',
         body: data,
@@ -412,6 +413,14 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 ][tab - 4]
               }
             </p>
+            {tab===5 && (c.items.some(a=>a.skillId==='onework-xiaozhao')?
+              <p>小招 · 请在文章或回收站中管理发布与 MCP 状态</p>:
+              <label>发布 {seed.title} · 上传 0.2.1 ZIP
+                <input type="file" accept=".zip" disabled={busy} onChange={e=>{
+                  const f=e.target.files?.[0];e.target.value='';
+                  if(f&&confirm('确认发布 '+seed.title+' 并开放会员安装？'))void send({action:'importSkill',title:seed.title},f);
+                }}/>
+              </label>)}
             {tab === 4 && (
               <label className={primary}>
                 上传课件

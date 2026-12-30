@@ -641,6 +641,37 @@ async function main() {
     const useCachedTool = (query: string, scope = 'onework:resolve') =>
       request(23, 'tools/call', {name: 'onework_find_topic', arguments: {query}},
         {...principal, scopes: new Set([scope])}, coursewareDependencies);
+    if(process.env.XIAOZHAO_PREVIEW==='1'){
+      const {skill,serveXiao,available}=await import('../src/lib/xiaozhao');
+      const call=async(name:string,values:Record<string,unknown>,member=true)=>asRecord(successResult((await request(90,'tools/call',{name,arguments:values},principal,{...coursewareDependencies,isQuoteMember:async()=>member})).response).structuredContent);
+      const topic=(query:string,member=true)=>call('onework_find_topic',{query},member);
+      assert.equal((await topic(skill.prompt,false)).code,'MEMBERSHIP_REQUIRED');
+      assert.equal((await issue({skillId:skill.id},'onework:account')).status,403);
+      assert.equal((await topic('小招')).downloadHeaders,undefined);
+      const info=await topic(skill.prompt);
+      assert.equal(info.sha256,skill.sha256);
+      assert.equal((await topic('install:'+skill.id)).sha256,skill.sha256);
+      assert.equal((await call(installTool,{skillId:skill.id})).sha256,skill.sha256);
+      const req=new Request(String(info.downloadUrl),{headers:info.downloadHeaders as HeadersInit});
+      assert.equal((await serveXiao(new Request(req.url))).status,401);
+      assert.equal((await serveXiao(req,Date.parse(String(info.expiresAt)))).status,401);
+      const bytes=Buffer.from(await (await serveXiao(req)).arrayBuffer());
+      assert.equal(bytes.length,info.sizeBytes);
+      assert.equal(createHash('sha256').update(bytes).digest('hex'),info.sha256);
+      const off={id:'skill:'+skill.id,title:'test',live:false};
+      assert.equal(await available([off],false),false);
+      const zip=process.env.XIAOZHAO_PRIVATE_ZIP!;
+      try{
+        delete process.env.XIAOZHAO_PRIVATE_ZIP;
+        assert.equal(await available([],false),true);
+        assert.equal(await available([]),false);
+        process.env.XIAOZHAO_PRIVATE_ZIP='package.json';
+        assert.equal((await serveXiao(req)).status,404);
+      }finally{process.env.XIAOZHAO_PRIVATE_ZIP=zip}
+      assert.equal(await available([{...off,id:off.id+'-mcp'}]),false);
+      const {execFileSync}=await import('node:child_process');
+      console.log(execFileSync('/usr/bin/python3',['-I','scripts/test-xiaozhao.py'],{input:bytes}).toString());
+    }
     const fallback = asRecord(successResult((await useCachedTool('install:workbuddy-automation')).response).structuredContent);
     assert.equal(fallback.sha256, data.sha256);
     assert.equal(fallback.downloadUrl, data.downloadUrl);

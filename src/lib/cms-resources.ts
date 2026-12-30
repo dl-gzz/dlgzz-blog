@@ -68,7 +68,6 @@ export const toolEnabled = (rows: Asset[], name: string) =>
         {
           onework_local_quote: 'quote-local',
           onework_local_mono: 'mono-local',
-          onework_get_skill_install: 'workbuddy-automation',
         } as Record<string, string>
       )[name]
   );

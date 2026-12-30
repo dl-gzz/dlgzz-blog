@@ -1,4 +1,7 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
+import { release } from './skill-release';
+import seed from '../../skill-releases/onework-xiaozhao/article.json';
 import {labelPattern,storedImage} from './template-label';
 import {decodeOriginal} from './cms-original';
 import {validateArticle} from './article-id';
@@ -36,6 +39,7 @@ export type Entry = z.infer<typeof fields> & {
   live: boolean;
   deletedAt?: string;
   legacy?: boolean;
+  skillId?: string;
   premium?: boolean;
   cover?: string;
 };
@@ -156,6 +160,7 @@ export async function mutate(input: unknown, file?: File) {
     .object({
       action: z.enum([
         'save',
+        'importSkill',
         'trash',
         'restore',
         'purge',
@@ -186,7 +191,16 @@ export async function mutate(input: unknown, file?: File) {
   const previous=c.items.find(i=>i.id===op.id)?.originals??[];
   let key = '';
   let unusedCover: string | undefined;
-  if (op.action === 'purge') {
+  let archive: Buffer | undefined;
+  if (op.action==='importSkill') {
+    if(!file || file.size!==release.sizeBytes || op.title!==seed.title || c.items.some(i=>i.skillId===release.id))throw Error('invalid');
+    archive=Buffer.from(await file.arrayBuffer());
+    if(createHash('sha256').update(archive).digest('hex')!==release.sha256)throw Error('invalid');
+    const row:Entry={...seed,id:randomUUID(),kind:'article',skillId:release.id,live:true,mcp:true,
+      tags:[],links:[],url:'',usage:'先检查本机小招，用户明确要求安装时调用 onework_get_skill_install，skillId 为 '+release.id+'。不覆盖已有文件。'};
+    validateArticle(c.items,row);
+    c.items.unshift(row);
+  } else if (op.action === 'purge') {
     if (!op.id || !op.target) throw Error('invalid');
     const asset = op.target === 'asset';
     const rows = asset
@@ -392,6 +406,10 @@ export async function mutate(input: unknown, file?: File) {
       sql`update onework_private.cms set doc=${JSON.stringify(c)}::jsonb where id=1 and (doc->>'version')::int=${op.version} returning id`
     );
     if (!rows.length) throw Error('stale');
+    if(archive){
+      await tx.execute(sql`create table if not exists onework_private.skill_zip (digest text primary key, data bytea not null)`);
+      await tx.execute(sql`insert into onework_private.skill_zip values(${release.sha256},decode(${archive.toString('base64')},'base64'))`);
+    }
     for(const [id,bytes] of uploads)await tx.execute(sql`insert into onework_private.cms_original values(${id},decode(${bytes.toString('base64')},'base64'))`);
     for(const url of previous.flatMap(images))if(storedImage.test(url)&&!c.items.some(i=>i.originals?.some(t=>images(t).includes(url))))
       await tx.execute(sql`delete from onework_private.cms_original where id::text=${url.split('/').pop()}`);

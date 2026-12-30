@@ -51,7 +51,7 @@ export default async function Article({
             : undefined
         }
       >
-        <ReactMarkdown skipHtml>{a.body}</ReactMarkdown>
+        <ReactMarkdown skipHtml components={a.skillId?{a:({href,children})=><a href={href} className="inline-flex rounded-xl bg-[#0071E3] px-6 py-3 font-semibold text-white no-underline">{children}</a>}:undefined}>{a.body}</ReactMarkdown>
       </div>
     </article>
   );
