@@ -32,13 +32,9 @@ import { and, asc, count, eq } from 'drizzle-orm';
 
 const PROTOCOL_VERSION = '2025-06-18';
 const EXPECTED_TOOLS = [
-  'onework_resolve_capability',
-  'onework_list_knowledge_catalog',
-  'onework_search_knowledge',
-  'onework_get_knowledge_source',
-  'onework_query_analytics',
-  'onework_get_entitlements',
-  'onework_get_usage',
+  'onework_resolve_capability','onework_get_skill_install','onework_list_knowledge_catalog',
+  'onework_format_article','onework_query_analytics','onework_begin_expert_use',
+  'onework_find_topic','onework_design','onework_local_skill','onework_knowledge','onework_account',
 ];
 const REQUIRED_BASELINE_PACKS = [
   'onework-workbuddy-v1',

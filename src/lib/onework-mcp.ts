@@ -42,6 +42,7 @@ import {
   executeSemanticQuery,
 } from '@/lib/semantic-layer';
 import { quoteCode, quoteTitle, quoteTask, instructions as quoteInstructions, version as quoteVersion } from '@/lib/quote-local/spec';
+import {expandPublicCall,listPublicTools} from './onework-public-tools';
 import {articleId,articleCodes} from './article-id'
 import { directoryTopics } from '@/lib/directory-tools';
 import { findServiceTopics } from '@/lib/service-topic-catalog';
@@ -398,7 +399,7 @@ export const TOOLS = [
     title: '公众号排版 · 独立工作者黑白极简',
     annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false},
     description:
-      '仅明确要求在线排版或无法本地执行且用户同意上传时使用。通常优先 onework-mono Skill，首次使用选 onework_local_mono 的 skill 模式。把会员提供的 Markdown 排成独立工作者·黑白极简公众号正文 HTML。标题单列，单独一行的 Markdown 图片按序留位。只做排版，不读文件，不发送，不发布。',
+      '仅明确要求在线排版或无法本地执行且用户同意上传时使用。通常优先 onework-mono Skill，首次使用选 onework_local_skill（operation=mono） 的 skill 模式。把会员提供的 Markdown 排成独立工作者·黑白极简公众号正文 HTML。标题单列，单独一行的 Markdown 图片按序留位。只做排版，不读文件，不发送，不发布。',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -1237,8 +1238,8 @@ function plan(type:'xiao'|'mono'|'quote', context:Record<string,unknown>={}, ava
   const action=installed&&!missing?'invoke_local':context.canWriteSkills===false?'unsupported':
     missing&&!installed?'ask_confirmation':'check_local';
   const next=type==='xiao'?{tool:'onework_get_skill_install',arguments:{skillId:id}}:
-    type==='mono'?{tool:'onework_local_mono',arguments:{mode:'skill'}}:
-    {tool:'onework_local_quote',arguments:{mode:'install',query:quoteCode}};
+    type==='mono'?{tool:'onework_local_skill',arguments:{operation:'mono',mode:'skill'}}:
+    {tool:'onework_local_skill',arguments:{operation:'D001',mode:'install',query:quoteCode}};
   const instructions={
     invoke_local:'已由本客户端核实，直接调用 '+id+' 处理原需求，不重新安装。'+(type==='xiao'?'从业务和服务对象开始，逐问采访。':''),
     unsupported:'当前客户端没有本机技能写入权限，仅说明限制，不下载、不代装。',
@@ -1321,7 +1322,7 @@ async function callTool(
         const result = await callTool(match.tool, match.arguments, principal, dependencies);
         return asToolResult({success:true, results:[{id:match.id,title:match.title,...result.structuredContent}]});
       }
-      if (match) return asToolResult({success:true,results:[match]});
+      if (match) return asToolResult({success:true,results:[{...match,tool:'onework_design',arguments:{operation:'ranking',...match.arguments}}]});
     }
     const origin = getBaseUrl();
     const hidden = new Set(process.env.DATABASE_URL
@@ -1346,8 +1347,8 @@ async function callTool(
       return asToolResult({
         success: true,
         results: limitOneWorkDirectLookupResults([...topics, ...await directoryTopics(query, origin)]).map(topic =>
-          topic.id === 'quote-local' && toolEnabled(rules,'onework_local_quote') ? {...topic,tool:'onework_local_quote',
-            ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_quote，query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
+          topic.id === 'quote-local' && toolEnabled(rules,'onework_local_quote') ? {...topic,tool:'onework_local_skill',arguments:{operation:'D001'},
+            ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_skill（operation=D001），query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
       });
     }
     // Previously connected clients may still call the lesson tool. Preserve
@@ -1446,17 +1447,17 @@ async function callTool(
       if(!entry || !toolEnabled(rules,d002.tool))return asToolResult({success:false,unavailable:true});
       return asToolResult({success:true,resolution:{
         intent:entry.title, route:'action', risk:'read_only',
-        capabilities:[{id:d002.id,operation:d002.tool,tool:d002.tool,arguments:choose(goal,entry.originals,true),reason:entry.title}],
+        capabilities:[{id:d002.id,operation:'onework_design',tool:'onework_design',arguments:{operation:'D002',...choose(goal,entry.originals,true)},reason:entry.title}],
         fallback:{tool:'onework_find_topic',arguments:{query:goal}},
         instructions:'先调用工具。返回问题时仅追问缺失选项，已有明确选款则按原稿制作。',successCriteria:['按需交付 D002 三色或设计成品'],
         missingCapabilities:[],requiresConfirmation:false
       }});
     }
     const ranking = rankingRequest(goal);
-    if (ranking && !kind && !skillId) {
+    if (ranking && !kind && !skillId && toolEnabled(rules,ranking.tool)) {
       return asToolResult({success:true,resolution:{
         intent:'制作阶梯排行榜海报', route:'action', risk:'read_only',
-        capabilities:[{id:ranking.id,operation:ranking.tool,reason:ranking.description,tool:ranking.tool,arguments:ranking.arguments}],
+        capabilities:[{id:ranking.id,operation:'onework_design',reason:ranking.description,tool:'onework_design',arguments:{operation:'ranking',...ranking.arguments}}],
         fallback:ranking.fallback, instructions:ranking.instructions,
         successCriteria:['按色号和版式完成五款商品阶梯排行海报，示例与实际数据明确区分'],
         missingCapabilities:[], requiresConfirmation:false
@@ -1993,12 +1994,15 @@ function parseToolCall(params: unknown) {
   if (!isRecord(params) || typeof params.name !== 'string') {
     throw new McpRpcError(-32602, 'tools/call requires a tool name');
   }
-  if (!(params.name in TOOL_SCOPES)) {
-    throw new McpRpcError(-32602, 'Unknown tool', 400, { tool: params.name });
-  }
   const args = params.arguments ?? {};
   if (!isRecord(args)) {
     throw new McpRpcError(-32602, 'tool arguments must be an object');
+  }
+  const expanded=expandPublicCall(TOOLS,params.name,args);
+  if(expanded===null)throw new McpRpcError(-32602,'Missing or invalid operation or arguments');
+  if(expanded)return expanded;
+  if (!Object.hasOwn(TOOL_SCOPES,params.name)) {
+    throw new McpRpcError(-32602, 'Unknown tool', 400, { tool: params.name });
   }
   return { name: params.name as OneWorkMcpToolName, args };
 }
@@ -2048,7 +2052,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_quote 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。仅配色文章才询问选款，关联技能的文章按 skillId 处理，不套用配色指令。打开002时展示可点击的参考链接，缺编号或作品内容就追问。调用 D002 时只要颜色或自由排版则传 format=palette，否则保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_local_ranking。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装先询问，明确获准后才调用 onework_local_mono（mode=skill）安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。不知道拍什么或找选题时用 onework_find_topic 传原话；当前客户端核实已装则直接采访，未知先查，未装先问，无本地权限说明限制。用户明确说“帮我安装小招”时，调用 onework_get_skill_install（skillId: onework-xiaozhao），若没有该工具则向 onework_find_topic 传原话。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。D 编号、技能名和对应需求优先 onework_resolve_capability，按返回的工具和参数执行。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_skill（operation=D001） 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。仅配色文章才询问选款，关联技能的文章按 skillId 处理，不套用配色指令。打开002时展示可点击的参考链接，缺编号或作品内容就追问。调用 D002 时只要颜色或自由排版则传 format=palette，否则保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_design（operation=ranking）。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装先询问，明确获准后才调用 onework_local_skill（operation=mono，mode=skill）安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。不知道拍什么或找选题时用 onework_resolve_capability 传原话；当前客户端核实已装则直接采访，未知先查，未装先问，无本地权限说明限制。用户明确说“帮我安装小招”时，调用 onework_get_skill_install（skillId: onework-xiaozhao），若没有该工具则向 onework_find_topic 传原话。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
@@ -2071,7 +2075,7 @@ export async function handleOneWorkMcpMessage(
       const rules=await policies();
       return notification
         ? { response: null, status: 202 }
-        : { response: rpcSuccess(id, { tools: TOOLS.filter(t=>toolEnabled(rules,t.name)) }), status: 200 };
+        : { response: rpcSuccess(id, { tools: listPublicTools(TOOLS,name=>toolEnabled(rules,name)) }), status: 200 };
     }
 
     if (request.method === 'tools/call') {
