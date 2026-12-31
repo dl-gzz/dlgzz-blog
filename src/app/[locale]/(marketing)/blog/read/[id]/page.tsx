@@ -1,3 +1,4 @@
+import '../../article-reading.css';
 import { catalog } from '@/lib/cms';
 import { ArticleGallery } from '@/components/article-gallery';
 import ReactMarkdown from 'react-markdown';
@@ -18,7 +19,7 @@ export default async function Article({
       className={
         isPalette
           ? 'mx-auto w-[90%] max-w-[860px] py-12 text-[#123c40] dark:text-white'
-          : 'prose mx-auto px-6 py-12 dark:prose-invert'
+          : 'reader-page mx-auto px-6 py-12'
       }
     >
       {a.tags.length > 0 && <p>{a.tags.join(' · ')}</p>}
@@ -26,12 +27,12 @@ export default async function Article({
         className={
           isPalette
             ? 'mb-6 text-[clamp(32px,5vw,48px)] font-semibold tracking-tight'
-            : undefined
+          : 'reader-title'
         }
       >
         {a.title}
       </h1>
-      {!isPalette && <p>{a.summary}</p>}
+      {!isPalette && <p className="reader-summary">{a.summary}</p>}
       {a.cover && <img alt="" src={'/api/cms-cover/' + a.cover} />}
       {c.items
         .filter((s) => s.live && a.links.includes(s.id))
@@ -47,8 +48,8 @@ export default async function Article({
       <div
         className={
           isPalette
-            ? 'mt-12 text-sm leading-7 text-muted-foreground'
-            : undefined
+            ? 'mt-12 reader-mono'
+            : 'reader-mono'
         }
       >
         <ReactMarkdown skipHtml components={a.skillId?{a:({href,children})=><a href={href} className="inline-flex rounded-xl bg-[#0071E3] px-6 py-3 font-semibold text-white no-underline">{children}</a>}:undefined}>{a.body}</ReactMarkdown>

@@ -1,3 +1,4 @@
+import '../article-reading.css';
 import { articleTools } from '@/lib/directory-tools';
 import AllPostsButton from '@/components/blog/all-posts-button';
 import { BlogImageCarousel } from '@/components/blog/blog-image-carousel';
@@ -208,8 +209,8 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
             {post.data.image.startsWith('/api/cms-cover/') && (
               <img alt="" src={post.data.image} className="rounded-xl" />
             )}
-            <h1 className="text-4xl font-bold">{title}</h1>
-            <p className="text-lg text-muted-foreground">{description}</p>
+            <h1 className="reader-title">{title}</h1>
+            <p className="reader-summary">{description}</p>
             {articleTools(post.data.tools, (await publication()).directory).map(
               (tool) => (
                 <div
@@ -237,7 +238,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
 
           {copyText ? <CopyArticleButton text={copyText} /> : null}
 
-          <div className="mt-8 max-w-none prose prose-neutral dark:prose-invert prose-img:rounded-lg">
+          <div className="mt-8 reader-mono">
             <MDX components={getMDXComponents()} />
           </div>
 
@@ -340,8 +341,8 @@ function DatabaseCoursewareBlogPage({
               </span>
             </div>
 
-            <h1 className="text-4xl font-bold">{post.title}</h1>
-            <p className="text-lg text-muted-foreground">{post.description}</p>
+            <h1 className="reader-title">{post.title}</h1>
+            <p className="reader-summary">{post.description}</p>
 
             <div className="rounded-2xl border bg-card p-5 shadow-sm">
               <div className="flex flex-wrap items-center gap-2">
@@ -367,7 +368,7 @@ function DatabaseCoursewareBlogPage({
           </div>
 
           <CopyArticleButton text={copyText} />
-          <div className="mt-8 max-w-none prose prose-neutral dark:prose-invert prose-img:rounded-lg">
+          <div className="mt-8 reader-mono">
             <ReactMarkdown>{body}</ReactMarkdown>
           </div>
 
