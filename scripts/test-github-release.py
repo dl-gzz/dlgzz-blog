@@ -10,6 +10,31 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 SHA = 'a'*40
 class DeploySafety(unittest.TestCase):
+    def test_raw_timeout_uses_verified_blob_or_stops(self):
+        for result in (b'new', b'bad', None):
+            with self.subTest(result=result), tempfile.TemporaryDirectory() as d:
+                tmp = Path(d)
+                base = tmp/'base'
+                base.mkdir()
+                (tmp/'ref').write_bytes(b'new')
+                oid = m.blob_hash(tmp/'ref')
+                expected = {'logo.png': dict(size=3, sha=oid, mode='100644')}
+                def fetch(args, **kwargs):
+                    if 'raw.githubusercontent.com' in args[-1]:
+                        Path(args[-2]).write_bytes(b'partial')
+                        raise m.subprocess.CalledProcessError(28, args)
+                    self.assertEqual(args[-1], f'{m.API}/git/blobs/{oid}')
+                    self.assertIn('Accept: application/vnd.github.raw+json', args)
+                    if result is None:
+                        raise m.subprocess.TimeoutExpired(args, 110)
+                    Path(args[-2]).write_bytes(result)
+                with patch.object(m,'run',side_effect=fetch):
+                    if result == b'new':
+                        m.verify_source(m.incremental_source(tmp,SHA,base,expected),SHA,expected)
+                    else:
+                        with self.assertRaises(ValueError if result else m.subprocess.TimeoutExpired):
+                            m.incremental_source(tmp,SHA,base,expected)
+
     def test_rebuild_exact_tree_without_deleted_or_stale_files(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d)

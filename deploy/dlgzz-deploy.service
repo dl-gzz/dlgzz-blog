@@ -1,5 +1,5 @@
 [Unit]
-Description=Deploy dlgzz.com from GitHub main
+Description=Deploy dlgzz.com from verified GitHub production
 Wants=network-online.target
 After=network-online.target docker.service
 
@@ -7,7 +7,7 @@ After=network-online.target docker.service
 Type=oneshot
 User=ubuntu
 Group=ubuntu
-WorkingDirectory=/opt/dlgzz/app
-ExecStart=/opt/dlgzz/app/deploy/deploy-if-changed.sh
+WorkingDirectory=/opt/dlgzz
+ExecStart=/usr/bin/python3 /opt/dlgzz/bin/poll-github-release.py
 TimeoutStartSec=1800
 

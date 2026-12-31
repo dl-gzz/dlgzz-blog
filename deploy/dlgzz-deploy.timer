@@ -3,9 +3,8 @@ Description=Check GitHub for dlgzz.com updates
 
 [Timer]
 OnBootSec=2min
-OnUnitActiveSec=1min
+OnUnitActiveSec=2min
 RandomizedDelaySec=10s
-Persistent=true
 Unit=dlgzz-deploy.service
 
 [Install]

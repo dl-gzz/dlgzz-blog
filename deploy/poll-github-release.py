@@ -121,10 +121,31 @@ def incremental_source(tmp, sha, base, expected):
     print(f'Fetching {len(changed)} changed files of {len(expected)} for {sha}', flush=True)
 
     def download(name):
-        url = f'https://raw.githubusercontent.com/{REPO}/{sha}/{quote(name)}'
-        run(['curl', '--fail', '--silent', '--show-error', '--connect-timeout', '12',
-             '--max-time', '100', '--retry', '2', '--max-filesize', str(max(1, expected[name]['size'])),
-             '--output', str(target / name), url], timeout=320)
+        entry = expected[name]
+        dest = target / name
+        oid = entry['sha']
+        if not re.fullmatch(r'[a-f0-9]{40}', oid):
+            raise ValueError('Invalid Git blob ID')
+        sources = [
+            ('raw', f'https://raw.githubusercontent.com/{REPO}/{sha}/{quote(name)}'),
+            ('blob', f'{API}/git/blobs/{oid}'),
+        ]
+        for channel, url in sources:
+            try:
+                headers = ['-H', 'Accept: application/vnd.github.raw+json'] if channel == 'blob' else []
+                run(['curl', '--fail', '--silent', '--show-error', '--connect-timeout', '10',
+                     '--speed-limit', '512', '--speed-time', '15', '--max-time', '100',
+                     '--max-filesize', str(max(1, entry['size'])), *headers,
+                     '--output', str(dest), url], timeout=110)
+                if dest.stat().st_size != entry['size'] or blob_hash(dest) != oid:
+                    raise ValueError('Git blob verification failed: '+name)
+                if channel == 'blob':
+                    print(f'GitHub blob fallback verified: {oid}', flush=True)
+                return
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                if channel == 'blob':
+                    raise
+                print(f'Raw fetch failed; trying verified GitHub blob: {oid}', flush=True)
 
     with ThreadPoolExecutor(max_workers=5) as pool:
         list(pool.map(download, changed))
