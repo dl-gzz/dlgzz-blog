@@ -132,6 +132,10 @@ test('authorized account can manage connections; setup varies by client and usag
       assert.match(text,/onework_resolve_capability/);
       assert.match(text,/不覆盖或删除/);
       assert.match(text,/不下载安装/);
+      assert.ok(text.includes('单独发送技能编号（如 D004）或技能名（如小招）默认请求使用，按执行需求处理'));
+      assert.ok(text.includes('明确问“D004 是什么”等只查询'));
+      assert.doesNotMatch(text,/裸编号只查/);
+      assert.match(text,/已装可用直接调用/);
       assert.match(text,/等本人明确同意/);
       assert.match(text,/不自动允许/);
     } else assert.doesNotMatch(page,/rules\/one-worker-os\.md/);
