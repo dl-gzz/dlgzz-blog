@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import vm from 'node:vm';
@@ -26,10 +27,17 @@ const { outputFiles } = await build({
   packages: 'external',
   external: ['@/hooks/use-onework-access', '@/i18n/navigation'],
 });
-function load(state) {
+function load(state, copyProbe) {
   const mod = { exports: {} };
   const translations = require('../messages/zh.json');
   const imports = (id) => {
+    if (copyProbe && id === 'react/jsx-runtime') {
+      const runtime = require(id);
+      return { ...runtime, jsxs(type, props, key) {
+        if (props.children?.includes?.('复制接入提示词')) copyProbe.click = props.onClick;
+        return runtime.jsxs(type, props, key);
+      }};
+    }
     if (id === 'next-intl')
       return {
         useLocale: () => 'zh',
@@ -45,8 +53,8 @@ function load(state) {
     return require(id);
   };
   vm.runInThisContext(
-    '(function(require,module,exports){' + outputFiles[0].text + '\n})'
-  )(imports, mod, mod.exports);
+    '(function(require,module,exports,navigator){' + outputFiles[0].text + '\n})'
+  )(imports, mod, mod.exports, {clipboard:{writeText:async text=>{copyProbe.text=text;}}});
   return mod.exports;
 }
 test('avatar and both dashboard roles put connection before membership', () => {
@@ -69,6 +77,13 @@ const render = (state, initialClient) =>
   renderToStaticMarkup(
     createElement(load(state).OneWorkAccessPanel, { initialClient })
   );
+test('WorkBuddy copy callback matches local acceptance prompt exactly', () => {
+  const probe={};
+  const ui=load({userId:'member',hasAccess:true,access:{entitlements:[]}},probe);
+  renderToStaticMarkup(createElement(ui.OneWorkAccessPanel,{initialClient:'workbuddy'}));
+  probe.click();
+  assert.equal(probe.text,readFileSync('docs/workbuddy-connect.txt','utf8').trimEnd());
+});
 test('guests, inactive accounts and access errors get distinct next steps and no setup prompt', () => {
   for (const [state, action] of [
     [{}, '登录后获取提示词'],
@@ -109,6 +124,17 @@ test('authorized account can manage connections; setup varies by client and usag
   ]) {
     const page = render(state, client);
     assert.ok(page.includes(prompt));
+    if (client === 'workbuddy') {
+      const text=readFileSync('docs/workbuddy-connect.txt','utf8').trimEnd();
+      assert.ok(page.includes(text));
+      assert.match(page,/>D004<\/p>/);
+      assert.match(text,/alwaysApply: true/);
+      assert.match(text,/onework_resolve_capability/);
+      assert.match(text,/不覆盖或删除/);
+      assert.match(text,/不下载安装/);
+      assert.match(text,/等本人明确同意/);
+      assert.match(text,/不自动允许/);
+    } else assert.doesNotMatch(page,/rules\/one-worker-os\.md/);
     if (client === 'codex') {
       assert.match(page, /login --oauth-client-registration dcr one-worker-os/);
       assert.match(page, /D002 只用配色/);

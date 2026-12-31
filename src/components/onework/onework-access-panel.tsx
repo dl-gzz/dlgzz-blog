@@ -7,6 +7,7 @@ import {
   type OneWorkOAuthConnection,
   useOneWorkAccess,
 } from '@/hooks/use-onework-access';
+import { workbuddyConnectPrompt } from '@/config/workbuddy-connect';
 import { LocaleLink, getLocalePathname } from '@/i18n/navigation';
 import { Routes } from '@/routes';
 import {
@@ -32,9 +33,9 @@ const CLIENT_OPTIONS = [
     title: 'WorkBuddy',
     icon: BotIcon,
     setup:
-      '把提示词发给电脑上的 WorkBuddy。已有 one-worker-os 连接器？直接从第 2 步开始。',
+      '把提示词发给电脑上的 WorkBuddy。它会复用已有连接，并尝试添加跨项目生效的个人调用规则。可先展开查看。',
     authorize:
-      '在「专家·技能·连接器」里打开连接器，点击「连接」或「认证」，在浏览器中确认账号和权限。',
+      '已有有效授权请跳过。否则在「专家·技能·连接器」里点击「连接」或「认证」，在浏览器中本人确认账号和权限。',
   },
   {
     key: 'doubao',
@@ -61,12 +62,7 @@ const CLIENT_OPTIONS = [
 ] as const;
 
 const CLIENT_PROMPTS: Record<ClientKey, string> = {
-  workbuddy: `请在当前 WorkBuddy 桌面端配置 OneWorkOS MCP，不要只给我操作说明。
-
-连接名称：one-worker-os
-MCP 地址：${ONEWORK_MCP_URL}
-
-请保留现有 MCP 配置。配置完成后，在当前客户端点击连接或认证，由浏览器打开 OneWorkOS OAuth 授权页；我会本人确认授权。`,
+  workbuddy: workbuddyConnectPrompt,
   doubao: `请在当前豆包或火山方舟的自定义 MCP 中添加 OneWorkOS：
 
 名称：one-worker-os
@@ -218,7 +214,7 @@ export function OneWorkAccessPanel({
   const other = selectedClient === 'other';
   const testPrompt = selectedClient === 'codex'
     ? '请用独立工作者 MCP 查询 D002 只用配色，返回三色和文章链接，不要用网页搜索代替。'
-    : TEST_PROMPT;
+    : selectedClient === 'workbuddy' ? 'D004' : TEST_PROMPT;
   const copyLabel = other ? '复制配置' : '复制接入提示词';
   return (
     <div className="space-y-6">
@@ -420,7 +416,14 @@ export function OneWorkAccessPanel({
               3
             </span>
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-semibold">回到智能体，试问一句</h2>
+              <h2 className="text-lg font-semibold">
+                {client.key === 'workbuddy' ? '新开对话，只发送下面的编号' : '回到智能体，试问一句'}
+              </h2>
+              {client.key === 'workbuddy' && (
+                <p className="mt-2 break-words text-sm text-muted-foreground">
+                  查看工具记录：应先调用 onework_resolve_capability，匹配小招，不自动安装。
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/60 p-4">
                 <p className="min-w-0 flex-1 basis-64 text-sm leading-6">
                   {testPrompt}
@@ -513,7 +516,7 @@ export function OneWorkAccessPanel({
           </p>
           <p>
             验证时，在工具调用记录里查看是否运行了
-            onework_find_topic。只看到回答，不能证明连接成功。
+            {client.key === 'workbuddy' ? 'onework_resolve_capability' : 'onework_find_topic'}。只看到回答，不能证明连接成功。
           </p>
           {client.key === 'workbuddy' && (
             <LocaleLink
