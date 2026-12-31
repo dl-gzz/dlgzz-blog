@@ -12,17 +12,17 @@ const groups = [
 
 // Two digits only: CMS article codes require at least three. Never pad or renumber.
 const systems = [
-  ['D80','统一服务查询','onework_resolve_capability','按文章编号、名称或需求找服务'],
-  ['D81','主题与课件查询','onework_find_topic','找文章、网站和互动课件'],
-  ['D82','设计参考查询','onework_design','查配色或排行榜版式'],
-  ['D83','本机技能交付','onework_local_skill','提供报价或排版的本机工具'],
-  ['D84','技能安装指引','onework_get_skill_install','获同意后按技能标识获取安装说明'],
-  ['D85','在线文章排版','onework_format_article','按用户提供的正文排版'],
-  ['D86','知识包目录查询','onework_list_knowledge_catalog','查看可用知识包，不扣次'],
-  ['D87','会员知识检索','onework_knowledge','检索或读取原文，单独调用会计次'],
-  ['D88','权益与用量查询','onework_account','查看本人的权益或用量'],
-  ['D89','数据分析服务','onework_query_analytics','验证或执行数据分析'],
-  ['D90','专家额度使用','onework_begin_expert_use','明确确认后才可单独启动专家任务'],
+  ['D01','统一服务查询','onework_resolve_capability','按文章编号、名称或需求找服务'],
+  ['D02','主题与课件查询','onework_find_topic','找文章、网站和互动课件'],
+  ['D03','设计参考查询','onework_design','查配色或排行榜版式'],
+  ['D04','本机技能交付','onework_local_skill','提供报价或排版的本机工具'],
+  ['D05','技能安装指引','onework_get_skill_install','获同意后按技能标识获取安装说明'],
+  ['D06','在线文章排版','onework_format_article','按用户提供的正文排版'],
+  ['D07','知识包目录查询','onework_list_knowledge_catalog','查看可用知识包，不扣次'],
+  ['D08','会员知识检索','onework_knowledge','检索或读取原文，单独调用会计次'],
+  ['D09','权益与用量查询','onework_account','查看本人的权益或用量'],
+  ['D10','数据分析服务','onework_query_analytics','验证或执行数据分析'],
+  ['D11','专家额度使用','onework_begin_expert_use','明确确认后才可单独启动专家任务'],
 ] as const;
 
 function titled<T extends {name:string;description:string}>(tool:T){
@@ -34,7 +34,7 @@ function titled<T extends {name:string;description:string}>(tool:T){
 
 export function systemInfo(text:string,allowed:(leaf:Legacy)=>boolean){
   const q=text.normalize('NFKC').trim();
-  const ids=Array.from(q.matchAll(/(?:^|[^a-z0-9_])d\s*(8\d|90)(?![a-z0-9_])/ig),m=>'D'+m[1]);
+  const ids=Array.from(q.matchAll(/(?:^|[^a-z0-9_])d\s*(0[1-9]|1[01])(?![a-z0-9_])/ig),m=>'D'+m[1]);
   const label=q.replace(/^(?:请)?(?:查一下|查询|介绍一下|介绍|查看|打开)?(?:系统工具|系统)?/,'').replace(/(?:是什么|怎么用)?[?？。]*$/,'');
   const row=systems.find(([id,title])=>ids.length?id===ids[0]:label===title);
   if(!row)return;
@@ -95,7 +95,7 @@ export function listPublicTools(tools:readonly Tool[],enabled:(name:Legacy)=>boo
       ...(readonly?{annotations:{readOnlyHint:true,openWorldHint:false}}:{})
     });
   }
-  return result.map(t=>titled(t as {name:string;description:string}));
+  return result.map(t=>titled(t as {name:string;description:string})).sort((a,b)=>a.title.localeCompare(b.title));
 }
 
 export function expandPublicCall(tools:readonly Tool[],name:string,args:Record<string,unknown>){

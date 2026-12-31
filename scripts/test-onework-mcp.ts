@@ -580,7 +580,7 @@ async function main() {
   const ids=new Set<string>();
   for(const t of successResult(listed.response).tools as {title:string;description:string}[]){
     const [id,label]=t.title.split(' ');
-    assert.match(id,/^D(8\d|90)$/);
+    assert.match(id,/^D(0[1-9]|1[01])$/);
     assert.ok(t.description.startsWith(t.title));
     assert.equal(articleId(id),'');
     ids.add(id);
@@ -594,13 +594,21 @@ async function main() {
     }
   }
   assert.equal(ids.size,11);
+  assert.deepEqual([...ids],Array.from({length:11},(_,i)=>'D'+String(i+1).padStart(2,'0')));
   assert.equal(articleId('D080'),'D080');
   const {systemInfo}=await import('@/lib/onework-public-tools');
+  for(const n of ['01','04']){
+    assert.equal(articleId('D0'+n),'D0'+n);
+    assert.equal(systemInfo('D0'+n,()=>true),undefined);
+    assert.equal(systemInfo('D'+n,()=>true)?.id,'D'+n);
+    const topic=successResult((await request(92,'tools/call',{name:'onework_find_topic',arguments:{query:'D'+n}})).response);
+    assert.equal(asRecord((asRecord(topic.structuredContent).results as unknown[])[0]).id,'D'+n);
+  }
   assert.equal(systemInfo('D080',()=>true),undefined);
-  assert.equal(systemInfo('D80 和 D004',()=>true),null);
-  assert.equal(systemInfo('D90',()=>false),null);
+  assert.equal(systemInfo('D01 和 D004',()=>true),null);
+  assert.equal(systemInfo('D11',()=>false),null);
   assert.equal(systemInfo('D800',()=>true),undefined);
-  const restricted=await request(91,'tools/call',{name:'onework_resolve_capability',arguments:{goal:'D90'}},{...principal,scopes:new Set(['onework:resolve'])});
+  const restricted=await request(91,'tools/call',{name:'onework_resolve_capability',arguments:{goal:'D11'}},{...principal,scopes:new Set(['onework:resolve'])});
   assert.equal(asRecord(successResult(restricted.response).structuredContent).unavailable,true);
   for(const item of successResult(listed.response).tools as any[]){
     const operations=item.inputSchema.properties.operation?.enum;
