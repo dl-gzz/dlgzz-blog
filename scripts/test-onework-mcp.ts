@@ -576,6 +576,32 @@ async function main() {
   const {expandPublicCall,listPublicTools}=await import('@/lib/onework-public-tools');
   const {TOOLS}=await import('@/lib/onework-mcp');
   const mapped=new Set<string>();
+  const {articleId}=await import('@/lib/article-id');
+  const ids=new Set<string>();
+  for(const t of successResult(listed.response).tools as {title:string;description:string}[]){
+    const [id,label]=t.title.split(' ');
+    assert.match(id,/^D(8\d|90)$/);
+    assert.ok(t.description.startsWith(t.title));
+    assert.equal(articleId(id),'');
+    ids.add(id);
+    for(const goal of [id,label,t.title,'使用'+id+'安装小招']){
+      const data=successResult((await request(90,'tools/call',{name:'onework_resolve_capability',arguments:{goal,executionRequested:true}})).response);
+      const result=asRecord(asRecord(data.structuredContent).resolution);
+      assert.equal(result.id,id);
+      assert.equal(result.action,'describe_only');
+      assert.deepEqual(result.capabilities,[]);
+      assert.ok(!result.nextCall&&!result.downloadUrl);
+    }
+  }
+  assert.equal(ids.size,11);
+  assert.equal(articleId('D080'),'D080');
+  const {systemInfo}=await import('@/lib/onework-public-tools');
+  assert.equal(systemInfo('D080',()=>true),undefined);
+  assert.equal(systemInfo('D80 和 D004',()=>true),null);
+  assert.equal(systemInfo('D90',()=>false),null);
+  assert.equal(systemInfo('D800',()=>true),undefined);
+  const restricted=await request(91,'tools/call',{name:'onework_resolve_capability',arguments:{goal:'D90'}},{...principal,scopes:new Set(['onework:resolve'])});
+  assert.equal(asRecord(successResult(restricted.response).structuredContent).unavailable,true);
   for(const item of successResult(listed.response).tools as any[]){
     const operations=item.inputSchema.properties.operation?.enum;
     if(!operations){mapped.add(item.name);continue;}

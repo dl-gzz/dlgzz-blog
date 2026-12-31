@@ -10,12 +10,41 @@ const groups = [
   ['onework_account','我的权益与用量',{entitlements:'onework_get_entitlements',usage:'onework_get_usage'}],
 ] as const satisfies readonly (readonly [string,string,Record<string,Legacy>])[];
 
-const titles: Partial<Record<Legacy,string>> = {
-  onework_resolve_capability:'统一入口 · 按 D 编号、名称或需求找服务',
-  onework_list_knowledge_catalog:'可用知识包目录（不扣次）',
-  onework_query_analytics:'数据分析 · 验证或执行',
-  onework_begin_expert_use:'专家任务 · 确认使用一次额度',
-};
+// Two digits only: CMS article codes require at least three. Never pad or renumber.
+const systems = [
+  ['D80','统一服务查询','onework_resolve_capability','按文章编号、名称或需求找服务'],
+  ['D81','主题与课件查询','onework_find_topic','找文章、网站和互动课件'],
+  ['D82','设计参考查询','onework_design','查配色或排行榜版式'],
+  ['D83','本机技能交付','onework_local_skill','提供报价或排版的本机工具'],
+  ['D84','技能安装指引','onework_get_skill_install','获同意后按技能标识获取安装说明'],
+  ['D85','在线文章排版','onework_format_article','按用户提供的正文排版'],
+  ['D86','知识包目录查询','onework_list_knowledge_catalog','查看可用知识包，不扣次'],
+  ['D87','会员知识检索','onework_knowledge','检索或读取原文，单独调用会计次'],
+  ['D88','权益与用量查询','onework_account','查看本人的权益或用量'],
+  ['D89','数据分析服务','onework_query_analytics','验证或执行数据分析'],
+  ['D90','专家额度使用','onework_begin_expert_use','明确确认后才可单独启动专家任务'],
+] as const;
+
+function titled<T extends {name:string;description:string}>(tool:T){
+  const row=systems.find(r=>r[2]===tool.name);
+  if(!row)throw Error('Missing system identifier: '+tool.name);
+  const title=row[0]+' '+row[1];
+  return {...tool,title,description:title+'。系统号只查说明，不执行；查编号请用 onework_resolve_capability。'+tool.description};
+}
+
+export function systemInfo(text:string,allowed:(leaf:Legacy)=>boolean){
+  const q=text.normalize('NFKC').trim();
+  const ids=Array.from(q.matchAll(/(?:^|[^a-z0-9_])d\s*(8\d|90)(?![a-z0-9_])/ig),m=>'D'+m[1]);
+  const label=q.replace(/^(?:请)?(?:查一下|查询|介绍一下|介绍|查看|打开)?(?:系统工具|系统)?/,'').replace(/(?:是什么|怎么用)?[?？。]*$/,'');
+  const row=systems.find(([id,title])=>ids.length?id===ids[0]:label===title);
+  if(!row)return;
+  const [id,title,name,description]=row;
+  const group=groups.find(g=>g[0]===name);
+  const visible=group?Object.values(group[2]).some(allowed):allowed(name as Legacy);
+  if(!visible || ids.length>1 || (ids.length && /d\s*\d{3,}/i.test(q)))return null;
+  return {id,title:id+' '+title,description,action:'describe_only',capabilities:[],
+    instructions:'仅展示用途，不调用其他工具、不扣次、不安装或取包。'};
+}
 const labels: Partial<Record<Legacy,string>> = {
   onework_design_d002:'D002 配色',
   onework_local_ranking:'阶梯排行榜',
@@ -31,9 +60,9 @@ const grouped=new Set<string>(groups.flatMap(([, ,routes])=>Object.values(routes
 export function listPublicTools(tools:readonly Tool[],enabled:(name:Legacy)=>boolean){
   const visible=tools.filter(t=>enabled(t.name));
   const result: unknown[]=visible.filter(t=>!grouped.has(t.name)).map(t=>({
-    ...t,...(titles[t.name]?{title:titles[t.name]}:{})
+    ...t
   }));
-  for(const [name,title,routes] of groups){
+  for(const [name,,routes] of groups){
     const choices:string[]=[];
     const descriptions:string[]=[];
     const properties:Record<string,unknown>={};
@@ -55,7 +84,7 @@ export function listPublicTools(tools:readonly Tool[],enabled:(name:Legacy)=>boo
     const required=topic&&choices.includes('topic')?['query']:['operation'];
     if(topic&&!required.includes('query'))required.push('query');
     if(name==='onework_local_skill')required.push('mode');
-    result.push({name,title:choices.includes('D001')?'D001 报价小程序 · '+title:choices.includes('D002')?'D002 配色 · '+title:title,description:[
+    result.push({name,description:[
       topic?'省略 operation 仅查询主题；courseware 只查课件。':'必须指定 operation，只填该操作所需字段。',
       name==='onework_knowledge'?'search 必传 query；source 必传 documentId。不得自动连查。':'',
       name==='onework_local_skill'?'安装须本人同意。D001 下载 mode=download，安装 mode=install；mono 技能 mode=skill。':'',
@@ -66,7 +95,7 @@ export function listPublicTools(tools:readonly Tool[],enabled:(name:Legacy)=>boo
       ...(readonly?{annotations:{readOnlyHint:true,openWorldHint:false}}:{})
     });
   }
-  return result;
+  return result.map(t=>titled(t as {name:string;description:string}));
 }
 
 export function expandPublicCall(tools:readonly Tool[],name:string,args:Record<string,unknown>){
