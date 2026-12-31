@@ -648,6 +648,24 @@ async function main() {
       assert.equal((await topic(skill.prompt,false)).code,'MEMBERSHIP_REQUIRED');
       assert.equal((await issue({skillId:skill.id},'onework:account')).status,403);
       assert.equal((await topic('小招')).downloadHeaders,undefined);
+      const resolve = async(goal:string,context={})=>asRecord((await call('onework_resolve_capability',{goal,context})).resolution);
+      for(const goal of ['今天不知道拍什么','帮我找选题','我做服装批发最近不知道拍什么视频','公众号排版','报价','D001','客户总问多少钱，我今天拍什么','我是卖红枣的，明天发什么视频','想拍条视频不知道怎么写口播','我想做一个报价单']){
+        const id=goal==='公众号排版'?'onework-mono':['报价','D001','我想做一个报价单'].includes(goal)?'onework-quote':skill.id;
+        const hit=asRecord(((await topic(goal)).results as unknown[])[0]);
+        assert.equal(hit.skillId,id);
+        assert.equal(hit.action,'check_local');
+        assert.equal((await resolve(goal)).action,'check_local');
+        assert.equal((await resolve(goal,{canWriteSkills:false})).action,'unsupported');
+        const ask=await resolve(goal,{missingSkillIds:[id]});
+        assert.equal(ask.action,'ask_confirmation');
+        assert.equal(ask.nextCall,undefined);
+        assert.equal(ask.downloadHeaders,undefined);
+        assert.equal((await resolve(goal,{installedSkillIds:[id]})).action,'invoke_local');
+      }
+      assert.equal((await resolve('帮我找选题，还要公众号排版')).action,'clarify');
+      for(const q of ['多少钱','不想拍视频','天气预报','D999 帮我找选题','D0010','不要小招']){
+        assert(!JSON.stringify(await topic(q)).includes(skill.id));
+      }
       const info=await topic(skill.prompt);
       assert.equal(info.sha256,skill.sha256);
       assert.equal((await topic('install:'+skill.id)).sha256,skill.sha256);
@@ -671,6 +689,7 @@ async function main() {
       assert.equal(await available([{...off,id:off.id+'-mcp'}]),false);
       const {execFileSync}=await import('node:child_process');
       console.log(execFileSync('/usr/bin/python3',['-I','scripts/test-xiaozhao.py'],{input:bytes}).toString());
+      assert.match(String((await resolve('今天不知道拍什么',{installedSkillIds:[skill.id]})).instructions),/采访/);
     }
     const fallback = asRecord(successResult((await useCachedTool('install:workbuddy-automation')).response).structuredContent);
     assert.equal(fallback.sha256, data.sha256);

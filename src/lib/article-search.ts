@@ -35,7 +35,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
     return;
   }
   const templates = a.originals ?? [];
-  const { format, templateId: requested } = choose(query, templates);
+  const { format, templateId: requested } = templates.length ? choose(query, templates) : {format:undefined,templateId:undefined};
   const onlyColors = format === 'palette';
   const selected = templates.filter((t) => t.label === requested);
   const choices = templates
@@ -49,6 +49,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
         : sites.map((s) => ({ type: 'website', title: s.title, url: s.url }))),
     ],
     id,
+    ...(a.skillId ? {skillId:a.skillId} : {}),
     title: a.title,
     url: new URL(href(a), origin).href,
     palette: a.palette,
@@ -62,7 +63,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
     choices: onlyColors || selected.length ? [] : choices,
     needsSelection: !onlyColors && !!templates.length && !selected.length,
     referenceUrl: new URL(href(a), origin).href,
-    next: a.skillId?'明确要求安装后调用 onework_get_skill_install，skillId: '+a.skillId:onlyColors
+    next: a.skillId?'先核实本机技能，已装直接调用，未装询问，明确同意后调用 onework_get_skill_install，skillId: '+a.skillId:onlyColors
       ? '仅使用色卡，不追问模板'
       : requested && !selected.length
         ? '该款不存在，列出可用编号，不代选'

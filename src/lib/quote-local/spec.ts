@@ -5,6 +5,6 @@ export const quoteTask = `独立工作者·报价小程序（${quoteCode}）。�
 export const instructions = [
   '只安装已确认的独立工作者·报价小程序技能。若本机已安装且能使用，报告已有版本并停止，不覆盖用户文件。',
   '需要 Node.js 18+ 与本机写入和运行权限。将 url 保存到新临时目录 quote.mjs，核对 SHA-256 与 sha256 完全一致后才可执行。不展示签名地址。',
-  '执行 node quote.mjs skill "<技能父目录>"。WorkBuddy 使用 ~/.workbuddy/skills。核验 SKILL.md、quote.mjs、examples.json、source/ 与文档。不要创建业务项目、修改源码或打开预览。',
+  '执行 node quote.mjs skill "<技能父目录>"。仅 WorkBuddy 使用 ~/.workbuddy/skills。Codex 和其他客户端须核实各自技能目录，无法确认时停止。核验 SKILL.md、quote.mjs、examples.json、source/ 与文档。不要创建业务项目、修改源码或打开预览。',
   '仅核实安装成功后告知「已帮你安装『独立工作者·报价小程序』技能（onework-quote）。下次说『用报价小程序调整商品和价格』即可。」',
 ].join('\n');

@@ -10,6 +10,7 @@ const { PGlite } = require(
 );
 const pg = new PGlite();
 const adapt = (db) => ({
+  select: db.select.bind(db),
   execute: async (q) => (await db.execute(q)).rows,
   transaction: (fn) => db.transaction((tx) => fn(adapt(tx))),
 });
@@ -35,8 +36,19 @@ const {
 const { serviceByCode } = require('../src/lib/article-search.ts');
 const seed = require('../skill-releases/onework-xiaozhao/article.json');
 const { handleOneWorkMcpMessage } = require('../src/lib/onework-mcp.ts');
+const dependencies = {
+  isQuoteMember: async () => true,
+  resolveCapability: require('../src/lib/onework-dispatcher.ts').resolveDispatch,
+};
 process.env.BETTER_AUTH_SECRET = crypto.randomUUID();
 async function run() {
+  // Empty, isolated registry: exercise the real fallback, not a canned match.
+  const migration=require('node:fs').readFileSync(require.resolve('../src/db/migrations/0017_onework_semantic_layer.sql'),'utf8');
+  for (const table of ['onework_capability','worker_skill_capability']) {
+    const ddl=migration.split('--> statement-breakpoint').find(s=>s.includes('CREATE TABLE IF NOT EXISTS "'+table+'" ('));
+    assert(ddl);
+    await pg.exec(ddl);
+  }
   await pg.exec(
     `create schema onework_private;create table onework_private.cms (id int primary key, doc jsonb not null);insert into onework_private.cms values (1,'{"items":[],"tags":[],"version":0}')`
   );
@@ -100,10 +112,41 @@ async function run() {
         scopes: new Set(['onework:resolve', 'onework:knowledge']),
         expiresAt: exp,
       },
-      { isQuoteMember: async () => true }
+      dependencies
     );
     return reply.response.result.structuredContent;
   };
+  const numbered=await call('onework_find_topic',{query:'D004'});
+  const goal='我做服装批发，想把客户的问题拍成短视频';
+  assert.equal((await call('onework_find_topic',{query:goal})).results[0].skillId,skill.id);
+  for (const [context,action] of [[{},'check_local'],[{installedSkillIds:[skill.id]},'invoke_local'],[{missingSkillIds:[skill.id]},'ask_confirmation']]){
+    const resolve=async goal=>(await call('onework_resolve_capability',{goal,context,executionRequested:true})).resolution;
+    const hit=await resolve(goal);
+    assert.equal(hit.action,action);
+    assert.equal(hit.skillId,skill.id);
+    for(const input of ['明天天气如何','客户的问题怎么处理','我想拍成短视频吗','不想把客户的问题拍成短视频','我做服装批发，客户问多少钱']){
+      const miss=await resolve(input);
+      assert.equal(miss.intent,'unresolved');
+      assert.deepEqual(miss.capabilities,[]);
+      assert.equal(miss.requiresConfirmation,false);
+    }
+  }
+  assert.equal(numbered.results[0].skillId,skill.id);
+  for(const goal of ['D004','小招','业务内容采访起稿助手','我不知道今天拍什么',skill.id]){
+    const hit=(await call('onework_find_topic',{query:goal})).results[0];
+    assert.equal(hit.id,'D004');
+    assert.equal(hit.skillId,skill.id);
+    assert.equal(hit.action,'check_local');
+    assert.doesNotMatch(JSON.stringify(hit),/D002|配色|色卡|选款/);
+    for(const [field,action] of [['installedSkillIds','invoke_local'],['missingSkillIds','ask_confirmation']]){
+      const {resolution:r}=await call('onework_resolve_capability',{goal,kind:'skill',skillId:skill.id,context:{[field]:[skill.id]}});
+      assert.equal(r.action,action);
+      assert.doesNotMatch(JSON.stringify(r),/D002|配色|色卡|选款|downloadHeaders/);
+    }
+  }
+  assert.deepEqual((await call('onework_find_topic',{query:'D999 小招'})).results,[]);
+  assert.equal((await call('onework_resolve_capability',{goal:'D004'})).resolution.action,'check_local');
+  assert.equal((await call('onework_find_topic',{query:'今天不知道拍什么'})).results[0].description,'改后摘要');
   assert.equal(
     (await call('onework_find_topic', { query: skill.prompt })).description,
     '改后摘要'
@@ -132,6 +175,8 @@ async function run() {
     entry: { ...item, mcp: false },
   });
   assert.equal(await available([], false), true);
+  assert.deepEqual((await call('onework_find_topic',{query:'帮我找选题'})).results,[]);
+  assert.equal((await call('onework_resolve_capability',{goal:'D004'})).unavailable,true);
   assert.equal((await serveXiao(request)).status, 404);
   assert.equal(
     (await call('onework_find_topic', { query: skill.prompt })).code,
@@ -144,6 +189,8 @@ async function run() {
     version: off.version,
   });
   assert.equal(await publishedSkill(), undefined);
+  assert.equal((await call('onework_resolve_capability',{goal:'D004'})).unavailable,true);
+  assert.deepEqual((await call('onework_find_topic',{query:'小招'})).results,[]);
   await assert.rejects(mutate({ ...op, version: hidden.version }, archive));
   assert.deepEqual(hidden.items.slice(1), initial.items);
   console.log('isolated CMS + real archive + both MCP routes OK');

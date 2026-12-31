@@ -129,7 +129,7 @@ export function issueXiao(expiry: Date, now = Date.now()) {
       '先核对本机技能目录，若只有 SKILL.md 且普通文件 SHA-256 等于 fileSha256，则直接复用不下载；不同或链接一律停止。无需额外依赖。',
       '仅在本人明确要求安装小招时，将 downloadHeaders 仅用于此 downloadUrl 的 GET，禁止重定向、输出凭据或传递 OAuth。过期重新申请。',
       '临时下载后核对 sizeBytes 和 SHA-256。ZIP 只允许 files 指定的唯一普通文件，拒绝额外路径、绝对路径、穿越、重复和链接。不运行包内代码。',
-      '确认当前用户 WorkBuddy 技能根目录，通常 ~/.workbuddy/skills/，有疑问先问。不要跟随链接。仅独占新建 onework-xiaozhao/SKILL.md；已有目录仅当只有同名普通文件且字节一致才复用，否则停止，不覆盖。',
+      '先确认当前客户端技能根目录。WorkBuddy 仅用 ~/.workbuddy/skills/，Codex 使用其实际配置的技能目录，其他客户端不得套用。无文件权限或目录未知停止。不要跟随链接。仅独占新建 onework-xiaozhao/SKILL.md；已有目录仅当只有同名普通文件且字节一致才复用，否则停止，不覆盖。',
       '回读核验后才报告版本与安装路径；无写权限报告未安装。提示新对话验证小招，不假称已加载。',
     ],
   };
