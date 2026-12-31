@@ -82,7 +82,11 @@ test('WorkBuddy copy callback matches local acceptance prompt exactly', () => {
   const ui=load({userId:'member',hasAccess:true,access:{entitlements:[]}},probe);
   renderToStaticMarkup(createElement(ui.OneWorkAccessPanel,{initialClient:'workbuddy'}));
   probe.click();
-  assert.equal(probe.text,readFileSync('docs/workbuddy-connect.txt','utf8').trimEnd());
+  assert.equal(probe.text,readFileSync('docs/workbuddy-connect.txt','utf8'));
+  assert.match(probe.text,/先用 ToolSearch 查找 mcp__one-worker-os__onework_resolve_capability，找到就直接查询 D004（executionRequested=false），成功即复用/);
+  assert.match(probe.text,/禁止排查日志、缓存、凭据目录、网络探测、控制桌面或搜索文件/);
+  assert.match(probe.text,/仅在工具不可用时核对当前配置根的 mcp\.json/);
+  assert.match(probe.text,/若已查询成功则不重复/);
 });
 test('guests, inactive accounts and access errors get distinct next steps and no setup prompt', () => {
   for (const [state, action] of [
