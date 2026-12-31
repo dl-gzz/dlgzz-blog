@@ -1,4 +1,5 @@
 import '../../article-reading.css';
+import {shortCode} from '@/lib/article-id';
 import { catalog } from '@/lib/cms';
 import { ArticleGallery } from '@/components/article-gallery';
 import ReactMarkdown from 'react-markdown';
@@ -30,9 +31,9 @@ export default async function Article({
           : 'reader-title'
         }
       >
-        {a.title}
+        {shortCode(a.title)}
       </h1>
-      {!isPalette && <p className="reader-summary">{a.summary}</p>}
+      {!isPalette && <p className="reader-summary">{shortCode(a.summary)}</p>}
       {a.cover && <img alt="" src={'/api/cms-cover/' + a.cover} />}
       {c.items
         .filter((s) => s.live && a.links.includes(s.id))

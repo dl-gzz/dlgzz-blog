@@ -1,40 +1,41 @@
+import {shortCode} from './article-id';
 import type { OneWorkMcpToolName as Legacy } from './onework-mcp';
 
 // Only merge operations with the same grant and charging class. CMS, audit
 // and execution continue to use the leaf names, including for old clients.
 const groups = [
   ['onework_find_topic','文章、网站与互动课件',{topic:'onework_find_topic',courseware:'onework_find_courseware'}],
-  ['onework_design','设计参考',{D002:'onework_design_d002',ranking:'onework_local_ranking'}],
-  ['onework_local_skill','本机技能',{D001:'onework_local_quote',mono:'onework_local_mono'}],
+  ['onework_design','设计参考',{D02:'onework_design_d002',ranking:'onework_local_ranking'}],
+  ['onework_local_skill','本机技能',{D01:'onework_local_quote',mono:'onework_local_mono'}],
   ['onework_knowledge','会员知识检索与原文（每次成功调用计次）',{search:'onework_search_knowledge',source:'onework_get_knowledge_source'}],
   ['onework_account','我的权益与用量',{entitlements:'onework_get_entitlements',usage:'onework_get_usage'}],
 ] as const satisfies readonly (readonly [string,string,Record<string,Legacy>])[];
 
-// Two digits only: CMS article codes require at least three. Never pad or renumber.
+// Two digits only: D80–D90 only; D080–D090 stay three digits. Never pad or renumber.
 const systems = [
-  ['D01','统一服务查询','onework_resolve_capability','按文章编号、名称或需求找服务'],
-  ['D02','主题与课件查询','onework_find_topic','找文章、网站和互动课件'],
-  ['D03','设计参考查询','onework_design','查配色或排行榜版式'],
-  ['D04','本机技能交付','onework_local_skill','提供报价或排版的本机工具'],
-  ['D05','技能安装指引','onework_get_skill_install','获同意后按技能标识获取安装说明'],
-  ['D06','在线文章排版','onework_format_article','按用户提供的正文排版'],
-  ['D07','知识包目录查询','onework_list_knowledge_catalog','查看可用知识包，不扣次'],
-  ['D08','会员知识检索','onework_knowledge','检索或读取原文，单独调用会计次'],
-  ['D09','权益与用量查询','onework_account','查看本人的权益或用量'],
-  ['D10','数据分析服务','onework_query_analytics','验证或执行数据分析'],
-  ['D11','专家额度使用','onework_begin_expert_use','明确确认后才可单独启动专家任务'],
+  ['D80','统一服务查询','onework_resolve_capability','按文章编号、名称或需求找服务'],
+  ['D81','主题与课件查询','onework_find_topic','找文章、网站和互动课件'],
+  ['D82','设计参考查询','onework_design','查配色或排行榜版式'],
+  ['D83','本机技能交付','onework_local_skill','提供报价或排版的本机工具'],
+  ['D84','技能安装指引','onework_get_skill_install','获同意后按技能标识获取安装说明'],
+  ['D85','在线文章排版','onework_format_article','按用户提供的正文排版'],
+  ['D86','知识包目录查询','onework_list_knowledge_catalog','查看可用知识包，不扣次'],
+  ['D87','会员知识检索','onework_knowledge','检索或读取原文，单独调用会计次'],
+  ['D88','权益与用量查询','onework_account','查看本人的权益或用量'],
+  ['D89','数据分析服务','onework_query_analytics','验证或执行数据分析'],
+  ['D90','专家额度使用','onework_begin_expert_use','明确确认后才可单独启动专家任务'],
 ] as const;
 
 function titled<T extends {name:string;description:string}>(tool:T){
   const row=systems.find(r=>r[2]===tool.name);
   if(!row)throw Error('Missing system identifier: '+tool.name);
   const title=row[0]+' '+row[1];
-  return {...tool,title,description:title+'。系统号只查说明，不执行；查编号请用 onework_resolve_capability。'+tool.description};
+  return {...tool,title,description:title+'。系统号只查说明，不执行；查编号请用 onework_resolve_capability。'+shortCode(tool.description)};
 }
 
 export function systemInfo(text:string,allowed:(leaf:Legacy)=>boolean){
   const q=text.normalize('NFKC').trim();
-  const ids=Array.from(q.matchAll(/(?:^|[^a-z0-9_])d\s*(0[1-9]|1[01])(?![a-z0-9_])/ig),m=>'D'+m[1]);
+  const ids=Array.from(q.matchAll(/(?:^|[^a-z0-9_])d\s*(8\d|90)(?![a-z0-9_])/ig),m=>'D'+m[1]);
   const label=q.replace(/^(?:请)?(?:查一下|查询|介绍一下|介绍|查看|打开)?(?:系统工具|系统)?/,'').replace(/(?:是什么|怎么用)?[?？。]*$/,'');
   const row=systems.find(([id,title])=>ids.length?id===ids[0]:label===title);
   if(!row)return;
@@ -46,9 +47,9 @@ export function systemInfo(text:string,allowed:(leaf:Legacy)=>boolean){
     instructions:'仅展示用途，不调用其他工具、不扣次、不安装或取包。'};
 }
 const labels: Partial<Record<Legacy,string>> = {
-  onework_design_d002:'D002 配色',
+  onework_design_d002:'D02 配色',
   onework_local_ranking:'阶梯排行榜',
-  onework_local_quote:'D001 报价小程序',
+  onework_local_quote:'D01 报价小程序',
   onework_local_mono:'黑白极简公众号排版',
 };
 type Tool = {
@@ -87,7 +88,7 @@ export function listPublicTools(tools:readonly Tool[],enabled:(name:Legacy)=>boo
     result.push({name,description:[
       topic?'省略 operation 仅查询主题；courseware 只查课件。':'必须指定 operation，只填该操作所需字段。',
       name==='onework_knowledge'?'search 必传 query；source 必传 documentId。不得自动连查。':'',
-      name==='onework_local_skill'?'安装须本人同意。D001 下载 mode=download，安装 mode=install；mono 技能 mode=skill。':'',
+      name==='onework_local_skill'?'安装须本人同意。D01 下载 mode=download，安装 mode=install；mono 技能 mode=skill。':'',
       ...descriptions
     ].filter(Boolean).join('\n'),
       inputSchema:{type:'object',additionalProperties:false,required,
@@ -102,12 +103,12 @@ export function expandPublicCall(tools:readonly Tool[],name:string,args:Record<s
   const group=groups.find(g=>g[0]===name);
   if(!group || (name==='onework_find_topic'&&!Object.hasOwn(args,'operation')))return;
   const {operation,...input}=args;
-  const target=Object.entries(group[2]).find(([key])=>key===operation)?.[1];
+  const target=Object.entries(group[2]).find(([key])=>key===(typeof operation==='string'?shortCode(operation):operation))?.[1];
   const leaf=tools.find(t=>t.name===target);
   if(!leaf)return null;
   const schema=leaf.inputSchema;
   if(Object.keys(input).some(k=>!Object.hasOwn(schema.properties,k)) ||
     schema.required?.some(k=>!Object.hasOwn(input,k)) ||
-    (name==='onework_local_skill' && !(operation==='D001'?['download','install']:['skill','run','install']).includes(typeof input.mode==='string'?input.mode:'')))return null;
+    (name==='onework_local_skill' && !((operation==='D01'||operation==='D001')?['download','install']:['skill','run','install']).includes(typeof input.mode==='string'?input.mode:'')))return null;
   return {name:leaf.name,args:input};
 }

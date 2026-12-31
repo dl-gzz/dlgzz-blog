@@ -1,4 +1,5 @@
 'use client';
+import {shortCode} from '@/lib/article-id';
 import seed from '../../../skill-releases/onework-xiaozhao/article.json';
 import {labelPattern} from '@/lib/template-label';
 import {articleId} from '@/lib/article-id';
@@ -285,7 +286,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                     className="text-left text-sm font-medium hover:text-blue-600"
                     onClick={() => open(i)}
                   >
-                    {i.title}
+                    {shortCode(i.title)}
                   </button>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {[...i.tags, i.premium ? '会员' : '']
@@ -360,7 +361,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
               className="flex items-center gap-4 border-b py-4 text-sm"
             >
               <span className="flex-1">
-                {i.title}
+                {shortCode(i.title)}
                 <small className="block text-muted-foreground">
                   {i.label} · {new Date(i.deletedAt!).toLocaleString()}
                 </small>
@@ -445,7 +446,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 key={i.id}
               >
                 <div className="min-w-44 flex-1 break-all">
-                  {i.title}
+                  {shortCode(i.title)}
                   {tab === 4 && (
                     <small className="block text-muted-foreground">
                       {i.board ? '上传课件' : '内置课件'}
@@ -801,7 +802,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
             })}
             {!tab && !edit.legacy && <fieldset className="space-y-2">
               <label><input type="checkbox" checked={!!edit.mcp} onChange={e=>E({...edit,mcp:e.target.checked})}/> 开启会员 MCP</label>
-              {edit.mcp && <><p>标题格式为 D003 · 文章名，首次保存后编号不可改。填写正文、使用规则，并提供关联网站、三个不同色号或原稿（海报01、PPT01、封面01 等）。上架后会员可调用。正文和图片会公开展示。</p>
+              {edit.mcp && <><p>标题格式为 D03 · 文章名，D80 至 D90 为系统保留号，首次保存后编号不可改。填写正文、使用规则，并提供关联网站、三个不同色号或原稿（海报01、PPT01、封面01 等）。上架后会员可调用。正文和图片会公开展示。</p>
               <textarea className={field} rows={4} placeholder="智能体使用规则" required value={edit.usage??''} onChange={e=>E({...edit,usage:e.target.value})}/></>}
             </fieldset>}
             <div className="sticky bottom-0 bg-background py-4">

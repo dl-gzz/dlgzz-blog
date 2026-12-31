@@ -573,14 +573,14 @@ async function main() {
   'onework_format_article','onework_query_analytics','onework_begin_expert_use',
   'onework_find_topic','onework_design','onework_local_skill','onework_knowledge','onework_account',
   ].sort());
-  const {expandPublicCall,listPublicTools}=await import('@/lib/onework-public-tools');
+  const {expandPublicCall,listPublicTools,systemInfo}=await import('@/lib/onework-public-tools');
   const {TOOLS}=await import('@/lib/onework-mcp');
   const mapped=new Set<string>();
   const {articleId}=await import('@/lib/article-id');
   const ids=new Set<string>();
   for(const t of successResult(listed.response).tools as {title:string;description:string}[]){
     const [id,label]=t.title.split(' ');
-    assert.match(id,/^D(0[1-9]|1[01])$/);
+    assert.match(id,/^D(8\d|90)$/);
     assert.ok(t.description.startsWith(t.title));
     assert.equal(articleId(id),'');
     ids.add(id);
@@ -594,21 +594,23 @@ async function main() {
     }
   }
   assert.equal(ids.size,11);
-  assert.deepEqual([...ids],Array.from({length:11},(_,i)=>'D'+String(i+1).padStart(2,'0')));
+  assert.deepEqual([...ids],Array.from({length:11},(_,i)=>'D'+String(i+80)));
   assert.equal(articleId('D080'),'D080');
-  const {systemInfo}=await import('@/lib/onework-public-tools');
-  for(const n of ['01','04']){
-    assert.equal(articleId('D0'+n),'D0'+n);
-    assert.equal(systemInfo('D0'+n,()=>true),undefined);
-    assert.equal(systemInfo('D'+n,()=>true)?.id,'D'+n);
-    const topic=successResult((await request(92,'tools/call',{name:'onework_find_topic',arguments:{query:'D'+n}})).response);
-    assert.equal(asRecord((asRecord(topic.structuredContent).results as unknown[])[0]).id,'D'+n);
+  for(const n of ['01','02','03','04','10','11']){
+    assert.equal(articleId('D'+n),'D0'+n);
+    assert.equal(systemInfo('D'+n,()=>true),undefined);
   }
+  assert.equal(articleId('D80'),'');
+  const {shortCode,storageCode}=await import('@/lib/article-id');
+  for(const token of ['D01','D02','D03','D04','D10','D11','D080','D090','D100']){
+    assert.equal(shortCode(storageCode(token)),token);
+  }
+  assert.equal(shortCode('https://www.dlgzz.com/blog/read/d002'),'https://www.dlgzz.com/blog/read/d002');
   assert.equal(systemInfo('D080',()=>true),undefined);
-  assert.equal(systemInfo('D01 和 D004',()=>true),null);
-  assert.equal(systemInfo('D11',()=>false),null);
+  assert.equal(systemInfo('D80 和 D004',()=>true),null);
+  assert.equal(systemInfo('D90',()=>false),null);
   assert.equal(systemInfo('D800',()=>true),undefined);
-  const restricted=await request(91,'tools/call',{name:'onework_resolve_capability',arguments:{goal:'D11'}},{...principal,scopes:new Set(['onework:resolve'])});
+  const restricted=await request(91,'tools/call',{name:'onework_resolve_capability',arguments:{goal:'D90'}},{...principal,scopes:new Set(['onework:resolve'])});
   assert.equal(asRecord(successResult(restricted.response).structuredContent).unavailable,true);
   for(const item of successResult(listed.response).tools as any[]){
     const operations=item.inputSchema.properties.operation?.enum;
@@ -617,13 +619,13 @@ async function main() {
       const args:any={operation};
       if(item.name==='onework_find_topic'||operation==='search')args.query='测试';
       if(operation==='source')args.documentId='test';
-      if(operation==='D001'||operation==='mono')args.mode='install';
+      if(operation==='D01'||operation==='mono')args.mode='install';
       const call=expandPublicCall(TOOLS,item.name,args);
       assert.ok(call,item.name+operation);
       mapped.add(call.name);
       const expected:Record<string,string>={
-        topic:'find_topic',courseware:'find_courseware',D001:'local_quote',mono:'local_mono',
-        D002:'design_d002',ranking:'local_ranking',search:'search_knowledge',
+        topic:'find_topic',courseware:'find_courseware',D01:'local_quote',mono:'local_mono',
+        D02:'design_d002',ranking:'local_ranking',search:'search_knowledge',
         source:'get_knowledge_source',entitlements:'get_entitlements',usage:'get_usage'
       };
       assert.equal(call.name,'onework_'+expected[operation]);
@@ -696,8 +698,8 @@ async function main() {
       assert.equal((await issue({skillId:skill.id},'onework:account')).status,403);
       assert.equal((await topic('小招')).downloadHeaders,undefined);
       const resolve = async(goal:string,context={})=>asRecord((await call('onework_resolve_capability',{goal,context})).resolution);
-      for(const goal of ['今天不知道拍什么','帮我找选题','我做服装批发最近不知道拍什么视频','公众号排版','报价','D001','客户总问多少钱，我今天拍什么','我是卖红枣的，明天发什么视频','想拍条视频不知道怎么写口播','我想做一个报价单']){
-        const id=goal==='公众号排版'?'onework-mono':['报价','D001','我想做一个报价单'].includes(goal)?'onework-quote':skill.id;
+      for(const goal of ['今天不知道拍什么','帮我找选题','我做服装批发最近不知道拍什么视频','公众号排版','报价','D01','D001','客户总问多少钱，我今天拍什么','我是卖红枣的，明天发什么视频','想拍条视频不知道怎么写口播','我想做一个报价单']){
+        const id=goal==='公众号排版'?'onework-mono':['报价','D01','D001','我想做一个报价单'].includes(goal)?'onework-quote':skill.id;
         const hit=asRecord(((await topic(goal)).results as unknown[])[0]);
         assert.equal(hit.skillId,id);
         assert.equal(hit.action,'check_local');
@@ -927,14 +929,14 @@ async function main() {
     const emptyTopic = await searchTopic({query});
     assert.deepEqual(successResult(emptyTopic.response).structuredContent, {success:true, results:[]}, query);
   }
-  for (const query of ['D001', '独立工作者的报价小程序']) {
+  for (const query of ['D01','D001', '独立工作者的报价小程序']) {
     const data = asRecord(successResult((await searchTopic({query})).response).structuredContent);
     const items = (data.results as unknown[]).map(asRecord);
     assert.equal(items.length, 1);
-    assert.equal(items[0].code, 'D001');
+    assert.equal(items[0].code, 'D01');
     assert.equal(items[0].tool, 'onework_local_skill');
     const { quoteTask } = await import('@/lib/quote-local/spec');
-    assert.equal(items[0].task, quoteTask);
+    assert.equal(items[0].task, quoteTask.replaceAll('D001','D01'));
     assert.match(quoteTask, /报价小程序.*D001/);
     assert.doesNotMatch(JSON.stringify(data), /[?&]sig=/);
   }
@@ -986,7 +988,7 @@ async function main() {
     assert.equal((await downloadQuote(new Request(link))).status,403);
     const prompt = await getQuote({mode:'install',query:'D001'});
     assert.equal(prompt.requiresConfirmation,true);
-    assert.match(String(prompt.prompt),/D001.*报价小程序.*确认/);
+    assert.match(String(prompt.prompt),/D01.*报价小程序.*确认/);
     assert.ok(!('url' in prompt));
     assert.equal((await getQuote({mode:'skill'})).requiresConfirmation,true);
     assert.equal((await getQuote({mode:'install',confirmation:'yes'})).code,'CONFIRMATION_INVALID');
@@ -995,12 +997,12 @@ async function main() {
     const lookupRanking = async (name:string,args:Record<string,unknown>) =>
       asRecord(successResult((await request(203,'tools/call',{name,arguments:args},principal,member)).response).structuredContent);
     for (const [label,format] of [['海报','poster'],['PPT','ppt'],['封面','cover'],['杂志','cover']] as const) {
-      const goal=label==='海报'?'调用D002做海报01':'调用D002做'+label;
+      const goal=label==='海报'?'调用D02做海报01':'调用D002做'+label;
       const route=asRecord((await lookupRanking('onework_resolve_capability',{goal})).resolution);
       const op=asRecord((route.capabilities as unknown[])[0]);
       assert.equal(op.operation,'onework_design');
       const {operation,...legacy}=asRecord(op.arguments);
-      assert.equal(operation,'D002');
+      assert.equal(operation,'D02');
       assert.deepEqual(legacy,format==='poster'?{templateId:'海报01'}:{format});
       const expected=(await import('node:fs')).readFileSync('src/lib/d002-images/'+format+'.jpg');
       for (const [name,args] of [['onework_design',op.arguments],['onework_design_d002',legacy],['onework_find_topic',{query:goal}],['onework_find_topic',asRecord(route.fallback).arguments]] as const) {
@@ -1039,7 +1041,7 @@ async function main() {
     assert.deepEqual((menu.options as unknown[]).map(o=>asRecord(o).id),['海报01','PPT01','封面01','palette']);
     const colors=successResult((await request(204,'tools/call',{name:'onework_design_d002',arguments:{format:'palette'}},principal,member)).response);
     assert.equal((colors.content as unknown[]).length,1);
-    assert.deepEqual(colors.structuredContent,{success:true,chargedCalls:0,id:'D002',referenceUrl:'https://www.dlgzz.com/d002/index.html',format:'palette',palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'}});
+    assert.deepEqual(colors.structuredContent,{success:true,chargedCalls:0,id:'D02',referenceUrl:'https://www.dlgzz.com/d002/index.html',format:'palette',palette:{cream:'#FFFBDC',teal:'#78C6C4',lemon:'#E8E760'}});
     for(const query of ['配色002的色号','配色002 仅使用配色','用配色002做海报，版式自由发挥','用配色002做PPT，不套模板','D002 palette']){
       const hit=await lookupRanking('onework_find_topic',{query});
       assert.deepEqual(hit.results,[colors.structuredContent]);
@@ -1055,7 +1057,7 @@ async function main() {
       const named=await lookupRanking('onework_find_topic',{query:'调用'+label+'，主题是杂志展'});
       assert.deepEqual((named.results as unknown[])[0],direct);
       const resolved=asRecord((await lookupRanking('onework_resolve_capability',{goal:'调用'+label+'，主题是杂志展'})).resolution);
-      assert.deepEqual(asRecord((resolved.capabilities as unknown[])[0]).arguments,{operation:'D002',templateId:label});
+      assert.deepEqual(asRecord((resolved.capabilities as unknown[])[0]).arguments,{operation:'D02',templateId:label});
       const topic=await lookupRanking('onework_find_topic',{query:'调用'+templateId+'，主题是海报展'});
       assert.deepEqual((topic.results as unknown[])[0],direct);
     }

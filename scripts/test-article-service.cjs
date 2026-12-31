@@ -1,6 +1,7 @@
 process.env.DATABASE_URL = 'postgresql://127.0.0.1:1/fixture';
 require('../tests/register-server-only.cjs');
 require('tsx/cjs');
+require.extensions['.css']=()=>{}; // Node SSR fixture: only inspect generated markup.
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 let doc = { items: [], version: 0, tags: [] };
@@ -80,6 +81,9 @@ async function call(name, args, auth = token) {
   assert.equal(await call('list', {}, 'bad'), 401);
   for (const bad of [
     { title: '市集' },
+    { title: 'D80 系统保留' },
+    { title: 'D01 重号' },
+    { title: 'D02 重号' },
     { title: 'D003' },
     { body: ' ' },
     { usage: '' },
@@ -108,7 +112,7 @@ async function call(name, args, auth = token) {
       new Promise((resolve, reject) => {
         const child = require('node:child_process').execFile(
           'python3',
-          ['../../tools/article-service/cms.py', action],
+          [process.env.ARTICLE_TEST_CLI || '../../tools/article-service/cms.py', action],
           {
             env: {
               ...process.env,
@@ -164,8 +168,10 @@ async function call(name, args, auth = token) {
         new Request(base + '/api/search?query=' + encodeURIComponent(query))
       )
     ).json();
-  assert.equal((await search('D003'))[0].content, a.title);
+  assert.equal((await search('D003'))[0].content,a.title.replace('D003','D03'));
   assert.deepEqual(await search('D0030'), []);
+  assert.deepEqual(await search('D03'),await search('D003'));
+  assert.match(JSON.stringify(await member('D03 海报01')),/demo.png/);
   assert.match(JSON.stringify(await member('D003 海报01')), /demo.png/);
   assert.match(JSON.stringify(await member('D003 海报01')), /新海报独享/);
   assert.doesNotMatch(JSON.stringify(await member('D003 海报01')), /幻灯片独享/);
@@ -203,7 +209,7 @@ async function call(name, args, auth = token) {
   const saved=await call('update_draft',{id,version:5,mcp:false});
   await mutate({action:'toggle',version:saved.version,id,live:true});
   assert.equal(await serviceByCode('D003',base),undefined);
-  assert.equal((await search('D003'))[0].content,a.title);
+  assert.equal((await search('D003'))[0].content,a.title.replace('D003','D03'));
   const site=await call('create_draft',{kind:'site',version:7,title:'测试站',url:'https://example.org/'});
   await mutate({action:'toggle',version:site.version,id:site.id,live:true});
   const linked=await call('create_draft',{...a,templateRules:{},version:9,title:'D005 · 网站',links:[site.id],palette:[],originals:[]});
@@ -226,7 +232,7 @@ async function call(name, args, auth = token) {
   const edit=async patch=>mutate({action:'save',version:doc.version,id:'d002',entry:{...doc.items.find(i=>i.id==='d002'),...patch}});
   await edit({title:'D002 新标题',body:'新版正文',usage:'新版规则',palette:['#123456','#345678','#567890']});
   assert.equal(migrateD002(doc),false);
-  assert.equal((await search('D002'))[0].content,'D002 新标题');
+  assert.equal((await search('D002'))[0].content,'D02 新标题');
   global.React=require('react');
   const page=require('../src/app/[locale]/(marketing)/blog/read/[id]/page.tsx').default;
   const render=async()=>require('react-dom/server').renderToStaticMarkup(await page({params:Promise.resolve({id:'d002'})}));
@@ -241,7 +247,7 @@ async function call(name, args, auth = token) {
   }
   for(const query of ['配色002 PPT01','配色002 封面01','D002 只用配色','打开002'])
     assert.doesNotMatch(JSON.stringify(await member(query)),/专属测试构图/);
-  for(const value of ['D002 新标题','新版正文','#123456','poster.png','slide.png','portrait.png','放大预览'])assert.ok(html.includes(value),value);
+  for(const value of ['D02 新标题','新版正文','#123456','poster.png','slide.png','portrait.png','放大预览'])assert.ok(html.includes(value),value);
   assert.match(require('node:fs').readFileSync('public/d002/index.html','utf8'),/url=\/blog\/read\/d002/);
   assert.match(JSON.stringify(await member('配色002')),/新版正文/);
   assert.match(JSON.stringify(await member({format:'palette'},true,true)),/123456/);

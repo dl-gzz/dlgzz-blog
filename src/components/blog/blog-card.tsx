@@ -1,4 +1,5 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import {shortCode} from '@/lib/article-id';
 import { LocaleLink } from '@/i18n/navigation';
 import { PLACEHOLDER_IMAGE } from '@/lib/constants';
 import { formatDate } from '@/lib/formatter';
@@ -40,7 +41,7 @@ export default function BlogCard({ locale, post }: BlogCardProps) {
           <div>
             {/* Post title */}
             <h3 className="text-lg line-clamp-2 font-medium group-hover:text-primary transition-colors duration-300">
-              {title}
+              {shortCode(title)}
             </h3>
 
             {/* Post excerpt */}

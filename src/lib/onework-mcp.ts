@@ -43,7 +43,7 @@ import {
 } from '@/lib/semantic-layer';
 import { quoteCode, quoteTitle, quoteTask, instructions as quoteInstructions, version as quoteVersion } from '@/lib/quote-local/spec';
 import {expandPublicCall,listPublicTools,systemInfo} from './onework-public-tools';
-import {articleId,articleCodes} from './article-id'
+import {articleId,articleCodes,shortCode,storageCode} from './article-id'
 import { directoryTopics } from '@/lib/directory-tools';
 import { findServiceTopics } from '@/lib/service-topic-catalog';
 import { getBaseUrl } from '@/lib/urls/urls';
@@ -1350,7 +1350,7 @@ async function callTool(
         success: true,
         results: limitOneWorkDirectLookupResults([...topics, ...await directoryTopics(query, origin)]).map(topic =>
           topic.id === 'quote-local' && toolEnabled(rules,'onework_local_quote') ? {...topic,tool:'onework_local_skill',arguments:{operation:'D001'},
-            ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_skill（operation=D001），query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
+            ...(/下载|安装/i.test(query) ? {instructions:'按原请求调用 onework_local_skill（operation=D01），query 传原编号或名称。下载用 download 只保存 ZIP，安装用 install 展示名称并等待用户确认。'} : {task:quoteTask})} : topic),
       });
     }
     // Previously connected clients may still call the lesson tool. Preserve
@@ -1453,7 +1453,7 @@ async function callTool(
         intent:entry.title, route:'action', risk:'read_only',
         capabilities:[{id:d002.id,operation:'onework_design',tool:'onework_design',arguments:{operation:'D002',...choose(goal,entry.originals,true)},reason:entry.title}],
         fallback:{tool:'onework_find_topic',arguments:{query:goal}},
-        instructions:'先调用工具。返回问题时仅追问缺失选项，已有明确选款则按原稿制作。',successCriteria:['按需交付 D002 三色或设计成品'],
+        instructions:'先调用工具。返回问题时仅追问缺失选项，已有明确选款则按原稿制作。',successCriteria:['按需交付 D02 三色或设计成品'],
         missingCapabilities:[],requiresConfirmation:false
       }});
     }
@@ -1710,7 +1710,7 @@ async function callTool(
 
   if (name === d002.tool) {
     if(!await dependencies.isQuoteMember?.(principal.userId))
-      throw new McpToolError('MEMBERSHIP_REQUIRED','D002需要有效会员权益');
+      throw new McpToolError('MEMBERSHIP_REQUIRED','D02需要有效会员权益');
     const entry=await (dependencies.getD002??publishedD002)();
     if(!entry?.mcp || !entry.live || entry.deletedAt || entry.palette?.length!==3)
       return asToolResult({success:false,unavailable:true});
@@ -2056,7 +2056,7 @@ export async function handleOneWorkMcpMessage(
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: 'one-worker-os', version: '1.0.0' },
           instructions:
-            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。D01 至 D11 是两位系统号，仅用 onework_resolve_capability 查说明，不执行或取包；三位及以上是文章号。D 编号、技能名和对应需求优先 onework_resolve_capability，按返回的工具和参数执行。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_skill（operation=D001） 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。仅配色文章才询问选款，关联技能的文章按 skillId 处理，不套用配色指令。打开002时展示可点击的参考链接，缺编号或作品内容就追问。调用 D002 时只要颜色或自由排版则传 format=palette，否则保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_design（operation=ranking）。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装先询问，明确获准后才调用 onework_local_skill（operation=mono，mode=skill）安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。不知道拍什么或找选题时用 onework_resolve_capability 传原话；当前客户端核实已装则直接采访，未知先查，未装先问，无本地权限说明限制。用户明确说“帮我安装小招”时，调用 onework_get_skill_install（skillId: onework-xiaozhao），若没有该工具则向 onework_find_topic 传原话。仅使用此连接已获 OAuth 授权的工具。',
+            '「独立工作者」「小白的独立工作者网站」和 One Worker OS 都指此已连接的在线服务 one-worker-os。D80 至 D90 是两位系统号，仅用 onework_resolve_capability 查说明，不执行或取包；其他编号如 D01、D04 是文章号。D 编号、技能名和对应需求优先 onework_resolve_capability，按返回的工具和参数执行。用户要找小白某一期的文章、视频、白板或 Skill 时，优先直接调用 onework_find_topic，无需搜索本地文件或配置；传入具体主题或关键词，只展示返回的最多 5 条结果。不提供全量目录；没有明确主题时，请让用户缩小范围。不要仅因出现“自动化”就调用：本地文件整理或通用自动化问题不属于主题查询。用户给出 D 加数字的视频编号时按完整编号查找，未找到不得猜测。下载报价小程序只调用 onework_local_skill（operation=D01） 的 download 保存 ZIP。安装时用 install，先询问是否安装该名称的技能，用户下一条明确确认后才回传 confirmation。定制报价小程序时先查本地 onework-quote。仅配色文章才询问选款，关联技能的文章按 skillId 处理，不套用配色指令。打开 D02 时展示可点击的参考链接，缺编号或作品内容就追问。调用 D02 时只要颜色或自由排版则传 format=palette，否则保留完整模板编号和用途（海报、PPT、封面或杂志）给 onework_find_topic，用返回的设计规则和对话内素材完成作品。制作五款商品阶梯排行榜调用 onework_design（operation=ranking）。黑白极简公众号排版优先直接调用已安装的 onework-mono Skill；未安装先询问，明确获准后才调用 onework_local_skill（operation=mono，mode=skill）安装并处理本次原稿，按返回说明在末尾提示技能名称和下次用法。用户提供正文并要求在线公众号排版时，调用 onework_format_article，保留原文和配图顺序，署名只用用户指定的名称。不知道拍什么或找选题时用 onework_resolve_capability 传原话；当前客户端核实已装则直接采访，未知先查，未装先问，无本地权限说明限制。用户明确说“帮我安装小招”时，调用 onework_get_skill_install（skillId: onework-xiaozhao），若没有该工具则向 onework_find_topic 传原话。仅使用此连接已获 OAuth 授权的工具。',
         }),
         status: 200,
       };
@@ -2083,7 +2083,11 @@ export async function handleOneWorkMcpMessage(
     }
 
     if (request.method === 'tools/call') {
-      const { name, args } = parseToolCall(request.params);
+      let { name, args } = parseToolCall(request.params);
+      const field=name==='onework_resolve_capability'?'goal':'query';
+      if(['onework_resolve_capability','onework_find_topic','onework_local_quote','onework_find_courseware'].includes(name)&&typeof args[field]==='string'){
+        args={...args,[field]:storageCode((args[field] as string).replace(/[Ｄｄ][０-９]+/g,s=>s.normalize("NFKC")))};
+      }
       if (notification) {
         return { response: null, status: 202 };
       }
@@ -2094,6 +2098,11 @@ export async function handleOneWorkMcpMessage(
           usage.markTimedOut,
           runtimeOptions.toolTimeoutMs
         );
+        if(['onework_resolve_capability','onework_find_topic','onework_local_quote','onework_find_courseware','onework_design_d002','onework_get_skill_install'].includes(name)&&result.structuredContent){
+          const json=JSON.stringify(result.structuredContent,(k,v)=>typeof v==='string'&&/^(id|code|title|operation|query|goal|intent|prompt|description|task|instructions|reason|next|question|label|message|articleTitle|installPrompt)$/.test(k)?shortCode(v):v);
+          result.structuredContent=JSON.parse(json);
+          if(result.content[0]?.type==='text')result.content[0].text=json;
+        }
         return { response: rpcSuccess(id, result), status: 200 };
       } catch (error) {
         if (error instanceof McpRpcError) throw error;

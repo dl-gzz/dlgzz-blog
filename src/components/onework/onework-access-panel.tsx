@@ -70,7 +70,7 @@ const CLIENT_PROMPTS: Record<ClientKey, string> = {
 地址：${ONEWORK_MCP_URL}
 
 保存后点击连接或登录，浏览器打开 OAuth 页面后由我本人确认授权。`,
-  codex: `请在本机 Codex 接入独立工作者 MCP：保留已有配置，若同名地址不符先停下询问，未配置才执行 codex mcp add one-worker-os --url ${ONEWORK_MCP_URL}；如尚未授权且未自动启动登录，执行 codex mcp login --oauth-client-registration dcr one-worker-os，由我本人在 www.dlgzz.com 确认授权，不要读取或输出凭据，失败请停止并报告脱敏错误；连接后如需新会话请提醒我，再通过此 MCP 调用 onework_design（operation=D002）（format 为 palette，D002 只用配色），返回实际三色和文章链接，不用网页代替。`,
+  codex: `请在本机 Codex 接入独立工作者 MCP：保留已有配置，若同名地址不符先停下询问，未配置才执行 codex mcp add one-worker-os --url ${ONEWORK_MCP_URL}；如尚未授权且未自动启动登录，执行 codex mcp login --oauth-client-registration dcr one-worker-os，由我本人在 www.dlgzz.com 确认授权，不要读取或输出凭据，失败请停止并报告脱敏错误；连接后如需新会话请提醒我，再通过此 MCP 调用 onework_design（operation=D02）（format 为 palette，D02 只用配色），返回实际三色和文章链接，不用网页代替。`,
   other: JSON.stringify(
     {
       mcpServers: {
@@ -213,8 +213,8 @@ export function OneWorkAccessPanel({
 
   const other = selectedClient === 'other';
   const testPrompt = selectedClient === 'codex'
-    ? '请用独立工作者 MCP 查询 D002 只用配色，返回三色和文章链接，不要用网页搜索代替。'
-    : selectedClient === 'workbuddy' ? 'D004' : TEST_PROMPT;
+    ? '请用独立工作者 MCP 查询 D02 只用配色，返回三色和文章链接，不要用网页搜索代替。'
+    : selectedClient === 'workbuddy' ? 'D04' : TEST_PROMPT;
   const copyLabel = other ? '复制配置' : '复制接入提示词';
   return (
     <div className="space-y-6">

@@ -1,4 +1,5 @@
 import { catalog, href } from '@/lib/cms';
+import {shortCode} from '@/lib/article-id';
 import { listed } from '@/lib/content-state';
 import BlogGridWithPagination from '@/components/blog/blog-grid-with-pagination';
 import { websiteConfig } from '@/config/website';
@@ -72,8 +73,8 @@ export default async function BlogPage({ params }: BlogPageProps) {
                   ))}
                 </div>
               ) : null}
-              <h2 className="my-2 text-xl font-semibold">{a.title}</h2>
-              {a.summary}
+              <h2 className="my-2 text-xl font-semibold">{shortCode(a.title)}</h2>
+              {shortCode(a.summary)}
             </a>
           ))}
         </div>

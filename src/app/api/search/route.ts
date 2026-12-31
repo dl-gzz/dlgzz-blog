@@ -1,4 +1,5 @@
 import {articleId} from '@/lib/article-id'
+import {shortCode} from '@/lib/article-id';
 import {byCode} from '@/lib/article-search'
 import {href} from '@/lib/cms'
 import { docsI18nConfig } from '@/lib/docs/i18n';
@@ -28,7 +29,7 @@ const buildSearch = (live: string[]) =>
       // Docs
       ...source.getLanguages().flatMap(({ language, pages }) =>
         pages.map((page) => ({
-          title: page.data.title,
+          title: shortCode(page.data.title),
           description: page.data.description,
           structuredData: page.data.structuredData,
           id: page.url,
@@ -41,7 +42,7 @@ const buildSearch = (live: string[]) =>
         pages
           .filter((page) => visiblePost(page, live) && page.data.published)
           .map((page) => ({
-            title: page.data.title,
+            title: shortCode(page.data.title),
             description: page.data.description,
             // This index is shared by all visitors; only title and description
             // are searchable for a paid article, never full text or headings.
@@ -56,7 +57,7 @@ const buildSearch = (live: string[]) =>
       // Changelog
       ...changelogSource.getLanguages().flatMap(({ language, pages }) =>
         pages.map((page) => ({
-          title: page.data.title,
+          title: shortCode(page.data.title),
           description: page.data.description,
           structuredData: page.data.structuredData,
           id: page.url,
@@ -108,13 +109,13 @@ let cached: { live: string[]; api: ReturnType<typeof buildSearch> } | undefined;
 export const GET = async (request: Request) => {
   const id=articleId(new URL(request.url).searchParams.get('query')??'')
   if(id){
-    if(id==='D001')return Response.json((await publication()).article.includes('quote-local')?[]:[{id,type:'page',content:'D001 · 报价小程序',url:'/blog/quote-local'}])
+    if(id==='D001')return Response.json((await publication()).article.includes('quote-local')?[]:[{id:shortCode(id),type:'page',content:'D01 · 报价小程序',url:'/blog/quote-local'}])
     const a=await byCode(id)
-    if(a||id!=='D001')return Response.json(a?[{id,type:'page',content:a.title,url:href(a)}]:[])
+    if(a||id!=='D001')return Response.json(a?[{id:shortCode(id),type:'page',content:shortCode(a.title),url:href(a)}]:[])
   }
   if(new URL(request.url).searchParams.get('query')?.trim()==='小招'){
     const a=await (await import('@/lib/xiaozhao')).publishedSkill();
-    if(a)return Response.json([{id:a.id,type:'page',content:a.title,url:a.articleUrl}]);
+    if(a)return Response.json([{id:a.id,type:'page',content:shortCode(a.title),url:a.articleUrl}]);
   }
   const live = (await publication()).article;
   if (!cached || cached.live.join() !== live.join())

@@ -1,4 +1,5 @@
 import '../article-reading.css';
+import {shortCode} from '@/lib/article-id';
 import { articleTools } from '@/lib/directory-tools';
 import AllPostsButton from '@/components/blog/all-posts-button';
 import { BlogImageCarousel } from '@/components/blog/blog-image-carousel';
@@ -97,7 +98,7 @@ export async function generateMetadata({
   const t = await getTranslations({ locale, namespace: 'Metadata' });
 
   return constructMetadata({
-    title: `${post.data.title} | ${t('title')}`,
+    title: `${shortCode(post.data.title)} | ${t('title')}`,
     description: post.data.description,
     canonicalUrl: getUrlWithLocale(`/blog/${slugSegments.join('/')}`, locale),
     image: post.data.image,
@@ -209,7 +210,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
             {post.data.image.startsWith('/api/cms-cover/') && (
               <img alt="" src={post.data.image} className="rounded-xl" />
             )}
-            <h1 className="reader-title">{title}</h1>
+            <h1 className="reader-title">{shortCode(title)}</h1>
             <p className="reader-summary">{description}</p>
             {articleTools(post.data.tools, (await publication()).directory).map(
               (tool) => (
@@ -341,7 +342,7 @@ function DatabaseCoursewareBlogPage({
               </span>
             </div>
 
-            <h1 className="reader-title">{post.title}</h1>
+            <h1 className="reader-title">{shortCode(post.title)}</h1>
             <p className="reader-summary">{post.description}</p>
 
             <div className="rounded-2xl border bg-card p-5 shadow-sm">

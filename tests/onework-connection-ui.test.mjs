@@ -83,7 +83,7 @@ test('WorkBuddy copy callback matches local acceptance prompt exactly', () => {
   renderToStaticMarkup(createElement(ui.OneWorkAccessPanel,{initialClient:'workbuddy'}));
   probe.click();
   assert.equal(probe.text,readFileSync('docs/workbuddy-connect.txt','utf8'));
-  assert.match(probe.text,/先用 ToolSearch 查找 mcp__one-worker-os__onework_resolve_capability，找到就直接查询 D004（executionRequested=false），成功即复用/);
+  assert.match(probe.text,/先用 ToolSearch 查找 mcp__one-worker-os__onework_resolve_capability，找到就直接查询 D04（executionRequested=false），成功即复用/);
   assert.match(probe.text,/禁止排查日志、缓存、凭据目录、网络探测、控制桌面或搜索文件/);
   assert.match(probe.text,/仅在工具不可用时核对当前配置根的 mcp\.json/);
   assert.match(probe.text,/若已查询成功则不重复/);
@@ -131,13 +131,13 @@ test('authorized account can manage connections; setup varies by client and usag
     if (client === 'workbuddy') {
       const text=readFileSync('docs/workbuddy-connect.txt','utf8').trimEnd();
       assert.ok(page.includes(text));
-      assert.match(page,/>D004<\/p>/);
+      assert.match(page,/>D04<\/p>/);
       assert.match(text,/alwaysApply: true/);
       assert.match(text,/onework_resolve_capability/);
       assert.match(text,/不覆盖或删除/);
       assert.match(text,/不下载安装/);
-      assert.ok(text.includes('单独发送技能编号（如 D004）或技能名（如小招）默认请求使用，按执行需求处理'));
-      assert.ok(text.includes('明确问“D004 是什么”等只查询'));
+      assert.ok(text.includes('单独发送技能编号（如 D04）或技能名（如小招）默认请求使用，按执行需求处理'));
+      assert.ok(text.includes('明确问“D04 是什么”等只查询'));
       assert.doesNotMatch(text,/裸编号只查/);
       assert.match(text,/已装可用直接调用/);
       assert.match(text,/等本人明确同意/);
@@ -145,7 +145,7 @@ test('authorized account can manage connections; setup varies by client and usag
     } else assert.doesNotMatch(page,/rules\/one-worker-os\.md/);
     if (client === 'codex') {
       assert.match(page, /login --oauth-client-registration dcr one-worker-os/);
-      assert.match(page, /D002 只用配色/);
+      assert.match(page, /D02 只用配色/);
       assert.doesNotMatch(page, /OpenClaw|WorkBuddy 自动化/);
     }
     assert.match(page, /断开连接/);

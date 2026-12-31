@@ -1,10 +1,16 @@
 import {keyOf,labelPattern} from './template-label';
+// Only whole article tokens. Never rewrite links, asset paths or protocol names.
+export function shortCode(text:string){
+  return text.replace(/(?<![a-z0-9_/#])D0(0[1-9]|[1-7]\d|9[1-9])(?![a-z0-9_])/gi,'D$1');
+}
+export function storageCode(text:string){
+  return text.replace(/(?<![a-z0-9_/#])D(0[1-9]|[1-7]\d|9[1-9])(?![a-z0-9_])/gi,'D0$1');
+}
 export function articleCodes(text: string) {
   const codes = [
     ...new Set(
       Array.from(
-        text
-          .normalize('NFKC')
+        storageCode(text.normalize('NFKC'))
           .matchAll(/(?:^|[^a-z0-9_])d\s*(\d{3,})(?![a-z0-9_])/gi),
         (m) => 'D' + m[1]
       )
@@ -54,13 +60,14 @@ export function validateArticle(
     (row.kind !== 'article' ||
       row.legacy ||
       !id ||
-      !row.title.startsWith(id) ||
+      !storageCode(row.title).startsWith(id) ||
       !/[\p{L}\p{N}]/u.test(row.title.slice(id.length)) ||
       !/[\p{L}\p{N}]/u.test(row.body) ||
       !/[\p{L}\p{N}]/u.test(row.usage??''))
   )
     throw Error('请填写 D 编号、标题、正文与使用规则');
   if (row.kind !== 'article' || row.legacy) return;
+  if (/(?:^|[^a-z0-9_])d\s*(8\d|90)(?![a-z0-9_])/i.test(row.title.normalize('NFKC'))) throw Error('系统工具编号不可用作文章编号');
   if (old && articleId(old.title) && articleId(old.title) !== id)
     throw Error('编号不可变');
   if (

@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import {shortCode} from '@/lib/article-id';
 import { publishedSkill, available } from '@/lib/xiaozhao';
 import { policies } from '@/lib/cms-resources';
 import { Install } from '../install';
@@ -19,7 +20,7 @@ export default async function Detail({
         </a>
         {skill.articleUrl && (
           <a className="ml-6 text-sm text-[#0071E3]" href={skill.articleUrl}>
-            {skill.title}
+            {shortCode(skill.title)}
           </a>
         )}
         <header className="my-6 rounded-2xl bg-white p-6 sm:p-8">

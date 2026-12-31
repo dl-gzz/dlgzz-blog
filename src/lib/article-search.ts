@@ -1,5 +1,5 @@
 import { choose, formatFor } from './template-choice';
-import { articleId, validateArticle } from './article-id';
+import { articleId, validateArticle, storageCode } from './article-id';
 import { catalog, href } from './cms';
 export async function publishedD002() {
   const a = await byCode('D002', true);
@@ -18,7 +18,7 @@ export async function byCode(
       i.live &&
       !i.deletedAt &&
       !i.premium &&
-      articleId(i.title) === id &&
+      articleId(i.title) === storageCode(id) &&
       (!forMember || (i.mcp && i.body.trim() && i.usage?.trim()))
   );
 }

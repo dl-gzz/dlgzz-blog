@@ -132,9 +132,9 @@ async function run() {
     }
   }
   assert.equal(numbered.results[0].skillId,skill.id);
-  for(const goal of ['D004','小招','业务内容采访起稿助手','我不知道今天拍什么',skill.id]){
+  for(const goal of ['D04','D004','小招','业务内容采访起稿助手','我不知道今天拍什么',skill.id]){
     const hit=(await call('onework_find_topic',{query:goal})).results[0];
-    assert.equal(hit.id,'D004');
+    assert.equal(hit.id,'D04');
     assert.equal(hit.skillId,skill.id);
     assert.equal(hit.action,'check_local');
     assert.doesNotMatch(JSON.stringify(hit),/D002|配色|色卡|选款/);
@@ -176,7 +176,7 @@ async function run() {
   });
   assert.equal(await available([], false), true);
   assert.deepEqual((await call('onework_find_topic',{query:'帮我找选题'})).results,[]);
-  assert.equal((await call('onework_resolve_capability',{goal:'D004'})).unavailable,true);
+  assert.equal((await call('onework_resolve_capability',{goal:'D04'})).unavailable,true);
   assert.equal((await serveXiao(request)).status, 404);
   assert.equal(
     (await call('onework_find_topic', { query: skill.prompt })).code,
@@ -189,7 +189,7 @@ async function run() {
     version: off.version,
   });
   assert.equal(await publishedSkill(), undefined);
-  assert.equal((await call('onework_resolve_capability',{goal:'D004'})).unavailable,true);
+  assert.equal((await call('onework_resolve_capability',{goal:'D04'})).unavailable,true);
   assert.deepEqual((await call('onework_find_topic',{query:'小招'})).results,[]);
   await assert.rejects(mutate({ ...op, version: hidden.version }, archive));
   assert.deepEqual(hidden.items.slice(1), initial.items);

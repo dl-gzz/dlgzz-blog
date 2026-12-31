@@ -16,7 +16,7 @@ import { quoteCode } from '@/lib/quote-local/spec';
 export async function verifyQuoteRelease(data: Record<string, unknown>) {
   assert.equal(data.skillName, 'onework-quote');
   assert.equal(data.chargedCalls, 0);
-  assert.equal(data.code, quoteCode);
+  assert.equal(data.code, quoteCode.replace('D001','D01'));
   assert.equal(data.mode, 'install');
   assert.ok(!('task' in data));
   assert.match(String(data.instructions), /已帮你安装/);
