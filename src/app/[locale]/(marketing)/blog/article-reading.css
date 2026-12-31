@@ -2,7 +2,7 @@
 /* Match worker-mono's default text rhythm without flattening MDX widgets. */
 .reader-mono, .reader-title, .reader-summary {
   --ink: #1d1d1f;
-  --accent: #0071e3;
+  --accent: #0066cc;
   --paper: #fff;
   --soft: #f5f5f7;
   color: var(--ink);
