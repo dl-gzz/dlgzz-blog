@@ -1,3 +1,4 @@
+import {ArticleLinks} from '@/components/blog/article-links';
 import '../article-reading.css';
 import {shortCode} from '@/lib/article-id';
 import { articleTools } from '@/lib/directory-tools';
@@ -163,7 +164,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
       />
     );
   }
-  const heroImages = images?.length ? images : image ? [image] : [];
+  const heroImages = (images?.length ? images : image ? [image] : []).filter(src=>!src.startsWith('/api/cms-cover/')&&!/\/og\.png(?:$|[?#])/i.test(src));
   const publishDate = formatDate(new Date(date));
 
   const blogAuthor = authorSource.getPage([author], locale);
@@ -213,7 +214,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
             {post.data.image.startsWith('/api/cms-cover/') && (
               <img alt="" src={post.data.image} className="rounded-xl" />
             )}
-            {post.data.groupLabel&&<p>{post.data.groupLabel}</p>}
+            <ArticleLinks {...post.data.articleLinks}/>
             <h1 className="reader-title">{shortCode(title)}</h1>
             <p className="reader-summary">{description}</p>
             {articleTools(post.data.tools, (await publication()).directory).map(
@@ -351,6 +352,7 @@ function DatabaseCoursewareBlogPage({
               </span>
             </div>
 
+            <ArticleLinks />
             <h1 className="reader-title">{shortCode(post.title)}</h1>
             <p className="reader-summary">{post.description}</p>
 

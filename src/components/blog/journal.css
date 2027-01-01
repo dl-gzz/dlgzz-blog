@@ -1,0 +1,30 @@
+.journal{--blue:#0066cc;--muted:#65656b;color:#1d1d1f}
+.journal header,.journal nav,.journal label{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.journal header{justify-content:space-between;margin-bottom:24px}
+.journal h1{font-size:clamp(32px,4vw,44px);font-weight:700;letter-spacing:-.04em}
+.journal label{gap:10px;flex-wrap:nowrap;background:#f5f5f7;border-radius:10px;padding:12px 16px;color:var(--muted)}
+.journal label:focus-within{outline:2px solid var(--blue)}
+.journal input{min-width:0;flex:1;outline:none;color:#1d1d1f}
+.journal nav{gap:0 28px}
+.journal button{cursor:pointer;padding:10px 0}
+.journal nav:first-of-type{border-bottom:1px solid #ddd;font-size:17px;font-weight:600}
+.journal nav:first-of-type button{border-bottom:2px solid transparent}
+.journal nav:first-of-type button[aria-pressed=true]{border-color:currentColor}
+.journal nav:nth-of-type(2),.journal .results,.story footer{font-size:14px;color:var(--muted)}
+.journal nav:nth-of-type(2){margin:8px 0;gap:0 20px}
+.journal button[aria-pressed=true],.journal button:hover,.journal .results button,.story:hover h2,.story small{color:var(--blue)}
+.journal .results{margin:18px 0;line-height:24px}
+.journal .results button{padding:0;margin-left:16px}
+.story{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
+.story .cover{aspect-ratio:16/9;overflow:hidden;border-radius:14px;margin-bottom:18px;background:#f5f5f7}
+.story .cover>*{height:100%;width:100%;object-fit:cover}
+.swatches{display:flex}.swatches span{flex:1}
+.type-cover{display:flex;flex-direction:column;justify-content:center;padding:9%;gap:10px;container-type:inline-size}
+.type-cover strong{font-size:clamp(18px,7cqw,28px);line-height:1.4;letter-spacing:-.03em}
+.story h2{font-size:21px;line-height:1.45;font-weight:650;margin:8px 0}
+.story p{font-size:15px;line-height:1.75;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:18px}
+.story footer{margin-top:auto}
+.journal nav[aria-label="分页"]{justify-content:center;margin-top:44px}
+.journal button:disabled{opacity:.4;cursor:default}
+@media(max-width:640px){.journal label{width:100%}.journal nav:first-of-type{gap:0 16px;font-size:15px}.journal nav:nth-of-type(2){gap:0 14px}.journal header{margin-bottom:12px}}
+.dark .journal{--blue:#2997ff;--muted:#aaa;color:#fff}.dark .type-cover,.dark .journal label{color:#1d1d1f;--blue:#0066cc}

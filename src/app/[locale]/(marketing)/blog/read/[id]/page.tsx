@@ -1,3 +1,4 @@
+import {ArticleLinks} from '@/components/blog/article-links';
 import '../../article-reading.css';
 import {shortCode} from '@/lib/article-id';
 import { catalog } from '@/lib/cms';
@@ -23,15 +24,8 @@ export default async function Article({
           : 'reader-page mx-auto px-6 py-12'
       }
     >
-      {a.grouping&&<p>{a.grouping.section} · {a.grouping.series}</p>}
-      {a.tags.length > 0 && <p>{a.tags.join(' · ')}</p>}
-      <h1
-        className={
-          isPalette
-            ? 'mb-6 text-[clamp(32px,5vw,48px)] font-semibold tracking-tight'
-          : 'reader-title'
-        }
-      >
+      <ArticleLinks grouping={a.grouping} tags={a.tags}/>
+      <h1 className="reader-title mb-6">
         {shortCode(a.title)}
       </h1>
       {!isPalette && <p className="reader-summary">{shortCode(a.summary)}</p>}

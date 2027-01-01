@@ -2,93 +2,35 @@ import {GroupIndex} from '@/components/blog/group-index';
 import { catalog, href } from '@/lib/cms';
 import {shortCode} from '@/lib/article-id';
 import { listed } from '@/lib/content-state';
-import BlogGridWithPagination from '@/components/blog/blog-grid-with-pagination';
+import {authorSource} from '@/lib/source';
 import { websiteConfig } from '@/config/website';
-import { LOCALES } from '@/i18n/routing';
+
 import { constructMetadata } from '@/lib/metadata';
 import { blogSource } from '@/lib/source';
 import { getUrlWithLocale } from '@/lib/urls/urls';
 import type { Locale } from 'next-intl';
 import { getTranslations } from 'next-intl/server';
 
-export function generateStaticParams() {
-  return LOCALES.map((locale) => ({ locale }));
+export const dynamic='force-dynamic';
+type Props={params:Promise<{locale:Locale;page?:string}>;searchParams:Promise<Record<string,string|string[]|undefined>>}
+export async function generateMetadata({params}:Props){
+ const {locale,page}=await params;
+ const t=await getTranslations({locale,namespace:'Metadata'});
+ return constructMetadata({title:'文章 | '+t('title'),description:'独立工作者的实践、工具和设计记录',canonicalUrl:getUrlWithLocale('/blog'+(page?'/page/'+page:''),locale)});
 }
-
-export async function generateMetadata({ params }: BlogPageProps) {
-  const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: 'Metadata' });
-  const pt = await getTranslations({ locale, namespace: 'BlogPage' });
-
-  return constructMetadata({
-    title: `${pt('title')} | ${t('title')}`,
-    description: pt('description'),
-    canonicalUrl: getUrlWithLocale('/blog', locale),
-  });
+export default async function BlogPage({params,searchParams}:Props){
+ const {locale,page}=await params;
+ const snapshot=await catalog();
+ const posts=(await listed(blogSource.getPages(locale),snapshot)).filter(p=>p.data.published)
+ .sort((a,b)=>Date.parse(b.data.date)-Date.parse(a.data.date));
+ const added=snapshot.items.filter(i=>i.kind==='article'&&!i.legacy&&i.live&&!i.deletedAt&&!i.premium);
+ const rows=[...added.map(a=>({url:href(a),title:shortCode(a.title),summary:shortCode(a.summary),grouping:a.grouping,tags:a.tags,image:a.cover?'/api/cms-cover/'+a.cover:'',palette:a.palette,author:'独立工作者',date:''})),
+ ...posts.map(({slugs,data:p})=>{
+ const slug=slugs.join('/');
+ const a=snapshot.items.find(i=>i.legacy&&i.id===slug);
+ return {url:'/blog/'+slug,title:shortCode(p.title),summary:shortCode(p.description||''),grouping:a?.grouping,tags:a?.tags||[],image:p.image||'',author:authorSource.getPage([p.author],locale)?.data.name||'独立工作者',date:String(p.date).slice(0,10),premium:p.premium};
+ })];
+ const query=await searchParams;
+ const value=(k:string)=>typeof query[k]==='string'?query[k]:'';
+ return <GroupIndex rows={rows} size={websiteConfig.blog.paginationSize} initial={{section:value('section'),series:value('series'),tag:value('tag'),q:value('q'),page:Number(page||value('page'))||1}}/>
 }
-
-interface BlogPageProps {
-  params: Promise<{
-    locale: Locale;
-  }>;
-}
-
-export default async function BlogPage({ params }: BlogPageProps) {
-  const { locale } = await params;
-  const localePosts = await listed(blogSource.getPages(locale));
-  const publishedPosts = localePosts.filter((post) => post.data.published);
-  const sortedPosts = publishedPosts.sort((a, b) => {
-    return new Date(b.data.date).getTime() - new Date(a.data.date).getTime();
-  });
-  const snapshot=await catalog();
-  const added = snapshot.items.filter(
-    (i) => i.kind === 'article' && !i.legacy && i.live
-  );
-  const currentPage = 1;
-  const blogPageSize = websiteConfig.blog.paginationSize;
-  const paginatedLocalePosts = sortedPosts.slice(
-    (currentPage - 1) * blogPageSize,
-    currentPage * blogPageSize
-  );
-  const totalPages = Math.ceil(sortedPosts.length / blogPageSize);
-
-  return (
-    <>
-      <GroupIndex rows={snapshot.items.flatMap(i=>i.kind==='article'&&i.live&&!i.deletedAt&&!i.premium&&i.grouping?[{title:shortCode(i.title),url:href(i),grouping:i.grouping,tags:i.tags}]:[])}/>
-      {added.length > 0 && (
-        <div className="mb-8 grid gap-6 md:grid-cols-3">
-          {added.map((a) => (
-            <a key={a.id} className="rounded-xl border p-5" href={href(a)}>
-              {a.cover ? (
-                <img
-                  alt=""
-                  className="mb-4 aspect-video rounded-lg object-cover"
-                  src={'/api/cms-cover/' + a.cover}
-                />
-              ) : !a.premium && a.palette?.length === 3 ? (
-                <div
-                  role="img"
-                  aria-label={`配色：${a.palette.join('、')}`}
-                  className="mb-4 grid aspect-video grid-cols-3 overflow-hidden rounded-lg ring-1 ring-black/5"
-                >
-                  {a.palette.map((color, index) => (
-                    <span key={index} style={{ backgroundColor: color }} />
-                  ))}
-                </div>
-              ) : null}
-              <h2 className="my-2 text-xl font-semibold">{shortCode(a.title)}</h2>
-              {shortCode(a.summary)}
-            </a>
-          ))}
-        </div>
-      )}
-      <BlogGridWithPagination
-        locale={locale}
-        posts={paginatedLocalePosts}
-        totalPages={totalPages}
-        routePrefix={'/blog'}
-      />
-    </>
-  );
-}
-export const dynamic = 'force-dynamic';
