@@ -12,6 +12,7 @@ export function CopyArticleButton({ text }: { text: string }) {
   async function copy() {
     if (busy) return;
     setBusy(true);
+    setManual(false);
     setCopied(false);
     try {
       // The text is already loaded, so clipboard access starts in the click
@@ -35,6 +36,7 @@ export function CopyArticleButton({ text }: { text: string }) {
         <Button
           type="button"
           disabled={busy || !text}
+          aria-busy={busy}
           onClick={() => void copy()}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
@@ -45,14 +47,14 @@ export function CopyArticleButton({ text }: { text: string }) {
         </p>
       </div>
       {copied ? (
-        <p role="status" className="mt-2 text-sm text-emerald-700">
+        <p role="status" className="mt-2 text-sm text-[#0066cc] dark:text-blue-300">
           全文已复制，可以粘贴到你的 AI 工具中。图片链接能否读取取决于所用工具。
         </p>
       ) : null}
       {manual ? (
         <div className="mt-3 space-y-2">
           <p role="alert" className="text-sm text-muted-foreground">
-            浏览器未允许自动复制，请在下方选中全文手动复制。
+            复制失败，请重试或在下方选中全文手动复制。
           </p>
           <textarea
             aria-label="文章全文，手动复制"

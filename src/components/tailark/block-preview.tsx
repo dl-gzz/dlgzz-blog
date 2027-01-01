@@ -56,8 +56,8 @@ export const BlockPreview: React.FC<BlockPreviewProps> = ({
   const [isIframeCached, setIsIframeCached] = useState(false);
 
   const terminalCode = `pnpm dlx shadcn@canary add https://nsui.irung.me/r/${category}-${titleToNumber(title)}.json`;
-  const { copied, copy } = useCopyToClipboard({ code: code as string, title, category, eventName: 'block_copy' })
-  const { copied: cliCopied, copy: cliCopy } = useCopyToClipboard({ code: terminalCode, title, category, eventName: 'block_cli_copy' })
+  const { copied, copy, busy } = useCopyToClipboard({ code: code as string, title, category, eventName: 'block_copy' })
+  const { copied: cliCopied, copy: cliCopy, busy: cliBusy } = useCopyToClipboard({ code: terminalCode, title, category, eventName: 'block_cli_copy' })
 
   const ref = useRef<ImperativePanelGroupHandle>(null);
   const isLarge = useMedia('(min-width: 1024px)');
@@ -242,6 +242,8 @@ export const BlockPreview: React.FC<BlockPreviewProps> = ({
               <>
                 <Button
                   onClick={cliCopy}
+                  aria-busy={cliBusy}
+                  disabled={cliBusy || busy}
                   size="sm"
                   className="size-8 shadow-none md:w-fit"
                   variant="outline"
@@ -260,6 +262,8 @@ export const BlockPreview: React.FC<BlockPreviewProps> = ({
 
                 <Button
                   onClick={copy}
+                  aria-busy={busy}
+                  disabled={cliBusy || busy}
                   size="sm"
                   variant="ghost"
                   aria-label="copy code"

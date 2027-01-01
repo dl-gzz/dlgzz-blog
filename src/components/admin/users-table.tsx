@@ -116,6 +116,7 @@ export function UsersTable({
 }: UsersTableProps) {
   const t = useTranslations('Dashboard.admin.users');
   const [sorting, setSorting] = useState<SortingState>([]);
+  const [copyingEmail, setCopyingEmail] = useState('');
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
 
@@ -158,9 +159,26 @@ export function UsersTable({
             <Badge
               variant="outline"
               className="text-sm px-1.5 cursor-pointer hover:bg-accent"
-              onClick={() => {
-                navigator.clipboard.writeText(user.email);
-                toast.success(t('emailCopied'));
+              role="button"
+              tabIndex={0}
+              aria-busy={!!copyingEmail && copyingEmail === user.email}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.currentTarget.click();
+                }
+              }}
+              onClick={async () => {
+                if (copyingEmail || !user.email) return;
+                setCopyingEmail(user.email);
+                try {
+                  await navigator.clipboard.writeText(user.email);
+                  toast.success(t('emailCopied'));
+                } catch {
+                  toast.error('复制失败，请重试或手动复制。');
+                } finally {
+                  setCopyingEmail('');
+                }
               }}
             >
               {user.emailVerified ? (

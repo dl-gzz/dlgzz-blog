@@ -8,6 +8,24 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* No transform: preserve layout and positioning of menus and dialogs. */
+:where(button,a[href],summary,[role="button"],[role="tab"],[role="menuitem"],.cursor-pointer):not(:disabled,[aria-disabled="true"],[aria-busy="true"]) {
+  -webkit-tap-highlight-color: rgb(0 113 227 / 14%);
+  cursor: pointer;
+}
+:where(button,a[href],summary,[role="button"],[role="tab"],[role="menuitem"],.cursor-pointer):not(:disabled,[aria-disabled="true"],[aria-busy="true"],:has(:active:is(button,a[href],[role="button"]))):active {
+  filter: brightness(.86);
+  background-image: linear-gradient(rgb(0 113 227 / 10%),rgb(0 113 227 / 10%));
+}
+:where(button,a[href],summary,[role="button"],[role="tab"],[role="menuitem"],.cursor-pointer):focus-visible {
+  outline: 2px solid #0071e3;
+  outline-offset: 3px;
+}
+:is(button,a,[role="button"])[aria-busy="true"] {
+  cursor: progress;
+  opacity: .68;
+}
+
 /*
  * 1. Themes Documentation
  * https://mksaas.com/docs/themes

@@ -226,14 +226,19 @@ function MemberDetails() {
     }
   }
 
+  const [copyingCode, setCopyingCode] = useState(false);
   async function copyBindCode() {
-    if (!bindCode) return;
+    if (!bindCode || copyingCode) return;
+    setCopyingCode(true);
+    setMessage('');
     try {
       if (!navigator.clipboard) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(bindCode);
       setMessage('绑定码已复制。');
     } catch {
-      setMessage('请手动复制绑定码。');
+      setMessage('复制失败，请重试或手动复制绑定码。');
+    } finally {
+      setCopyingCode(false);
     }
   }
 
@@ -327,7 +332,7 @@ function MemberDetails() {
               {bindBusy ? '生成中…' : '生成小程序绑定码'}
             </Button>
             {bindCode && (
-              <Button variant="secondary" onClick={() => void copyBindCode()}>
+              <Button variant="secondary" aria-busy={copyingCode} disabled={copyingCode} onClick={() => void copyBindCode()}>
                 <CopyIcon />
                 复制绑定码
               </Button>

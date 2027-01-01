@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 export function Install({ prompt }: { prompt: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [message, set] = useState('');
+  const [busy, setBusy] = useState(false);
   return (
     <>
       <button
@@ -30,7 +31,7 @@ export function Install({ prompt }: { prompt: string }) {
         <p className="mb-4 leading-7">
           先用有效会员账号连接独立工作者 MCP，再把下面这句话发给 WorkBuddy。
         </p>
-        <a href="/onework" className="text-[#0071E3] underline">
+        <a href="/onework" className="text-[#0066CC] underline">
           查看连接帮助
         </a>
         <input
@@ -42,16 +43,24 @@ export function Install({ prompt }: { prompt: string }) {
         />
         <button
           className="w-full rounded-xl bg-[#0071E3] p-3 text-white"
+          type="button"
+          aria-busy={busy}
+          disabled={busy || !prompt}
           onClick={async () => {
+            if (busy) return;
+            setBusy(true);
+            set('');
             try {
               await navigator.clipboard.writeText(prompt);
               set('已复制，请粘贴到 WorkBuddy。');
             } catch {
-              set('请手动复制上方口令。');
+              set('复制失败，请重试或手动复制上方口令。');
+            } finally {
+              setBusy(false);
             }
           }}
         >
-          复制给 AI
+          {busy ? '正在复制…' : '复制给 AI'}
         </button>
         <p role="status" className="my-3 text-sm">
           {message}

@@ -86,8 +86,12 @@ export function MembershipAdminPanel({
     }
   }
 
+  const [copying, setCopying] = useState(false);
   async function copy(delivery: boolean) {
-    if (!issued) return;
+    if (!issued || copying) return;
+    setCopying(true);
+    setError('');
+    setMessage('');
     const text = delivery
       ? [
           '你的星球会员兑换码：' + issued.code,
@@ -110,7 +114,9 @@ export function MembershipAdminPanel({
           : '会员码已复制，请妥善保存并发给对应用户。'
       );
     } catch {
-      setError('自动复制失败，请选中下方会员码手动复制。');
+      setError('复制失败，请重试或选中下方会员码手动复制。');
+    } finally {
+      setCopying(false);
     }
   }
 
@@ -231,7 +237,7 @@ export function MembershipAdminPanel({
               完整码仅此时显示；下方记录只保留前缀，不能找回完整码。
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => void copy(true)}>
+              <Button type="button" size="sm" aria-busy={copying} disabled={copying} onClick={() => void copy(true)}>
                 <CopyIcon />
                 复制发给用户的话术
               </Button>
@@ -240,6 +246,8 @@ export function MembershipAdminPanel({
                 size="sm"
                 variant="outline"
                 onClick={() => void copy(false)}
+                disabled={copying}
+                aria-busy={copying}
               >
                 仅复制会员码
               </Button>
@@ -247,7 +255,7 @@ export function MembershipAdminPanel({
                 type="button"
                 size="sm"
                 variant="ghost"
-                disabled={!copied}
+                disabled={!copied || copying}
                 onClick={() => {
                   setIssued(null);
                   setLabel('');

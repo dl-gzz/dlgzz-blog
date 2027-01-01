@@ -144,14 +144,26 @@ export function OneWorkAccessPanel({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
+  const [copying, setCopying] = useState('');
+  const [receipt, setReceipt] = useState({ value: '', text: '', failed: false });
+  const feedback = (value: string) => receipt.value === value && receipt.text ? (
+    <p role={receipt.failed ? 'alert' : 'status'} className="basis-full text-sm text-[#0066cc] dark:text-blue-300">
+      {receipt.text}
+    </p>
+  ) : null;
   async function copyText(value: string, successMessage: string) {
+    if (copying || !value) return;
+    setCopying(value);
+    setReceipt({value: '', text: '', failed: false});
     setError('');
     setMessage('');
     try {
       await navigator.clipboard.writeText(value);
-      setMessage(successMessage);
+      setReceipt({value, text: successMessage, failed: false});
     } catch {
-      setError('浏览器没有允许复制，请允许剪贴板权限后重试。');
+      setReceipt({value, text: '浏览器没有允许复制，请允许剪贴板权限后重试。', failed: true});
+    } finally {
+      setCopying('');
     }
   }
 
@@ -221,6 +233,7 @@ export function OneWorkAccessPanel({
       <fieldset
         className="grid grid-cols-2 gap-3 sm:grid-cols-4"
         aria-label="选择智能体"
+        disabled={!!copying}
       >
         {CLIENT_OPTIONS.map(({ key, title, icon: Icon }) => (
           <button
@@ -229,6 +242,7 @@ export function OneWorkAccessPanel({
             aria-pressed={selectedClient === key}
             onClick={() => {
               setSelectedClient(key);
+              setReceipt({value: '', text: '', failed: false});
               setMessage('');
               setError('');
             }}
@@ -243,7 +257,7 @@ export function OneWorkAccessPanel({
         <p
           role={error ? 'alert' : 'status'}
           className={
-            error ? 'text-sm text-destructive' : 'text-sm text-emerald-600'
+            error ? 'text-sm text-destructive' : 'text-sm text-[#0066cc] dark:text-blue-300'
           }
         >
           {error || message}
@@ -364,6 +378,8 @@ export function OneWorkAccessPanel({
                   <div className="flex flex-wrap items-start gap-3">
                     <Button
                       type="button"
+                      disabled={!!copying}
+                      aria-busy={copying === CLIENT_PROMPTS[client.key]}
                       onClick={() =>
                         void copyText(
                           CLIENT_PROMPTS[client.key],
@@ -374,8 +390,9 @@ export function OneWorkAccessPanel({
                       }
                     >
                       <CopyIcon />
-                      {copyLabel}
+                      {copying === CLIENT_PROMPTS[client.key] ? '正在复制…' : copyLabel}
                     </Button>
+                    {feedback(CLIENT_PROMPTS[client.key])}
                     <details className="min-w-0 flex-auto basis-52 text-sm">
                       <summary className="cursor-pointer leading-9 text-muted-foreground">
                         查看{other ? '配置' : '提示词'}
@@ -431,11 +448,14 @@ export function OneWorkAccessPanel({
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={!!copying}
+                  aria-busy={copying === testPrompt}
                   onClick={() => void copyText(testPrompt, '测试问题已复制。')}
                 >
                   <CopyIcon />
-                  复制问题
+                  {copying === testPrompt ? '正在复制…' : '复制问题'}
                 </Button>
+                {feedback(testPrompt)}
               </div>
               {userId && !oauthConnections.length && access && hasAccess && (
                 <Button

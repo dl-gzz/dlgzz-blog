@@ -285,6 +285,7 @@ export default function CanvasWorkspace({
     point: Point;
   } | null>(null);
   const clipboard = useRef<BoardShape[]>([]);
+  const copyingSelection = useRef(false);
   const assetUrls = useRef<Record<string, string>>({});
   const textBefore = useRef<BoardDocument | null>(null);
   const editingRef = useRef<string | null>(null);
@@ -857,6 +858,7 @@ export default function CanvasWorkspace({
     );
   }
   async function copySelection(cut = false) {
+    if (copyingSelection.current) return;
     const p = activePage(current.current);
     const ids = new Set(selectionClosure(p.shapes, selection));
     const excluded = new Set(
@@ -869,12 +871,16 @@ export default function CanvasWorkspace({
         parentId: s.parentId && ids.has(s.parentId) ? s.parentId : undefined,
       }));
     if (!clipboard.current.length) return;
+    copyingSelection.current = true;
     try {
       await navigator.clipboard.writeText(
         JSON.stringify({ format: SELECTION_MIME, shapes: clipboard.current })
       );
     } catch {
-      /* Internal clipboard remains available through the paste button. */
+      notify('系统复制失败，请重试。仍可使用白板内的粘贴按钮。');
+      return;
+    } finally {
+      copyingSelection.current = false;
     }
     if (cut) removeSelected();
     else notify('已复制，使用粘贴按钮或 ⌘/Ctrl V');
