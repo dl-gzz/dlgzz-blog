@@ -45,10 +45,13 @@
 .reader-mono > :is(ul,ol) { padding-left: 1.5em; list-style: revert; }
 .reader-mono > :is(ul,ol) > li + li { margin-top: 16px; }
 .reader-mono > :is(p,ul,ol,blockquote) a:not([class]), .reader-mono > a:not([class]) { color: var(--accent); text-decoration: underline; }
-.reader-mono > p strong { border-bottom: 1px solid var(--accent); }
-.reader-mono > pre { font-size: 13px; white-space: pre-wrap; background: var(--soft); padding: 12px; }
+.reader-mono > :is(p,ul,ol,blockquote) strong { color: var(--ink); font-weight: 700; border-bottom: 1px solid var(--accent); }
+.reader-mono > :is(ul,ol) > li::marker { color: var(--accent); font-weight: 800; }
+.reader-mono > pre { margin: 0 0 16px; font-size: 13px; line-height: 1.7; white-space: pre-wrap; background: var(--soft); padding: 12px; }
 .reader-mono > p code { background: var(--soft); }
 .reader-mono > table { display: block; overflow-x: auto; }
 .reader-mono > figure, .reader-mono > img, .reader-mono > p > img:only-child { display: block; margin: 20px auto 26px; max-width: 100%; height: auto; }
 .reader-mono > hr { margin: 28px auto; width: 30px; border-top: 2px solid var(--ink); }
+.reader-mono > :is(h1,h2,h3,h4,h5,h6) { color: var(--ink); letter-spacing: normal; }
+.reader-mono > :is(h1,h2,h3,h4,h5,h6) a { color: inherit; }
 .reader-mono:not(:empty)::after { content: ""; display: block; margin: 32px auto 16px; width: 18px; border-top: 3px solid var(--ink); }
