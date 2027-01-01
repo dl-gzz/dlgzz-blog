@@ -1,7 +1,8 @@
-import {articleId} from '@/lib/article-id'
-import {shortCode} from '@/lib/article-id';
-import {byCode} from '@/lib/article-search'
-import {href} from '@/lib/cms'
+import { articleId } from '@/lib/article-id';
+import { shortCode } from '@/lib/article-id';
+import { byCode } from '@/lib/article-search';
+import { catalog, href } from '@/lib/cms';
+import { matchesArticle, publicArticles } from '@/lib/content-state';
 import { docsI18nConfig } from '@/lib/docs/i18n';
 import { blogSource, changelogSource, source } from '@/lib/source';
 import { createTokenizer } from '@orama/tokenizers/mandarin';
@@ -107,19 +108,53 @@ const buildSearch = (live: string[]) =>
  */
 let cached: { live: string[]; api: ReturnType<typeof buildSearch> } | undefined;
 export const GET = async (request: Request) => {
-  const id=articleId(new URL(request.url).searchParams.get('query')??'')
-  if(id){
-    if(id==='D001')return Response.json((await publication()).article.includes('quote-local')?[]:[{id:shortCode(id),type:'page',content:'D01 · 报价小程序',url:'/blog/quote-local'}])
-    const a=await byCode(id)
-    if(a||id!=='D001')return Response.json(a?[{id:shortCode(id),type:'page',content:shortCode(a.title),url:href(a)}]:[])
-  }
-  if(new URL(request.url).searchParams.get('query')?.trim()==='小招'){
-    const a=await (await import('@/lib/xiaozhao')).publishedSkill();
-    if(a)return Response.json([{id:a.id,type:'page',content:shortCode(a.title),url:a.articleUrl}]);
+  const id = articleId(new URL(request.url).searchParams.get('query') ?? '');
+  if (id) {
+    if (id === 'D001')
+      return Response.json(
+        (await publication()).article.includes('quote-local')
+          ? []
+          : [
+              {
+                id: shortCode(id),
+                type: 'page',
+                content: 'D01 · 报价小程序',
+                url: '/blog/quote-local',
+              },
+            ]
+      );
+    const a = await byCode(id);
+    if (a || id !== 'D001')
+      return Response.json(
+        a
+          ? [
+              {
+                id: shortCode(id),
+                type: 'page',
+                content: shortCode(a.title),
+                url: href(a),
+              },
+            ]
+          : []
+      );
   }
   const live = (await publication()).article;
   if (!cached || cached.live.join() !== live.join())
     cached = { live, api: buildSearch(live) };
   const response = await cached.api.GET(request);
-  return response;
+  const query = new URL(request.url).searchParams.get('query')?.trim();
+  if (!query || !response.ok) return response;
+  const added = publicArticles(await catalog())
+    .filter((a) => matchesArticle(query, a.title, a.summary, a.tags, a.body))
+    .map((a) => ({
+      id: a.id,
+      type: 'page',
+      content: shortCode(a.title),
+      url: href(a),
+    }));
+  const results = await response.json();
+  return Response.json(
+    Array.isArray(results) ? [...added, ...results].slice(0, 20) : results,
+    { headers: { 'Cache-Control': 'no-store' } }
+  );
 };

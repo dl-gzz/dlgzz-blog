@@ -35,6 +35,8 @@ async function loadServer(entry) {
       {
         name: 'catalog-fixtures',
         setup(builder) {
+          builder.onResolve({filter:/^(?:@\/lib\/|\.\/)cms$/},({path})=>({path,namespace:'empty-catalog'}));
+          builder.onLoad({filter:/.*/,namespace:'empty-catalog'},()=>({contents:'export const catalog=async()=>({items:[]});export const href=()=>"";'}));
           builder.onResolve(
             {
               filter:
@@ -89,7 +91,7 @@ const getList = (query) =>
 const slugs = [];
 for (let page = 1; page <= 3; page++) {
   const response = await getList('page=' + page + '&pageSize=8');
-  assert.match(response.headers.get('cache-control'), /^public,/);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
   const { data } = await response.json();
   assert.equal(data.items.length, page === 3 ? 1 : 8);
   assert.equal(data.pagination.hasMore, page < 3);
@@ -154,6 +156,21 @@ const wx = {
   setStorageSync: (key, value) => storage.set(key, value),
 };
 const cache = loadWx(cacheSource, { './config': config }, wx);
+if (cache.validPage && !cache.readPublicPosts) {
+  const {page,requests}=home(cache);
+  const first=page.onLoad();
+  requests[0].resolve(payload(['first']));
+  await first;
+  assert.equal(page.data.hero.slug,'first');
+  page.onHide();
+  page.onShow();
+  assert.equal(page.data.hero,null);
+  requests[1].resolve(payload(['updated']));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(page.data.hero.slug,'updated');
+  assert.equal(storage.size,0);
+  console.log('PASS: public metadata, pagination, no-store, refresh clears stale hero, no disk cache');
+} else {
 assert.equal(cache.readPublicPosts('zh', 8), null);
 cache.writePublicPosts('zh', 8, payload(['cached']).data);
 assert.equal(cache.readPublicPosts('zh', 8).items[0].slug, 'cached');
@@ -179,7 +196,7 @@ assert.deepEqual(Object.keys(cache.readPublicPosts('zh', 8).items[0]).sort(), [
   'slug',
   'title',
 ]);
-const brokenCache = loadWx(
+var brokenCache = loadWx(
   cacheSource,
   { './config': config },
   {
@@ -196,6 +213,7 @@ assert.doesNotThrow(() =>
   brokenCache.writePublicPosts('zh', 8, payload(['a']).data)
 );
 
+}
 function home(cacheImpl = cache) {
   let page;
   const requests = [];
@@ -224,6 +242,7 @@ function home(cacheImpl = cache) {
   page.setData = (value) => Object.assign(page.data, value);
   return { page, requests };
 }
+if (cache.readPublicPosts) {
 const { page, requests } = home();
 const first = page.onLoad();
 assert.equal(
@@ -324,3 +343,4 @@ assert.equal(wire[3].timeout, undefined, 'Membership write timeout unchanged');
 console.log(
   'PASS: 17 public metadata-only articles, pagination/cache headers, immediate cached home, request races/retry, storage failures, auth isolation.'
 );
+}

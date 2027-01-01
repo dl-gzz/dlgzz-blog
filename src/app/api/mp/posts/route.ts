@@ -1,6 +1,10 @@
 import { getMiniappBlogPosts } from '@/lib/mp-blog';
 import { type NextRequest, NextResponse } from 'next/server';
-import { getBlogSubcategories, isBlogColumnId, isBlogSubcategory } from '@/lib/blog-columns';
+import {
+  getBlogSubcategories,
+  isBlogColumnId,
+  isBlogSubcategory,
+} from '@/lib/blog-columns';
 
 function positiveInteger(value: string | null, fallback: number) {
   const number = Number(value);
@@ -22,10 +26,23 @@ export async function GET(request: NextRequest) {
       : undefined;
 
     const subcategory = searchParams.get('subcategory') || undefined;
-    if ((requestedColumn && !column) || (subcategory && !isBlogSubcategory(column, subcategory))) {
-      return NextResponse.json({ success: false, error: 'Invalid article category' }, { status: 400 });
+    if (
+      (requestedColumn && !column) ||
+      (subcategory && !isBlogSubcategory(column, subcategory))
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid article category' },
+        { status: 400 }
+      );
     }
-    const posts = await getMiniappBlogPosts(locale, column, subcategory);
+    const posts = await getMiniappBlogPosts(
+      locale,
+      column,
+      subcategory,
+      (searchParams.get('query') ?? searchParams.get('q') ?? '')
+        .trim()
+        .slice(0, 120)
+    );
     const start = (page - 1) * pageSize;
     const pagedItems = posts.slice(start, start + pageSize);
 
@@ -47,8 +64,7 @@ export async function GET(request: NextRequest) {
       {
         // Only public catalog metadata; never reuse this for identity/detail APIs.
         headers: {
-          'Cache-Control':
-            'public, max-age=30, s-maxage=60, stale-while-revalidate=60',
+          'Cache-Control': 'no-store',
         },
       }
     );

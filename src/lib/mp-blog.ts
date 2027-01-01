@@ -1,4 +1,11 @@
-import { listed, publication, visiblePost } from '@/lib/content-state';
+import {
+  listed,
+  publicArticles,
+  matchesArticle,
+  articleColumn,
+} from '@/lib/content-state';
+import { catalog, href, type Entry } from '@/lib/cms';
+import { shortCode, articleId } from '@/lib/article-id';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
@@ -284,13 +291,60 @@ function getPreviewBlocks(blocks: MiniappArticleBlock[]) {
   return previewBlocks;
 }
 
+function card(a: Entry, locale: string): MiniappBlogListItem {
+  const images = a.originals?.flatMap((t) => [t.url, ...(t.pages ?? [])]);
+  const description = shortCode(a.summary);
+  return {
+    slug: a.id,
+    locale,
+    title: shortCode(a.title),
+    description,
+    excerpt: description,
+    date: '',
+    premium: false,
+    ...articleColumn(a),
+    image: a.cover
+      ? '/api/cms-cover/' + a.cover
+      : a.palette?.length === 3
+        ? '/api/mp/posts/' + a.id + '/palette'
+        : images?.[0],
+    images,
+    format: (images?.length ?? 0) > 1 ? 'gallery' : 'article',
+  };
+}
+
+function cmsDetail(a: Entry, locale: string): MiniappBlogDetail {
+  const meta = card(a, locale);
+  const body = [a.palette?.join(' · '), a.body].filter(Boolean).join('\n\n');
+  const contentBlocks = parseMdxToArticleBlocks(body);
+  const contentParagraphs = splitParagraphs(body);
+  return {
+    ...meta,
+    locked: false,
+    contentBlocks,
+    contentParagraphs,
+    previewBlocks: getPreviewBlocks(contentBlocks),
+    previewParagraphs: contentParagraphs.slice(0, 3),
+    contentHash: createHash('sha256')
+      .update(JSON.stringify([meta, body]))
+      .digest('hex'),
+    copyContent: buildArticleCopy({
+      ...meta,
+      body,
+      sourceUrl: getUrlWithLocale(href(a), locale),
+    }),
+  };
+}
+
 export async function getMiniappBlogPosts(
   locale?: string,
   column?: BlogColumnId,
-  subcategory?: string
+  subcategory?: string,
+  query = ''
 ) {
   const normalizedLocale = normalizeLocale(locale);
-  const posts = (await listed(blogSource.getPages(normalizedLocale)))
+  const snapshot = await catalog();
+  const posts = (await listed(blogSource.getPages(normalizedLocale), snapshot))
     .filter((post) => post.data.published)
     .filter((post) => !column || post.data.column === column)
     .filter((post) => !subcategory || post.data.subcategory === subcategory)
@@ -313,22 +367,37 @@ export async function getMiniappBlogPosts(
     return {
       slug,
       locale: normalizedLocale,
-      title: post.data.title,
-      description: post.data.description || '',
+      title: shortCode(post.data.title),
+      description: shortCode(post.data.description || ''),
       image: post.data.image || undefined,
       images: post.data.premium ? undefined : post.data.images || undefined,
       date: post.data.date,
       premium: Boolean(post.data.premium),
       authorName: author?.data.name,
       authorAvatar: author?.data.avatar,
-      excerpt: post.data.description || '',
+      excerpt: shortCode(post.data.description || ''),
       format: (post.data.images?.length || 0) > 1 ? 'gallery' : 'article',
       column: post.data.column,
       subcategory: post.data.subcategory,
     } satisfies MiniappBlogListItem;
   });
 
-  return results;
+  const added = publicArticles(snapshot)
+    .filter(
+      (a) => !query || matchesArticle(query, a.title, a.summary, a.tags, a.body)
+    )
+    .map((a) => card(a, normalizedLocale))
+    .filter(
+      (a) =>
+        (!column || a.column === column) &&
+        (!subcategory || a.subcategory === subcategory)
+    );
+  return [
+    ...added,
+    ...results.filter(
+      (p) => !query || matchesArticle(query, p.title, p.description)
+    ),
+  ];
 }
 
 export async function getMiniappBlogDetail(
@@ -337,9 +406,17 @@ export async function getMiniappBlogDetail(
   userId?: string | null
 ) {
   const normalizedLocale = normalizeLocale(locale);
-  const normalizedSlug = slug.trim();
-  const post = blogSource.getPage([normalizedSlug], normalizedLocale);
-  if (!post || !visiblePost(post,(await publication()).article) || !post.data.published) {
+  const snapshot = await catalog();
+  const token = slug.trim();
+  const code = /^d\d{2,}$/i.test(token) ? articleId(token) : '';
+  const entry = publicArticles(snapshot).find(
+    (a) => a.id === token || (code && articleId(a.title) === code)
+  );
+  if (entry) return cmsDetail(entry, normalizedLocale);
+  const normalizedSlug = code === 'D001' ? 'quote-local' : token;
+  const source = blogSource.getPage([normalizedSlug], normalizedLocale);
+  const [post] = source ? await listed([source], snapshot) : [];
+  if (!post || !post.data.published) {
     return null;
   }
 
@@ -352,15 +429,24 @@ export async function getMiniappBlogDetail(
   }
 
   const premium = Boolean(post.data.premium);
-  const hasAccess = !premium || Boolean(userId && (await userHasPaidBlogAccess(userId)));
-  const teaser = (post.data.preview?.trim() || post.data.description || '').slice(0, 800);
+  const hasAccess =
+    !premium || Boolean(userId && (await userHasPaidBlogAccess(userId)));
+  const teaser = (
+    post.data.preview?.trim() ||
+    post.data.description ||
+    ''
+  ).slice(0, 800);
   // Never parse a paid body into an anonymous API payload, even for very
   // short single-paragraph articles which a block-based preview would expose.
   const raw = hasAccess ? await fs.readFile(articlePath, 'utf8') : '';
   const parsed = matter(raw);
   const paragraphs = splitParagraphs(parsed.content);
   const blocks = parseMdxToArticleBlocks(parsed.content);
-  const previewParagraphs = premium ? (teaser ? [teaser] : []) : paragraphs.slice(0, 3);
+  const previewParagraphs = premium
+    ? teaser
+      ? [teaser]
+      : []
+    : paragraphs.slice(0, 3);
   const previewBlocks: MiniappArticleBlock[] = premium
     ? previewParagraphs.map((text) => ({ type: 'paragraph', text }))
     : getPreviewBlocks(blocks);
@@ -373,10 +459,12 @@ export async function getMiniappBlogDetail(
 
   return {
     slug: normalizedSlug,
-    contentHash: createHash('sha256').update(hasAccess ? raw : teaser).digest('hex'),
+    contentHash: createHash('sha256')
+      .update(hasAccess ? raw : teaser)
+      .digest('hex'),
     locale: normalizedLocale,
-    title: post.data.title,
-    description: post.data.description || '',
+    title: shortCode(post.data.title),
+    description: shortCode(post.data.description || ''),
     image: post.data.image || undefined,
     images: hasAccess ? post.data.images || undefined : undefined,
     date: post.data.date,
@@ -390,7 +478,7 @@ export async function getMiniappBlogDetail(
     locked: premium && !hasAccess,
     copyContent: hasAccess
       ? buildArticleCopy({
-          title: post.data.title,
+          title: shortCode(post.data.title),
           description: post.data.description,
           body: parsed.content,
           sourceUrl: getUrlWithLocale(
