@@ -213,6 +213,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
             {post.data.image.startsWith('/api/cms-cover/') && (
               <img alt="" src={post.data.image} className="rounded-xl" />
             )}
+            {post.data.groupLabel&&<p>{post.data.groupLabel}</p>}
             <h1 className="reader-title">{shortCode(title)}</h1>
             <p className="reader-summary">{description}</p>
             {articleTools(post.data.tools, (await publication()).directory).map(

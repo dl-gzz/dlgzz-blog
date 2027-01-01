@@ -34,6 +34,7 @@ const tools = [
         kind: { enum: ['article', 'site'], type: 'string' },
         title: { type: 'string' },
         summary: { type: 'string' },
+        grouping:{type:'object',properties:{section:{type:'string'},series:{type:'string'}},required:['section','series']},
         tags: { type: 'array', items: { type: 'string' } },
         links: { type: 'array', items: { type: 'string' } },
         palette: { type: 'array', items: { type: 'string' } },
@@ -142,11 +143,11 @@ export async function POST(req: Request) {
         ...meta,
         items: items
           .filter((i) => !i.deletedAt)
-          .map(({ id, title, live, tags, kind }) => ({
+          .map(({ id, title, live, tags, grouping, kind }) => ({
             id,
             title,
             live,
-            tags,
+            tags, grouping,
             kind,
           })),
       });

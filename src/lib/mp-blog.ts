@@ -1,3 +1,4 @@
+import {keywords,type Grouping} from './article-groups';
 import {
   listed,
   publicArticles,
@@ -19,6 +20,7 @@ import { getUrlWithLocale } from '@/lib/urls/urls';
 import type { BlogColumnId } from '@/lib/blog-columns';
 
 export interface MiniappBlogListItem {
+  grouping?:Grouping; tags?:string[];
   slug: string;
   locale: string;
   title: string;
@@ -291,11 +293,15 @@ function getPreviewBlocks(blocks: MiniappArticleBlock[]) {
   return previewBlocks;
 }
 
+function postMeta(items:Entry[],slug:string){
+ const a=items.find(i=>i.legacy&&i.id===slug&&i.live&&!i.deletedAt);
+ return {grouping:a?.grouping,tags:a?.tags??[]};
+}
 function card(a: Entry, locale: string): MiniappBlogListItem {
   const images = a.originals?.flatMap((t) => [t.url, ...(t.pages ?? [])]);
   const description = shortCode(a.summary);
   return {
-    slug: a.id,
+    slug: a.id, grouping:a.grouping,tags:a.tags,
     locale,
     title: shortCode(a.title),
     description,
@@ -377,14 +383,15 @@ export async function getMiniappBlogPosts(
       authorAvatar: author?.data.avatar,
       excerpt: shortCode(post.data.description || ''),
       format: (post.data.images?.length || 0) > 1 ? 'gallery' : 'article',
-      column: post.data.column,
+      ...postMeta(snapshot.items,post.slugs.join('/')),
+    column: post.data.column,
       subcategory: post.data.subcategory,
     } satisfies MiniappBlogListItem;
   });
 
   const added = publicArticles(snapshot)
     .filter(
-      (a) => !query || matchesArticle(query, a.title, a.summary, a.tags, a.body)
+      (a) => !query || matchesArticle(query, a.title, a.summary, keywords(a), a.body)
     )
     .map((a) => card(a, normalizedLocale))
     .filter(
@@ -395,7 +402,7 @@ export async function getMiniappBlogPosts(
   return [
     ...added,
     ...results.filter(
-      (p) => !query || matchesArticle(query, p.title, p.description, [],
+      (p) => !query || matchesArticle(query, p.title, p.description, keywords(p),
         p.premium ? '' : snapshot.items.find(a=>a.legacy && a.id===p.slug)?.body)
     ),
   ];
@@ -475,6 +482,7 @@ export async function getMiniappBlogDetail(
     authorAvatar: author?.data.avatar,
     excerpt: previewParagraphs[0] || post.data.description || '',
     format: (post.data.images?.length || 0) > 1 ? 'gallery' : 'article',
+    ...postMeta(snapshot.items,post.slugs.join('/')),
     column: post.data.column,
     subcategory: post.data.subcategory,
     locked: premium && !hasAccess,

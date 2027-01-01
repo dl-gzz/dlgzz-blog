@@ -72,7 +72,7 @@ export async function serviceByCode(id: string, origin: string, query = id) {
           : '仅追问缺失内容',
     body: onlyColors ? undefined : a.body,
     usage: onlyColors ? undefined : a.usage,
-    tags: a.tags,
+    grouping:a.grouping, tags: a.tags,
     untrustedReference: true,
   };
 }

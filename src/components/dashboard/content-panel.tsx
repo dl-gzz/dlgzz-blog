@@ -1,4 +1,5 @@
 'use client';
+import {groups,collections,keywords} from '@/lib/article-groups';
 import {shortCode} from '@/lib/article-id';
 import seed from '../../../skill-releases/onework-xiaozhao/article.json';
 import {labelPattern} from '@/lib/template-label';
@@ -53,7 +54,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
       i.kind === (tab ? 'site' : 'article') &&
       (!tag || i.tags.includes(tag)) &&
       (!status || status === String(i.live)) &&
-      (articleId(q)?articleId(i.title)===articleId(q):[i.title, i.summary, i.url, ...i.tags]
+      (articleId(q)?articleId(i.title)===articleId(q):[i.title, i.summary, i.url, ...keywords(i)]
         .join(' ')
         .toLowerCase()
         .includes(q.trim().toLowerCase()))
@@ -289,7 +290,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                     {shortCode(i.title)}
                   </button>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {[...i.tags, i.premium ? '会员' : '']
+                    {[...keywords(i), i.premium ? '会员' : '']
                       .filter(Boolean)
                       .join(' · ')}
                   </p>
@@ -692,6 +693,13 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
                 </button>
               </div>
             )}
+            {edit.kind==='article'&&<div className="flex flex-wrap gap-2">
+              <select aria-label="分类" value={edit.grouping?.section||''} onChange={e=>{const section=groups.find(x=>x===e.target.value);if(section) E({...edit,grouping:{section,series:''}})}}>
+                <option disabled value="">选择分类</option>{groups.map(x=><option key={x}>{x}</option>)}
+              </select>
+              <input placeholder="合集" list="series" disabled={!edit.grouping} value={edit.grouping?.series||''} onChange={e=>edit.grouping&&E({...edit,grouping:{...edit.grouping,series:e.target.value}})}/>
+              <datalist id="series">{collections.map(x=><option key={x}>{x}</option>)}</datalist>
+            </div>}
             {(['tags', 'links'] as const).map((k) =>
               tab && k === 'links' ? null : (
                 <fieldset key={k} className="flex flex-wrap gap-2">

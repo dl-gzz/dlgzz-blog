@@ -1,3 +1,4 @@
+import {keywords} from './article-groups';
 import { catalog, href, type Entry } from './cms';
 export function articleTools(ids: string[] | undefined, sites: Entry[]) {
   return sites
@@ -14,13 +15,13 @@ export async function directoryTopics(query: string, origin: string) {
   const rows = c.items.filter((i) => i.live && !i.deletedAt && !i.premium && i.mcp !== false);
   return rows
     .filter((i) =>
-      [i.title, ...i.tags, i.url].some(
+      [i.title, ...keywords(i), i.url].some(
         (t) => t && (norm(t).includes(q) || q.includes(norm(t)))
       )
     )
     .slice(0, 5)
     .map((i) => ({
-      id: i.id,
+      id: i.id, grouping:i.grouping,tags:i.tags,
       title: i.title,
       resources: [
         ...(i.kind === 'site'

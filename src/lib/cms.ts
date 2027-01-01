@@ -1,3 +1,5 @@
+import {seedGroups} from './group-seed.cjs';
+import {grouping} from './article-groups';
 import 'server-only';
 import { createHash } from 'node:crypto';
 import { release } from './skill-release';
@@ -25,6 +27,7 @@ const fields = z.object({
   kind: z.enum(['article', 'site']),
   title: name,
   summary: z.string().trim().max(600),
+  grouping: grouping.optional(),
   tags: z.array(name).max(20),
   links: z.array(z.string().max(100)).max(30),
   url: z.string().max(1000),
@@ -85,7 +88,8 @@ async function init() {
     const [existing]=await tx.execute(sql`select doc from onework_private.cms where id=1 for update`);
     if(existing){
       const current=existing.doc as Catalog;
-      if(migrateD002(current)) await tx.execute(sql`update onework_private.cms set doc=${JSON.stringify(current)}::jsonb where id=1`);
+      if(!migrateD002(current))await seedGroups(tx,current);
+      else await tx.execute(sql`update onework_private.cms set doc=${JSON.stringify(current)}::jsonb where id=1`);
       return;
     }
     await tx.execute(

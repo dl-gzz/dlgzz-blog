@@ -23,6 +23,7 @@ export default async function Article({
           : 'reader-page mx-auto px-6 py-12'
       }
     >
+      {a.grouping&&<p>{a.grouping.section} · {a.grouping.series}</p>}
       {a.tags.length > 0 && <p>{a.tags.join(' · ')}</p>}
       <h1
         className={

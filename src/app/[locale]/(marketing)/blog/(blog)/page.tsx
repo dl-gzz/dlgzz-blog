@@ -1,3 +1,4 @@
+import {GroupIndex} from '@/components/blog/group-index';
 import { catalog, href } from '@/lib/cms';
 import {shortCode} from '@/lib/article-id';
 import { listed } from '@/lib/content-state';
@@ -39,7 +40,8 @@ export default async function BlogPage({ params }: BlogPageProps) {
   const sortedPosts = publishedPosts.sort((a, b) => {
     return new Date(b.data.date).getTime() - new Date(a.data.date).getTime();
   });
-  const added = (await catalog()).items.filter(
+  const snapshot=await catalog();
+  const added = snapshot.items.filter(
     (i) => i.kind === 'article' && !i.legacy && i.live
   );
   const currentPage = 1;
@@ -52,6 +54,7 @@ export default async function BlogPage({ params }: BlogPageProps) {
 
   return (
     <>
+      <GroupIndex rows={snapshot.items.flatMap(i=>i.kind==='article'&&i.live&&!i.deletedAt&&!i.premium&&i.grouping?[{title:shortCode(i.title),url:href(i),grouping:i.grouping,tags:i.tags}]:[])}/>
       {added.length > 0 && (
         <div className="mb-8 grid gap-6 md:grid-cols-3">
           {added.map((a) => (

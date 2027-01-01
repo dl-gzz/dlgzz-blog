@@ -1,3 +1,4 @@
+import {keywords} from '@/lib/article-groups';
 import { articleId } from '@/lib/article-id';
 import { shortCode } from '@/lib/article-id';
 import { byCode } from '@/lib/article-search';
@@ -148,8 +149,8 @@ export const GET = async (request: Request) => {
   if (!query || !response.ok) return response;
   const snapshot=await catalog();
   const overrides=snapshot.items.filter(a=>a.kind==='article'&&a.legacy&&a.body&&a.live&&!a.premium&&!a.deletedAt&&!live.includes(a.id));
-  const added = [...publicArticles(snapshot),...overrides]
-    .filter((a) => matchesArticle(query, a.title, a.summary, a.tags, a.body))
+  const added = [...publicArticles(snapshot),...overrides,...snapshot.items.filter(a=>a.kind==="article"&&a.legacy&&a.live&&!a.deletedAt&&!a.premium&&live.includes(a.id)&&matchesArticle(query,"","",keywords(a)))]
+    .filter((a) => matchesArticle(query, a.title, a.summary, keywords(a), a.body))
     .map((a) => ({
       id: a.id,
       type: 'page',
@@ -158,7 +159,7 @@ export const GET = async (request: Request) => {
     }));
   const results = await response.json();
   return Response.json(
-    Array.isArray(results) ? [...added, ...results.filter(r=>!overrides.some(a=>r.url?.split('#')[0]?.replace(/^\/zh\//,'/')===href(a)))].slice(0, 20) : results,
+    Array.isArray(results) ? [...added, ...results.filter(r=>!added.some(a=>r.url?.split('#')[0]?.replace(/^\/zh\//,'/')===a.url))].slice(0, 20) : results,
     { headers: { 'Cache-Control': 'no-store' } }
   );
 };

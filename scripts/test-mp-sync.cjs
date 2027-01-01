@@ -46,6 +46,33 @@ async function run() {
   await pg.exec(
     `create schema onework_private; create table onework_private.cms(id int primary key,doc jsonb not null);insert into onework_private.cms values(1,'{"version":0,"tags":["AI实战"],"items":[]}')`
   );
+  const originalSnapshot=await catalog();
+  const {rows,plan,migrate}=require('./article-groups-plan.cjs');
+  const base={version:0,tags:[],items:rows.map(([id])=>({id,kind:'article',live:true,tags:[],title:id,summary:'',body:'原文',links:[],url:''}))};
+  const grouped=plan(base,0);
+  const backup=require('fs').mkdtempSync(require('os').tmpdir()+'/group-restore-')+'/before.json';
+  await pg.query('update onework_private.cms set doc=$1',[JSON.stringify(base)]);
+  assert.equal(await migrate(db,0,backup),1);
+  assert.equal(await migrate(db,1,backup),1);
+  await assert.rejects(migrate(db,0,backup,true),/stale/);
+  assert.equal(await migrate(db,1,backup,true),2);
+  assert.deepEqual((await catalog()).items,base.items);
+  console.log('PASS isolated restore',backup);
+  const {seedGroups}=require('../src/lib/group-seed.cjs');
+  const runSeed=()=>db.transaction(async tx=>seedGroups(tx,(await tx.execute(require('drizzle-orm').sql`select doc from onework_private.cms where id=1 for update`))[0].doc));
+  assert.equal(await runSeed(),true);
+  assert.equal(await runSeed(),false);
+  assert.deepEqual((await pg.query('select snapshot from onework_private.article_groups_backup')).rows[0].snapshot.items,base.items);
+  console.log('PASS private transactional backup and one-shot seed');
+  assert.equal(plan(grouped,1),grouped);
+  assert.throws(()=>plan(grouped,0),/stale/);
+  assert.deepEqual(['AI','独特品味','独家技艺','独立项目','独白'].map(k=>grouped.items.filter(a=>a.grouping.section===k).length),[19,3,0,1,0]);
+  assert(grouped.items.every(a=>a.body==='原文'));
+  await pg.query('update onework_private.cms set doc=$1',[JSON.stringify(grouped)]);
+  assert.equal((await list('zh',undefined,undefined,'安装教程')).length,1);
+  assert.equal((await detail('zh','d002')).grouping.series,'配色');
+  await pg.query('update onework_private.cms set doc=$1',[JSON.stringify(originalSnapshot)]);
+  console.log('PASS 23 groups, version, replay, detail, search');
   const change = async (op) =>
     mutate({ version: (await catalog()).version, ...op });
   const find = (q) => list('zh', undefined, undefined, q);
@@ -66,10 +93,15 @@ async function run() {
   assert((await detail('zh',first.id)).contentBlocks.some(b=>b.type==='image'&&b.url===path));
   assert((await detail('zh',first.id)).image.startsWith('/api/cms-cover/'));
   const {origin,...rest}=draft;
-  const updateDraft={...rest,...act(live,'update'),text:{...rest.text,body:rest.text.body+'\n\n秋天'}};
+  const updateDraft={...rest,grouping:{section:'独白',series:'手记'},...act(live,'update'),text:{...rest.text,body:rest.text.body+'\n\n秋天'}};
   const second=await publish(updateDraft);
   await assert.rejects(publish({...updateDraft,text:{...rest.text,title:'D736401 陈旧'}}),/stale/);
   assert((await byCode('D736401',true)).body.includes('秋天'));
+  const {directoryTopics}=require('../src/lib/directory-tools.ts');
+  assert.equal((await directoryTopics('手记','https://example.org'))[0].id,first.id);
+  assert.equal((await detail('zh',first.id)).grouping.series,'手记');
+  assert.equal((await publish({action:'bind',key:first.id})).grouping.series,'手记');
+  assert.equal((await catalog()).items.find(a=>a.id===first.id).grouping.series,'手记');
   const off=await publish({...updateDraft,...act(second,'update'),mcp:false});
   assert(!await byCode('D736401',true));
   assert(await detail('zh',off.id));
