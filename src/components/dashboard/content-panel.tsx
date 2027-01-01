@@ -728,7 +728,7 @@ export function ContentPanel({ initial }: { initial: Catalog }) {
             {!tab &&
               (edit.legacy ? (
                 <p className="text-sm text-muted-foreground">
-                  原有 MDX 正文及会员权限保留。正文请在源文件中修改。
+                  {edit.body?'已使用 Obsidian 同步正文。':'原有 MDX 正文及会员权限保留。'} 支持的公开文章请在 Obsidian 拉取后同步。
                 </p>
               ) : (
                 <textarea

@@ -49,7 +49,7 @@ export async function listed<
     slugs: string[];
     data: { title: string; description?: string; image: string };
   },
->(posts: T[], snapshot?: Catalog) {
+>(posts: T[], snapshot?: Catalog): Promise<Array<T & {data:{syncedMarkdown?:string}}>> {
   const c = snapshot ?? (await catalog());
   return posts.flatMap((p) => {
     if (c.retiredPosts?.includes(p.slugs.join('/'))) return [];
@@ -62,6 +62,7 @@ export async function listed<
         data: {
           ...p.data,
           title: i.title,
+          syncedMarkdown: i.body || undefined,
           description: i.summary,
           image: i.cover ? '/api/cms-cover/' + i.cover : p.data.image,
           tools: i.links,

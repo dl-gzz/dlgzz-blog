@@ -1,0 +1,9 @@
+{
+  "id": "dlgzz-current-article",
+  "name": "独立工作者 · 当前文章同步",
+  "version": "1.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "拉取已发布的公开文章；通过网站管理员会话核对、同步当前绑定稿。",
+  "author": "独立工作者",
+  "isDesktopOnly": true
+}

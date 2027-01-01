@@ -110,7 +110,8 @@ let cached: { live: string[]; api: ReturnType<typeof buildSearch> } | undefined;
 export const GET = async (request: Request) => {
   const id = articleId(new URL(request.url).searchParams.get('query') ?? '');
   if (id) {
-    if (id === 'D001')
+    if (id === 'D001'){
+      const quote=(await catalog()).items.find(a=>a.legacy&&a.id==='quote-local'&&a.live&&!a.deletedAt);
       return Response.json(
         (await publication()).article.includes('quote-local')
           ? []
@@ -118,11 +119,12 @@ export const GET = async (request: Request) => {
               {
                 id: shortCode(id),
                 type: 'page',
-                content: 'D01 · 报价小程序',
+                content: quote?shortCode(quote.title):'D01 · 报价小程序',
                 url: '/blog/quote-local',
               },
             ]
       );
+    }
     const a = await byCode(id);
     if (a || id !== 'D001')
       return Response.json(
@@ -144,7 +146,9 @@ export const GET = async (request: Request) => {
   const response = await cached.api.GET(request);
   const query = new URL(request.url).searchParams.get('query')?.trim();
   if (!query || !response.ok) return response;
-  const added = publicArticles(await catalog())
+  const snapshot=await catalog();
+  const overrides=snapshot.items.filter(a=>a.kind==='article'&&a.legacy&&a.body&&a.live&&!a.premium&&!a.deletedAt&&!live.includes(a.id));
+  const added = [...publicArticles(snapshot),...overrides]
     .filter((a) => matchesArticle(query, a.title, a.summary, a.tags, a.body))
     .map((a) => ({
       id: a.id,
@@ -154,7 +158,7 @@ export const GET = async (request: Request) => {
     }));
   const results = await response.json();
   return Response.json(
-    Array.isArray(results) ? [...added, ...results].slice(0, 20) : results,
+    Array.isArray(results) ? [...added, ...results.filter(r=>!overrides.some(a=>r.url?.split('#')[0]?.replace(/^\/zh\//,'/')===href(a)))].slice(0, 20) : results,
     { headers: { 'Cache-Control': 'no-store' } }
   );
 };

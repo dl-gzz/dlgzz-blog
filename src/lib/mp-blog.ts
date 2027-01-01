@@ -395,7 +395,8 @@ export async function getMiniappBlogPosts(
   return [
     ...added,
     ...results.filter(
-      (p) => !query || matchesArticle(query, p.title, p.description)
+      (p) => !query || matchesArticle(query, p.title, p.description, [],
+        p.premium ? '' : snapshot.items.find(a=>a.legacy && a.id===p.slug)?.body)
     ),
   ];
 }
@@ -438,8 +439,9 @@ export async function getMiniappBlogDetail(
   ).slice(0, 800);
   // Never parse a paid body into an anonymous API payload, even for very
   // short single-paragraph articles which a block-based preview would expose.
-  const raw = hasAccess ? await fs.readFile(articlePath, 'utf8') : '';
-  const parsed = matter(raw);
+  const override = hasAccess && normalizedLocale==='zh' ? post.data.syncedMarkdown : undefined;
+  const raw = hasAccess ? override || await fs.readFile(articlePath, 'utf8') : '';
+  const parsed = override ? {content:override} : matter(raw);
   const paragraphs = splitParagraphs(parsed.content);
   const blocks = parseMdxToArticleBlocks(parsed.content);
   const previewParagraphs = premium

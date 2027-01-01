@@ -155,7 +155,7 @@ export async function catalog(): Promise<Catalog> {
   for (const item of doc.items) delete (item as Entry & { category?: string }).category;
   return doc;
 }
-export async function mutate(input: unknown, file?: File) {
+export async function mutate(input: unknown, file?: File, legacyText?: string) {
   const op = z
     .object({
       action: z.enum([
@@ -350,7 +350,7 @@ export async function mutate(input: unknown, file?: File) {
         e.body = '';
       } else {
         e.url = '';
-        if (old?.legacy) e.body = '';
+        if (old?.legacy) e.body = legacyText ?? old.body;
         else if (!e.body.trim()) throw Error('body');
       }
       const row: Entry = {

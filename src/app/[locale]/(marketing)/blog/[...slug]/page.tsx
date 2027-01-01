@@ -10,6 +10,8 @@ import { CopyArticleButton } from '@/components/blog/copy-article-button';
 import { quoteTask } from '@/lib/quote-local/spec';
 import { buildArticleCopy } from '@/lib/article-copy';
 import { readBlogMarkdown } from '@/lib/blog-markdown';
+import { CoursewareLaunch } from '@/components/blog/courseware-launch';
+import { QuoteDownload } from '@/components/blog/quote-download';
 import { getMDXComponents } from '@/components/docs/mdx-components';
 import { NewsletterCard } from '@/components/newsletter/newsletter-card';
 import { websiteConfig } from '@/config/website';
@@ -167,6 +169,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
   const blogAuthor = authorSource.getPage([author], locale);
 
   const MDX = post.data.body;
+  const override = locale==='zh' ? post.data.syncedMarkdown : undefined;
   const t = await getTranslations('BlogPage');
   const relatedPosts = await getRelatedPosts(post);
   let copyText: string | null = null;
@@ -178,7 +181,7 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
           : buildArticleCopy({
               title,
               description,
-              body: await readBlogMarkdown(locale, slugSegments.join('/')),
+              body: override || await readBlogMarkdown(locale, slugSegments.join('/')),
               sourceUrl: getUrlWithLocale(
                 `/blog/${slugSegments.join('/')}`,
                 locale
@@ -240,7 +243,12 @@ export default async function BlogPostPage(props: BlogPostPageProps) {
           {copyText ? <CopyArticleButton text={copyText} /> : null}
 
           <div className="mt-8 reader-mono">
-            <MDX components={getMDXComponents()} />
+            {override ? override.split(/^(<CoursewareLaunch id="[a-z0-9-]+" \/>|<QuoteDownload \/>)$/gm).map((part,index)=>{
+              const launch=part.match(/^<CoursewareLaunch id="([a-z0-9-]+)" \/>$/);
+              if(launch)return <CoursewareLaunch key={index} id={launch[1]} />;
+              if(part==='<QuoteDownload />')return <QuoteDownload key={index}/>;
+              return <ReactMarkdown key={index} skipHtml>{part}</ReactMarkdown>;
+            }) : <MDX components={getMDXComponents()} />}
           </div>
 
           <div className="flex items-center justify-start my-16">

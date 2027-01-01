@@ -20,6 +20,7 @@ const quote = {
   data: { title: 'D001 · 报价', published: true },
 };
 Module._load = function (name, ...args) {
+  if (name === '@/lib/cms-auth') return { cmsAdmin: async () => false };
   if (name === '@/db') return { getDb: async () => db };
   if (name === '@/lib/source')
     return {
@@ -48,6 +49,54 @@ async function run() {
   const change = async (op) =>
     mutate({ version: (await catalog()).version, ...op });
   const find = (q) => list('zh', undefined, undefined, q);
+  const { syncArticle } = require('../src/lib/obsidian-article.ts');
+  const route = require('../src/app/api/admin/obsidian/route.ts');
+  assert.equal(
+    (
+      await route.POST(
+        new Request('https://www.dlgzz.com/api/admin/obsidian', {
+          method: 'POST',
+          headers: {
+            origin: 'https://www.dlgzz.com',
+            'content-type': 'application/json',
+          },
+        })
+      )
+    ).status,
+    403
+  );
+  const html = await (await route.GET()).text();
+  new Function(html.split('<script>')[1].split('</script>')[0]);
+  const pull = (key) => syncArticle({ action: 'pull', key });
+  const update = (r, changes) =>
+    syncArticle({
+      action: 'sync',
+      key: r.id,
+      revision: r.revision,
+      text: { ...r.text, ...changes },
+    });
+  const before = await pull('D02');
+  assert(!JSON.stringify(before).includes('templateRules'));
+  const rules = (await byCode('D02', true)).templateRules;
+  const updated = await update(before, { body: '同步后的配色示例' });
+  const version = (await catalog()).version;
+  assert.deepEqual(await update(before, { body: '同步后的配色示例' }), updated);
+  assert.equal((await catalog()).version, version);
+  await assert.rejects(update(before, { body: '过时版本' }), /stale/);
+  await assert.rejects(update(updated, { title: 'D03 重号' }), /invalid/);
+  assert.deepEqual((await byCode('D002', true)).templateRules, rules);
+  for (const key of ['D002', 'D02']) {
+    assert.equal(
+      (
+        await require('../src/lib/article-search.ts').serviceByCode(
+          key,
+          'https://www.dlgzz.com'
+        )
+      ).body,
+      updated.text.body
+    );
+    assert((await detail('zh', key)).copyContent.includes(updated.text.body));
+  }
   const entry = {
     kind: 'article',
     title: '普通同步',
@@ -65,6 +114,7 @@ async function run() {
       (a) => a.title === title
     );
     assert.equal(await detail('zh', id), null);
+    await assert.rejects(pull(id), /unavailable/);
     await change({ action: 'toggle', id, live: true });
     assert.equal((await find(title)).length, 1);
     assert(!JSON.stringify(await detail('zh', id)).includes('PRIVATE'));
@@ -97,7 +147,26 @@ async function run() {
   assert(d.images.length >= 3);
   assert(!JSON.stringify(d).includes('templateRules'));
   assert.equal((await palette(null, { params: { slug: 'd002' } })).status, 200);
+  const snapshot = await catalog();
+  snapshot.items.push({
+    ...entry,
+    title: quote.data.title,
+    body: '',
+    legacy: true,
+    id: 'quote-local',
+    live: true,
+  });
+  await pg.query('update onework_private.cms set doc=$1 where id=1', [
+    JSON.stringify(snapshot),
+  ]);
+  const old = await pull('D01');
+  assert(old.text.body.includes('<QuoteDownload />'));
+  await assert.rejects(update(old, { body: '移除控件' }), /invalid/);
+  await update(old, { body: old.text.body + '\n\n补充段落' });
+  assert((await detail('zh', 'D01')).copyContent.includes('补充段落'));
+  assert.equal((await find('补充段落')).length, 1);
   quote.data.premium = true;
+  await assert.rejects(pull('D01'), /unavailable/);
   assert.equal((await detail('zh', 'quote-local')).copyContent, null);
   assert.equal((await detail('zh', 'quote-local', 'paid')).locked, false);
   console.log(
