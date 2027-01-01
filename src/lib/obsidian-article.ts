@@ -6,7 +6,7 @@ import { articleId, shortCode } from './article-id';
 import { readBlogMarkdown } from './blog-markdown';
 import { blogSource } from '@/lib/source';
 
-const editable = z
+export const editable = z
   .object({
     title: z
       .string()
@@ -31,9 +31,9 @@ const request = z.discriminatedUnion('action', [
     })
     .strict(),
 ]);
-const widgets = (s: string) =>
+export const widgets = (s: string) =>
   s.match(/^<(?:CoursewareLaunch id="[a-z0-9-]+"|QuoteDownload) \/>$/gm) ?? [];
-const digest = (v: unknown) =>
+export const digest = (v: unknown) =>
   createHash('sha256').update(JSON.stringify(v)).digest('hex');
 
 export async function syncArticle(

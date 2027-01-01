@@ -35,6 +35,9 @@ const fields = z.object({
   body: z.string().max(80000),
 });
 export type Entry = z.infer<typeof fields> & {
+  publishing?: { origin: string; draft: boolean; receipt: string };
+  inlineImages?: Record<string,string>;
+  textService?: boolean;
   id: string;
   live: boolean;
   deletedAt?: string;
@@ -155,7 +158,12 @@ export async function catalog(): Promise<Catalog> {
   for (const item of doc.items) delete (item as Entry & { category?: string }).category;
   return doc;
 }
-export async function mutate(input: unknown, file?: File, legacyText?: string) {
+export async function mutate(input: unknown, file?: File, legacyText?: string, panel?:{
+  publishing:NonNullable<Entry['publishing']>;
+  textService?:boolean;
+  images?:Record<string,string>;
+  uploads?:Map<string,Buffer>;
+}) {
   const op = z
     .object({
       action: z.enum([
@@ -187,7 +195,8 @@ export async function mutate(input: unknown, file?: File, legacyText?: string) {
   const c = await catalog();
   if (op.version !== c.version) throw Error('stale');
   let image: Buffer | undefined;
-  const uploads=new Map<string,Buffer>();
+  const uploads=panel?.uploads??new Map<string,Buffer>();
+  const priorImages=Object.values(c.items.find(i=>i.id===op.id)?.inlineImages??{});
   const previous=c.items.find(i=>i.id===op.id)?.originals??[];
   let key = '';
   let unusedCover: string | undefined;
@@ -318,6 +327,7 @@ export async function mutate(input: unknown, file?: File, legacyText?: string) {
       old.live = false;
     } else if (old?.deletedAt) throw Error('invalid');
     else if (op.action === 'trash' && old) {
+      if(old.publishing)old.publishing.draft=false;
       old.deletedAt = new Date().toISOString();
       old.live = false;
       if (old.kind === 'site')
@@ -327,12 +337,13 @@ export async function mutate(input: unknown, file?: File, legacyText?: string) {
       if (!old || op.live === undefined) throw Error('invalid');
       if (op.live && old.mcp) validateArticle(c.items,old,old);
       old.live = op.live;
+      if(old.publishing) old.publishing.draft=false;
     } else {
       if (op.action !== 'save') throw Error('invalid');
       const e = fields.parse(op.entry);
       if (old && old.kind !== e.kind) throw Error('invalid');
       if (
-        e.tags.some((t) => !c.tags.includes(t)) ||
+        (!panel && e.tags.some((t) => !c.tags.includes(t))) ||
         e.links.some(
           (id) =>
             !c.items.some(
@@ -357,6 +368,12 @@ export async function mutate(input: unknown, file?: File, legacyText?: string) {
         ...(old || { id: randomUUID(), live: false }),
         ...e,
       };
+      if(panel){
+        row.publishing=panel.publishing;
+        row.inlineImages=panel.images;
+        row.textService=panel.textService;
+        for(const tag of row.tags)if(!c.tags.includes(tag))c.tags.push(tag);
+      }
       if(row.originals?.length && (row.kind!=='article'||row.legacy||row.premium))throw Error('invalid');
       const slots=(row.originals??[]).flatMap(t=>images(t).map((url,index)=>({t,index,url})));
       if(slots.reduce((n,{url})=>n+(url.startsWith('data:')?Buffer.byteLength(url.slice(url.indexOf(',')+1),'base64'):0),0)>1048576)throw Error('image');
@@ -411,7 +428,7 @@ export async function mutate(input: unknown, file?: File, legacyText?: string) {
       await tx.execute(sql`insert into onework_private.skill_zip values(${release.sha256},decode(${archive.toString('base64')},'base64'))`);
     }
     for(const [id,bytes] of uploads)await tx.execute(sql`insert into onework_private.cms_original values(${id},decode(${bytes.toString('base64')},'base64'))`);
-    for(const url of previous.flatMap(images))if(storedImage.test(url)&&!c.items.some(i=>i.originals?.some(t=>images(t).includes(url))))
+    for(const url of [...previous.flatMap(images),...priorImages])if(storedImage.test(url)&&!c.items.some(i=>i.originals?.some(t=>images(t).includes(url))||Object.values(i.inlineImages??{}).includes(url)))
       await tx.execute(sql`delete from onework_private.cms_original where id::text=${url.split('/').pop()}`);
     if (unusedCover)
       await tx.execute(sql`delete from onework_private.cms_cover where id=${unusedCover}::uuid`);

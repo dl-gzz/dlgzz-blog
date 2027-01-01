@@ -1,5 +1,6 @@
 import { cmsAdmin } from '@/lib/cms-auth';
 import { syncArticle } from '@/lib/obsidian-article';
+import { publishNote } from '@/lib/content-publisher';
 
 export async function POST(req: Request) {
   const headers = { 'Cache-Control': 'private, no-store' };
@@ -11,9 +12,10 @@ export async function POST(req: Request) {
     return new Response(null, { status: 403, headers });
   try {
     const raw = await req.text();
-    if (raw.length > 160000)
+    if (raw.length > 1560000)
       return new Response(null, { status: 413, headers });
-    return Response.json(await syncArticle(JSON.parse(raw)), { headers });
+    const op=JSON.parse(raw);
+    return Response.json(['pull','sync'].includes(op.action)?await syncArticle(op):await publishNote(op), { headers });
   } catch (e) {
     const code = e instanceof Error ? e.message : '';
     return new Response(null, {
@@ -45,6 +47,20 @@ if(parentTab&&/^http:\\/\\/127\\.0\\.0\\.1:[0-9]{1,5}$/.test(originLocal)){
   const finish=data=>{msg.textContent='网站记录已核对，请返回 Obsidian 查看回执。';parentTab.postMessage({data},originLocal)};
   const fail=error=>{msg.textContent=error.message;parentTab.postMessage({error:error.message},originLocal)};
   try{
+   if(op.action==='bind')return finish(await send(op));
+   const labels=new Map([['create','新建未公开草稿'],['update','保存修改（已上架文章会立即更新）'],['publish','上架已保存的草稿'],['withdraw','下架文章']]);
+   if(labels.has(op.action)){
+     msg.textContent=labels.get(op.action)+' · '+(op.key||'新文章')+'。请核对内容。';
+     const text=op.text;
+     document.querySelector('#content').textContent=text?[text.title,text.summary,(op.tags||[]).join(' · '),'会员 MCP：'+(op.mcp===undefined?'保留原设置':op.mcp?'开启':'关闭'),text.body].join('\\n\\n'):String(op.key);
+     for(const [idx,src] of (op.images||[]).entries()){
+       if(!/^data:image\\/(png|jpeg|webp);base64,/.test(src))throw Error('图片不支持');
+       const img=new Image();img.width=120;img.src=src;document.body.append(idx===op.cover?'封面':'配图',img);
+     }
+     approve.hidden=false;approve.textContent='确认'+labels.get(op.action);
+     approve.onclick=async()=>{approve.disabled=true;try{finish(await send(op))}catch(err){fail(err)}};
+     return;
+   }
    const old=await send({action:'pull',key:op.key});
    if(op.action==='pull')return finish(old);
    if(op.action!=='sync'||op.key!==old.id)throw Error('绑定不一致');
@@ -65,7 +81,7 @@ if(parentTab&&/^http:\\/\\/127\\.0\\.0\\.1:[0-9]{1,5}$/.test(originLocal)){
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy':
-          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
+          "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
       },
     }
   );

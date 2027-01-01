@@ -43,6 +43,7 @@ export async function originalData(path: string, member = false) {
       and a->>'premium' is distinct from 'true'
       and (not ${member}::boolean or a->>'mcp'='true')
       and (a->'originals' @> ${JSON.stringify([{url:path}])}::jsonb
-        or a->'originals' @> ${JSON.stringify([{pages:[path]}])}::jsonb)`);
+        or a->'originals' @> ${JSON.stringify([{pages:[path]}])}::jsonb
+        or exists(select 1 from jsonb_each_text(a->'inlineImages') ref where ref.value=${path} and position(${path} in (a->>'body'))>0))`);
   return row?.payload ? String(row.payload).replace(/\s/g, '') : undefined;
 }

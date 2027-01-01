@@ -49,6 +49,37 @@ async function run() {
   const change = async (op) =>
     mutate({ version: (await catalog()).version, ...op });
   const find = (q) => list('zh', undefined, undefined, q);
+  const {publishNote: publish}=require('../src/lib/content-publisher.ts');
+  const {originalData}=require('../src/lib/cms-original.ts');
+  const png=await require('sharp')({create:{width:80,height:50,channels:3,background:'#0066cc'}}).png().toBuffer();
+  const draft={action:'create',origin:crypto.randomUUID(),text:{title:'D736401 春天',summary:'示例',body:'第一行\n\n![测试](upload:0)'},images:['data:image/png;base64,'+png.toString('base64')],cover:0,tags:['AI实战','配图'],mcp:true};
+  const first=await publish(draft);
+  assert.equal(first.status,'draft');
+  assert.deepEqual(await publish(draft),first);
+  assert.equal(await detail('zh',first.id),null);
+  const path=Object.values((await catalog()).items.find(x=>x.id===first.id).inlineImages)[0];
+  assert(!await originalData(path));
+  const act=(record,action)=>({action,key:record.id,revision:record.revision});
+  const live=await publish(act(first,'publish'));
+  assert(await originalData(path));
+  assert(await originalData(path,true));
+  assert((await detail('zh',first.id)).contentBlocks.some(b=>b.type==='image'&&b.url===path));
+  assert((await detail('zh',first.id)).image.startsWith('/api/cms-cover/'));
+  const {origin,...rest}=draft;
+  const updateDraft={...rest,...act(live,'update'),text:{...rest.text,body:rest.text.body+'\n\n秋天'}};
+  const second=await publish(updateDraft);
+  await assert.rejects(publish({...updateDraft,text:{...rest.text,title:'D736401 陈旧'}}),/stale/);
+  assert((await byCode('D736401',true)).body.includes('秋天'));
+  const off=await publish({...updateDraft,...act(second,'update'),mcp:false});
+  assert(!await byCode('D736401',true));
+  assert(await detail('zh',off.id));
+  assert(!await originalData(path,true));
+  const down=await publish(act(off,'withdraw'));
+  assert(!await originalData(path));
+  assert(!await detail('zh',off.id));
+  await assert.rejects(publish(act(down,'publish')),/unavailable/);
+  await assert.rejects(publish({...draft,origin:crypto.randomUUID(),text:{...draft.text,body:'%%私密%%'}}),/invalid/);
+  console.log('PASS: panel create duplicate publish inline cover version mcp disable withdrawal privacy');
   const { syncArticle } = require('../src/lib/obsidian-article.ts');
   const route = require('../src/app/api/admin/obsidian/route.ts');
   assert.equal(
